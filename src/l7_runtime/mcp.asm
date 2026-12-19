@@ -26,6 +26,7 @@ import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.asm" as pngds
+import "l6_io/anim_export.asm" as animx
 import "std/gfx/tex.asm" as tex_core
 import "std/gfx/tex_mip.asm" as tex_mip
 import "l6_io/codec_mex.asm" as cmex
@@ -345,6 +346,14 @@ contract _mcp_append_sync
 	stack_net 0
 end
 
+contract _mcp_export_anim
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 3584
+	stack_net 0
+end
+
 contract _mcp_emit_inline_png
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
@@ -431,6 +440,8 @@ s_ext_usda:       byte ".usda"
 s_ext_exr:        byte ".exr"
 s_ext_qoi:        byte ".qoi"
 s_ext_hdr:        byte ".hdr"
+s_ext_gif:        byte ".gif"
+s_ext_y4m:        byte ".y4m"
 s_ext_spz:        byte ".spz"
 s_ext_bvh:        byte ".bvh"
 s_ext_step:       byte ".step"
@@ -2255,6 +2266,92 @@ destroy:
 			invoke ev.session_destroy
 			a0 = srv
 			invoke store.destroy
+		end
+		ret
+	end
+
+// ---- Helper: Export 16-frame 360-degree Turntable Animation (.gif or .y4m, zero FFmpeg!) ----
+// _mcp_export_anim(arg0=*McpServer, arg1=**EditMesh, arg2=mcnt, arg3=anim_kind(0=GIF,1=Y4M), arg4=*ByteBuf out_bb) -> ret0=REGI_OK|err
+align 4
+_mcp_export_anim:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(fb: u8[96], enc: u8[56], k_v: u64, sz_v: u64, rc_v: u64, out_bb: u64), align 16
+			let srv @ abi.s0, mlist @ abi.s1, mcnt @ abi.s2, kind @ abi.s3
+			srv = a0
+			mlist = a1
+			mcnt = a2
+			kind = a3
+			mem64[stack + frame.out_bb] = a4
+
+			t0 = mem32[srv + McpServer.req_size]
+			if t0 == 0 then
+				t0 = 256
+			end
+			mem64[stack + frame.sz_v] = t0
+
+			addr_stack @a0, frame.fb
+			a1 = t0
+			a2 = t0
+			invoke studio.fb_init
+			if r0 ~= 0 then
+				r0 = abi0.REGI_ERR_OOM
+			else
+				// Skip per-frame PNG encoding inside _mcp_render_angle_png (we read fb.rgba directly!)
+				t0 = 0
+				mem64[stack + frame.fb + studio.Framebuffer.png_cap] = t0
+
+				addr_stack @a0, frame.enc
+				a1 = kind
+				a2 = mem64[stack + frame.sz_v]
+				a3 = a2
+				a4 = 12
+				a5 = mem64[stack + frame.out_bb]
+				invoke animx.anim_begin
+				mem64[stack + frame.rc_v] = r0
+				if r0 == 0 then
+					t0 = 0
+					mem64[stack + frame.k_v] = t0
+					while t0 <u 16 do
+						// yaw = 2*pi * k / 16 = (pi/8) * k
+						r0 = i64_to_f64(t0)
+						a0 := r0
+						movi @a1, 0x3FD921FB54442D18 // pi / 8 = 0.39269908169872414
+						r0 = f64_mul(a0, a1)
+						a3 := r0
+						addr_stack @a0, frame.fb
+						a1 = mlist
+						a2 = mcnt
+						invoke _mcp_render_angle_png
+
+						addr_stack @a0, frame.enc
+						a1 = mem64[stack + frame.fb + studio.Framebuffer.rgba]
+						invoke animx.anim_push_rgba8
+						if r0 <s 0 then
+							mem64[stack + frame.rc_v] = r0
+							break
+						end
+
+						t0 = mem64[stack + frame.k_v]
+						t0 += 1
+						mem64[stack + frame.k_v] = t0
+					end
+
+					addr_stack @a0, frame.enc
+					invoke animx.anim_finish
+					t0 = mem64[stack + frame.rc_v]
+					if t0 == 0 then
+						mem64[stack + frame.rc_v] = r0
+					end
+				end
+
+				addr_stack @a0, frame.fb
+				invoke studio.fb_destroy
+				r0 = mem64[stack + frame.rc_v]
+			end
 		end
 		ret
 	end
@@ -4089,6 +4186,42 @@ _mcp_export_m9:
 										a4 = mem64[stack + frame.sp_l]
 										a5 = mem64[stack + frame.exp_bb]
 										invoke _mcp_export_sharkk
+										if r0 == 1 then
+											// Check .gif or .y4m turntable animation export!
+											t0 = mem64[stack + frame.sp_l]
+											a0 = sp_p
+											a0 += t0
+											a0 -= 4
+											addr @a1, s_ext_gif
+											a2 = 4
+											invoke mem.eq
+											if r0 ~= 0 then
+												a0 = srv
+												a1 = mlist
+												a2 = mem64[stack + frame.mcnt]
+												a3 = animx.ANIM_KIND_GIF
+												a4 = mem64[stack + frame.exp_bb]
+												invoke _mcp_export_anim
+											else
+												t0 = mem64[stack + frame.sp_l]
+												a0 = sp_p
+												a0 += t0
+												a0 -= 4
+												addr @a1, s_ext_y4m
+												a2 = 4
+												invoke mem.eq
+												if r0 ~= 0 then
+													a0 = srv
+													a1 = mlist
+													a2 = mem64[stack + frame.mcnt]
+													a3 = animx.ANIM_KIND_Y4M
+													a4 = mem64[stack + frame.exp_bb]
+													invoke _mcp_export_anim
+												else
+													r0 = 1
+												end
+											end
+										end
 									else
 										// If stem contains "pathtrace" / "path_trace" / "hdr", render true linear HDR f32 beauty buffer!
 										t0 = mem64[stack + frame.sp_l]

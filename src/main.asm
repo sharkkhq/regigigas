@@ -33,6 +33,8 @@ import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/compress/corphish.asm" as corphish
 import "std/gfx/png.asm" as png
+import "std/gfx/gif_anim.asm" as gif_anim
+import "std/gfx/y4m.asm" as y4m
 import "std/gfx/jpeg.asm" as gjpeg
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/driver_cpu.asm" as cpu_drv
@@ -112,6 +114,7 @@ import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.asm" as pngds
+import "l6_io/anim_export.asm" as animx
 import "std/gfx/mex.asm" as mex_core
 import "std/gfx/mex_mat.asm" as mex_mat
 import "std/gfx/mex_text.asm" as mex_text
@@ -1133,6 +1136,8 @@ emit zstd.text
 emit_once crc32c.text
 emit corphish.text
 emit png.text
+emit gif_anim.text
+emit y4m.text
 emit gjpeg.text
 emit qoi.text
 emit f57.text
@@ -1213,6 +1218,7 @@ emit blnd.text
 emit usdc.text
 emit imgio.text
 emit pngds.text
+emit animx.text
 emit mex_core.text
 emit mex_mat.text
 emit mex_text.text
@@ -1342,6 +1348,7 @@ emit def.rodata
 emit_once crc32c.rodata
 emit corphish.rodata
 emit png.rodata
+emit y4m.rodata
 emit bstudio.rodata
 emit ws.rodata
 emit ev.rodata

@@ -28,7 +28,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l6_io/codec_step.asm src/l6_io/import_mesh.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
-           src/l6_io/png_downscale.asm \
+           src/l6_io/png_downscale.asm src/l6_io/anim_export.asm \
            src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
@@ -67,9 +67,12 @@ endef
 
 all: regigigas
 
-hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm tests/bench_zone_core.asm
+hydro: src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm tests/bench_zone_core.asm
 
 src/l6_io/png_downscale.asm: src/l6_io/png_downscale.hydro
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
+
+src/l6_io/anim_export.asm: src/l6_io/anim_export.hydro
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 tests/bench_zone_core.asm: tests/bench_zone_core.hydro src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm

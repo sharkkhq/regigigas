@@ -1,0 +1,214 @@
+// src/l6_io/anim_export.hydro — Layer 6: Zero-Dependency Streaming GIF89a & YUV4MPEG2 (.y4m) Animation Exporter
+// Wraps upstream Sapphire std/gfx/gif_anim.asm & std/gfx/y4m.asm into Regigigas ByteBuf output.
+// Zero libc, zero artificial resolution/frame caps, 0 bytes on import, dual-arch pin-safe.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/ds/bytebuf.asm" as bb
+import "std/gfx/gif_anim.asm" as gif
+import "std/gfx/y4m.asm" as y4m
+
+export const ANIM_KIND_GIF: u32 = 0
+export const ANIM_KIND_Y4M: u32 = 1
+
+export struct AnimEncoder
+	out_bb:      *u8
+	scratch_ptr: *u32
+	scratch_sz:  u64
+	width:       u32
+	height:      u32
+	fps:         u32
+	kind:        u32
+	era:         u32
+	frame_count: u32
+	active:      u32
+	_pad:        u32
+end
+const assert(sizeof(AnimEncoder) == 56)
+
+region text
+
+	export function anim_begin(
+		enc: *AnimEncoder,
+		kind: u32,
+		width: u32,
+		height: u32,
+		fps: u32,
+		out_bb: *u8
+	): i64
+		if enc == nil or out_bb == nil or width == 0 or height == 0 then
+			return -2
+		end
+		local _z = smem.zero(enc as *u8, sizeof(AnimEncoder))
+		if kind == ANIM_KIND_GIF and (width > 65535 or height > 65535) then
+			return -2
+		end
+		local eff_fps: u32 = fps
+		if eff_fps == 0 then
+			eff_fps = 24
+		end
+		enc.out_bb = out_bb
+		enc.width = width
+		enc.height = height
+		enc.fps = eff_fps
+		enc.kind = kind
+		enc.era = 0
+		enc.frame_count = 0
+
+		if kind == ANIM_KIND_GIF then
+			local hdr_buf: [800]u8
+			local hd: gif.GifHeaderDesc
+			hd.dst = &hdr_buf[0]
+			hd.dst_cap = 800
+			hd.width = width as u16
+			hd.height = height as u16
+			hd.loop_count = 0
+			hd._pad = 0
+			local nw: i64 = gif.write_header(&hd)
+			if nw <= 0 then
+				return -2
+			end
+			if not bb.push_bytes(out_bb as *bb.ByteBuf, &hdr_buf[0], nw as usize) then
+				return -1
+			end
+			local ssz: u64 = gif.scratch_bytes()
+			local sp: *u8 = vm.alloc_rw(ssz as usize)
+			if sp == nil then
+				return -1
+			end
+			enc.scratch_ptr = sp as *u32
+			enc.scratch_sz = ssz
+			enc.active = 1
+			return 0
+		end
+
+		if kind == ANIM_KIND_Y4M then
+			local ybuf: [128]u8
+			local yh: y4m.Y4mHeaderDesc
+			yh.dst = &ybuf[0]
+			yh.dst_cap = 128
+			yh.width = width
+			yh.height = height
+			yh.fps_num = eff_fps
+			yh.fps_den = 1
+			local nw2: i64 = y4m.write_header(&yh)
+			if nw2 <= 0 then
+				return -2
+			end
+			if not bb.push_bytes(out_bb as *bb.ByteBuf, &ybuf[0], nw2 as usize) then
+				return -1
+			end
+			enc.active = 1
+			return 0
+		end
+
+		return -2
+	end
+
+	export function anim_push_rgba8(enc: *AnimEncoder, rgba8: *const u8): i64
+		if enc == nil or rgba8 == nil or enc.active == 0 then
+			return -2
+		end
+		if enc.kind == ANIM_KIND_GIF then
+			local fbound: u64 = gif.frame_bound(enc.width, enc.height)
+			if fbound == 0 then
+				return -7
+			end
+			local fbuf: *u8 = vm.alloc_rw(fbound as usize)
+			if fbuf == nil then
+				return -1
+			end
+			defer do
+				local _f0 = vm.free(fbuf, fbound as usize)
+			end
+			local delay_cs: u32 = 100 / enc.fps
+			if delay_cs < 2 then
+				delay_cs = 2
+			end
+			if delay_cs > 65535 then
+				delay_cs = 65535
+			end
+			local fd: gif.GifFrameDesc
+			fd.src = rgba8
+			fd.dst = fbuf
+			fd.dst_cap = fbound
+			fd.scratch = enc.scratch_ptr
+			fd.era_ptr = &enc.era
+			fd.width = enc.width as u16
+			fd.height = enc.height as u16
+			fd.delay_cs = delay_cs as u16
+			fd.bpp = 4
+			fd.row_stride = enc.width * 4
+			fd._pad = 0
+			local nw: i64 = gif.encode_frame(&fd)
+			if nw <= 0 then
+				return -6
+			end
+			if not bb.push_bytes(enc.out_bb as *bb.ByteBuf, fbuf, nw as usize) then
+				return -1
+			end
+			enc.frame_count += 1
+			return nw
+		end
+
+		if enc.kind == ANIM_KIND_Y4M then
+			local ybound: u64 = y4m.frame_bound(enc.width, enc.height)
+			if ybound == 0 then
+				return -7
+			end
+			local ybuf: *u8 = vm.alloc_rw(ybound as usize)
+			if ybuf == nil then
+				return -1
+			end
+			defer do
+				local _f1 = vm.free(ybuf, ybound as usize)
+			end
+			local yd: y4m.Y4mFrameDesc
+			yd.src = rgba8
+			yd.dst = ybuf
+			yd.dst_cap = ybound
+			yd.width = enc.width
+			yd.height = enc.height
+			yd.bpp = 4
+			yd.row_stride = enc.width * 4
+			yd._pad = 0
+			local nw2: i64 = y4m.encode_frame(&yd)
+			if nw2 <= 0 then
+				return -6
+			end
+			if not bb.push_bytes(enc.out_bb as *bb.ByteBuf, ybuf, nw2 as usize) then
+				return -1
+			end
+			enc.frame_count += 1
+			return nw2
+		end
+
+		return -2
+	end
+
+	export function anim_finish(enc: *AnimEncoder): i64
+		if enc == nil then
+			return -2
+		end
+		local rc: i64 = 0
+		if enc.active ~= 0 and enc.kind == ANIM_KIND_GIF then
+			local tr: [4]u8
+			local nt: i64 = gif.write_trailer(&tr[0], 4)
+			if nt <= 0 then
+				rc = -6
+			elseif not bb.push_bytes(enc.out_bb as *bb.ByteBuf, &tr[0], nt as usize) then
+				rc = -1
+			end
+		end
+		if enc.scratch_ptr ~= nil and enc.scratch_sz > 0 then
+			local _f = vm.free(enc.scratch_ptr as *u8, enc.scratch_sz as usize)
+		end
+		enc.scratch_ptr = nil
+		enc.scratch_sz = 0
+		enc.active = 0
+		return rc
+	end
+
+end
