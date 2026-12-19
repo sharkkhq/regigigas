@@ -9,6 +9,7 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/modeling_ops.asm" as cad_ops
+import "l2_core/csg_fast.asm" as csg_fast
 import "std/gfx/math3d_f64.asm" as m3d
 import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
@@ -187,7 +188,7 @@ contract boolean
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 1536
+	stack_max 4096
 	stack_net 0
 end
 
@@ -300,7 +301,7 @@ contract _polylist_to_mesh
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 832
+	stack_max 2048
 	stack_net 0
 end
 
@@ -312,19 +313,12 @@ contract _mesh_denormalize
 	stack_net 0
 end
 
-contract _mesh_repair_tjunctions
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 512
-	stack_net 0
-end
 
 contract _csg_execute
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 1216
+	stack_max 3072
 	stack_net 0
 end
 
@@ -2800,9 +2794,9 @@ _polylist_to_mesh:
 					invoke em.free
 					r0 = mem64[ctx + CsgCtx.err]
 				else
-					// Repair all T-junctions and split any non-manifold pinch vertices/creases so CSG output is strictly watertight (WT=ok, NM=0, B=0)!
+					// Repair all T-junctions in O(T+V) via spatial grid and split any non-manifold pinch vertices/creases so CSG output is strictly watertight (WT=ok, NM=0, B=0)!
 					a0 = mp
-					invoke _mesh_repair_tjunctions
+					invoke csg_fast.fast_repair_tjunctions
 					if r0 <s 0 then
 						mem64[ctx + CsgCtx.err] = r0
 						a0 = mp
@@ -2822,410 +2816,6 @@ _polylist_to_mesh:
 					end
 				end
 			end
-		end
-		ret
-	end
-
-// ---- Watertight T-Junction Edge Splitter ----
-// _mesh_repair_tjunctions(arg0=*EditMesh) -> ret0=splits_done
-// Splits any triangle edge (a, b) if another mesh vertex v lies strictly on segment (a, b) within 1e-6.
-align 4
-_mesh_repair_tjunctions:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let r0 @ abi.ret0
-		let t0 @ abi.t0, t1 @ abi.t1
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(va: u8[24], vb: u8[24], ab: u8[24], av: u8[24], cr: u8[24], emin_x: u64, emax_x: u64, emin_y: u64, emax_y: u64, emin_z: u64, emax_z: u64, v_tmp: u64, len2: u64, proj: u64, splits: u64, pass_s: u64, ti: u64, ei: u64, vi: u64, ia: u64, ib: u64, ic: u64, tag_v: u64), align 16
-			let mp @ abi.s0, k @ abi.s1, tmp @ abi.s2, p1 @ abi.s3, p2 @ abi.s4
-			mp = a0
-			t0 = 0
-			mem64[stack + frame.splits] = t0
-
-			// Up to 32 repair passes (handles chains of collinear T-junctions on multi-hole plates / cylinders)
-			t1 = 0
-			mem64[stack + frame.pass_s] = t1
-			while t1 <u 32 do
-				k = 0                   // splits in this pass
-				t0 = 0
-				mem64[stack + frame.ti] = t0
-				t1 = mem32[mp + abi0.EditMesh.tri_count]
-				while t0 <u t1 do
-					t1 = t0
-					t1 <<= 2
-					a0 = mem64[mp + abi0.EditMesh.tris_i0]
-					a1 = mem32[a0 + t1]
-					mem64[stack + frame.ia] = a1
-					a0 = mem64[mp + abi0.EditMesh.tris_i1]
-					a1 = mem32[a0 + t1]
-					mem64[stack + frame.ib] = a1
-					a0 = mem64[mp + abi0.EditMesh.tris_i2]
-					a1 = mem32[a0 + t1]
-					mem64[stack + frame.ic] = a1
-					t1 = t0
-					t1 <<= 1
-					a0 = mem64[mp + abi0.EditMesh.tri_tags]
-					a1 = mem16[a0 + t1]
-					mem64[stack + frame.tag_v] = a1
-
-					// Test all 3 edges: ei=0:(ia,ib,ic), ei=1:(ib,ic,ia), ei=2:(ic,ia,ib)
-					t0 = 0
-					mem64[stack + frame.ei] = t0
-					tmp = 0             // split flag for current tri
-					while t0 <u 3 do
-						match t0
-							when 0 then
-								p1 = mem64[stack + frame.ia]
-								p2 = mem64[stack + frame.ib]
-							when 1 then
-								p1 = mem64[stack + frame.ib]
-								p2 = mem64[stack + frame.ic]
-							else
-								p1 = mem64[stack + frame.ic]
-								p2 = mem64[stack + frame.ia]
-						end
-
-						// Load va, vb and ab = vb - va, len2 = dot(ab, ab)
-						a2 = p1
-						a2 <<= 3
-						addr_stack @a1, frame.va
-						a0 = mem64[mp + abi0.EditMesh.verts_x]
-						a3 = mem64[a0 + a2]
-						mem64[a1 + fm.Vec3f64.x] = a3
-						a0 = mem64[mp + abi0.EditMesh.verts_y]
-						a3 = mem64[a0 + a2]
-						mem64[a1 + fm.Vec3f64.y] = a3
-						a0 = mem64[mp + abi0.EditMesh.verts_z]
-						a3 = mem64[a0 + a2]
-						mem64[a1 + fm.Vec3f64.z] = a3
-
-						a2 = p2
-						a2 <<= 3
-						addr_stack @a1, frame.vb
-						a0 = mem64[mp + abi0.EditMesh.verts_x]
-						a3 = mem64[a0 + a2]
-						mem64[a1 + fm.Vec3f64.x] = a3
-						a0 = mem64[mp + abi0.EditMesh.verts_y]
-						a3 = mem64[a0 + a2]
-						mem64[a1 + fm.Vec3f64.y] = a3
-						a0 = mem64[mp + abi0.EditMesh.verts_z]
-						a3 = mem64[a0 + a2]
-						mem64[a1 + fm.Vec3f64.z] = a3
-
-						addr_stack @a2, frame.va
-						addr_stack @a3, frame.vb
-						a0 = mem64[a3 + fm.Vec3f64.x]
-						a1 = mem64[a2 + fm.Vec3f64.x]
-						r0 = f64_sub(a0, a1)
-						addr_stack @t0, frame.ab
-						mem64[t0 + fm.Vec3f64.x] = r0
-						addr_stack @a2, frame.va
-						addr_stack @a3, frame.vb
-						a0 = mem64[a3 + fm.Vec3f64.y]
-						a1 = mem64[a2 + fm.Vec3f64.y]
-						r0 = f64_sub(a0, a1)
-						addr_stack @t0, frame.ab
-						mem64[t0 + fm.Vec3f64.y] = r0
-						addr_stack @a2, frame.va
-						addr_stack @a3, frame.vb
-						a0 = mem64[a3 + fm.Vec3f64.z]
-						a1 = mem64[a2 + fm.Vec3f64.z]
-						r0 = f64_sub(a0, a1)
-						addr_stack @t0, frame.ab
-						mem64[t0 + fm.Vec3f64.z] = r0
-
-						addr_stack @a0, frame.ab
-						addr_stack @a1, frame.ab
-						invoke fm.vec3_dot
-						mem64[stack + frame.len2] = r0
-
-						a0 := r0
-						movi @a1, WELD_EPS2
-						r0 = f64_cmp_lt(a1, a0)
-						if r0 ~= 0 then
-							// Precompute expanded edge AABB [min - CSG_TJ_EPS, max + CSG_TJ_EPS] for fast rejection
-							addr_stack @a2, frame.va
-							addr_stack @a3, frame.vb
-							a0 = mem64[a2 + fm.Vec3f64.x]
-							a1 = mem64[a3 + fm.Vec3f64.x]
-							r0 = f64_min(a0, a1)
-							a0 := r0
-							movi @a1, TJ_EPS
-							r0 = f64_sub(a0, a1)
-							mem64[stack + frame.emin_x] = r0
-							addr_stack @a2, frame.va
-							addr_stack @a3, frame.vb
-							a0 = mem64[a2 + fm.Vec3f64.x]
-							a1 = mem64[a3 + fm.Vec3f64.x]
-							r0 = f64_max(a0, a1)
-							a0 := r0
-							movi @a1, TJ_EPS
-							r0 = f64_add(a0, a1)
-							mem64[stack + frame.emax_x] = r0
-
-							addr_stack @a2, frame.va
-							addr_stack @a3, frame.vb
-							a0 = mem64[a2 + fm.Vec3f64.y]
-							a1 = mem64[a3 + fm.Vec3f64.y]
-							r0 = f64_min(a0, a1)
-							a0 := r0
-							movi @a1, TJ_EPS
-							r0 = f64_sub(a0, a1)
-							mem64[stack + frame.emin_y] = r0
-							addr_stack @a2, frame.va
-							addr_stack @a3, frame.vb
-							a0 = mem64[a2 + fm.Vec3f64.y]
-							a1 = mem64[a3 + fm.Vec3f64.y]
-							r0 = f64_max(a0, a1)
-							a0 := r0
-							movi @a1, TJ_EPS
-							r0 = f64_add(a0, a1)
-							mem64[stack + frame.emax_y] = r0
-
-							addr_stack @a2, frame.va
-							addr_stack @a3, frame.vb
-							a0 = mem64[a2 + fm.Vec3f64.z]
-							a1 = mem64[a3 + fm.Vec3f64.z]
-							r0 = f64_min(a0, a1)
-							a0 := r0
-							movi @a1, TJ_EPS
-							r0 = f64_sub(a0, a1)
-							mem64[stack + frame.emin_z] = r0
-							addr_stack @a2, frame.va
-							addr_stack @a3, frame.vb
-							a0 = mem64[a2 + fm.Vec3f64.z]
-							a1 = mem64[a3 + fm.Vec3f64.z]
-							r0 = f64_max(a0, a1)
-							a0 := r0
-							movi @a1, TJ_EPS
-							r0 = f64_add(a0, a1)
-							mem64[stack + frame.emax_z] = r0
-
-							// Scan candidate vertices vi = 0..vert_count-1
-							t0 = 0
-							mem64[stack + frame.vi] = t0
-							t1 = mem32[mp + abi0.EditMesh.vert_count]
-							while t0 <u t1 do
-								a0 = mem64[stack + frame.ia]
-								if t0 ~= a0 then
-									a0 = mem64[stack + frame.ib]
-									if t0 ~= a0 then
-										a0 = mem64[stack + frame.ic]
-										if t0 ~= a0 then
-											// Fast per-edge AABB rejection before computing av/dot/cross
-											a2 = t0
-											a2 <<= 3
-											a0 = mem64[mp + abi0.EditMesh.verts_x]
-											a0 = mem64[a0 + a2]
-											mem64[stack + frame.v_tmp] = a0
-											a1 = mem64[stack + frame.emin_x]
-											r0 = f64_cmp_lt(a0, a1)
-											if r0 == 0 then
-												a0 = mem64[stack + frame.v_tmp]
-												a1 = mem64[stack + frame.emax_x]
-												r0 = f64_cmp_lt(a1, a0)
-												if r0 == 0 then
-													a2 = mem64[stack + frame.vi]
-													a2 <<= 3
-													a0 = mem64[mp + abi0.EditMesh.verts_y]
-													a0 = mem64[a0 + a2]
-													mem64[stack + frame.v_tmp] = a0
-													a1 = mem64[stack + frame.emin_y]
-													r0 = f64_cmp_lt(a0, a1)
-													if r0 == 0 then
-														a0 = mem64[stack + frame.v_tmp]
-														a1 = mem64[stack + frame.emax_y]
-														r0 = f64_cmp_lt(a1, a0)
-														if r0 == 0 then
-															a2 = mem64[stack + frame.vi]
-															a2 <<= 3
-															a0 = mem64[mp + abi0.EditMesh.verts_z]
-															a0 = mem64[a0 + a2]
-															mem64[stack + frame.v_tmp] = a0
-															a1 = mem64[stack + frame.emin_z]
-															r0 = f64_cmp_lt(a0, a1)
-															if r0 == 0 then
-																a0 = mem64[stack + frame.v_tmp]
-																a1 = mem64[stack + frame.emax_z]
-																r0 = f64_cmp_lt(a1, a0)
-																if r0 == 0 then
-																	// av = vv - va
-																	a2 = mem64[stack + frame.vi]
-																	a2 <<= 3
-																	addr_stack @a3, frame.va
-																	a0 = mem64[mp + abi0.EditMesh.verts_x]
-																	a0 = mem64[a0 + a2]
-																	a1 = mem64[a3 + fm.Vec3f64.x]
-																	r0 = f64_sub(a0, a1)
-																	addr_stack @t1, frame.av
-																	mem64[t1 + fm.Vec3f64.x] = r0
-
-																	a2 = mem64[stack + frame.vi]
-																	a2 <<= 3
-																	addr_stack @a3, frame.va
-																	a0 = mem64[mp + abi0.EditMesh.verts_y]
-																	a0 = mem64[a0 + a2]
-																	a1 = mem64[a3 + fm.Vec3f64.y]
-																	r0 = f64_sub(a0, a1)
-																	addr_stack @t1, frame.av
-																	mem64[t1 + fm.Vec3f64.y] = r0
-
-																	a2 = mem64[stack + frame.vi]
-																	a2 <<= 3
-																	addr_stack @a3, frame.va
-																	a0 = mem64[mp + abi0.EditMesh.verts_z]
-																	a0 = mem64[a0 + a2]
-																	a1 = mem64[a3 + fm.Vec3f64.z]
-																	r0 = f64_sub(a0, a1)
-																	addr_stack @t1, frame.av
-																	mem64[t1 + fm.Vec3f64.z] = r0
-
-																	// t = dot(av, ab) / len2; must satisfy 1e-5 < t < 1 - 1e-5
-																	addr_stack @a0, frame.av
-																	addr_stack @a1, frame.ab
-																	invoke fm.vec3_dot
-																	a0 := r0
-																	a1 = mem64[stack + frame.len2]
-																	r0 = f64_div(a0, a1)
-																	mem64[stack + frame.proj] = r0
-
-																	a0 := r0
-																	movi @a1, TJ_EPS
-																	r0 = f64_cmp_lt(a1, a0)
-																	if r0 ~= 0 then
-																		a0 = mem64[stack + frame.proj]
-																		movi @a1, 0x3FEFFFF7CED91687    // 1.0 - 1e-6
-																		r0 = f64_cmp_lt(a0, a1)
-																		if r0 ~= 0 then
-																			// Perpendicular distance^2 = |av x ab|^2 / len2 < 1e-12!
-																			addr_stack @a0, frame.av
-																			addr_stack @a1, frame.ab
-																			addr_stack @a2, frame.cr
-																			invoke fm.vec3_cross
-																			addr_stack @a0, frame.cr
-																			addr_stack @a1, frame.cr
-																			invoke fm.vec3_dot
-																			a0 := r0
-																			a1 = mem64[stack + frame.len2]
-																			r0 = f64_div(a0, a1)
-																			a0 := r0
-																			movi @a1, WELD_EPS2
-																			r0 = f64_cmp_lt(a0, a1)
-																			if r0 ~= 0 then
-																				// SPLIT triangle ti along edge ei at vertex vi!
-																				t1 = mem64[stack + frame.ti]
-																				t1 <<= 2
-																				a4 = mem64[stack + frame.vi]
-																				t0 = mem64[stack + frame.ei]
-																				match t0
-																					when 0 then
-																						// (ia, ib, ic) -> (ia, vi, ic) + (vi, ib, ic)
-																						a0 = mp
-																						a1 = a4
-																						a2 = mem64[stack + frame.ib]
-																						a3 = mem64[stack + frame.ic]
-																						a4 = mem64[stack + frame.tag_v]
-																						invoke em.add_triangle
-																						if r0 <s 0 then
-																							tmp = 2
-																							break
-																						end
-																						t1 = mem64[stack + frame.ti]
-																						t1 <<= 2
-																						a4 = mem64[stack + frame.vi]
-																						a0 = mem64[mp + abi0.EditMesh.tris_i1]
-																						mem32[a0 + t1] = a4:32
-																					when 1 then
-																						// (ia, ib, ic) -> (ia, ib, vi) + (ia, vi, ic)
-																						a0 = mp
-																						a1 = mem64[stack + frame.ia]
-																						a2 = a4
-																						a3 = mem64[stack + frame.ic]
-																						a4 = mem64[stack + frame.tag_v]
-																						invoke em.add_triangle
-																						if r0 <s 0 then
-																							tmp = 2
-																							break
-																						end
-																						t1 = mem64[stack + frame.ti]
-																						t1 <<= 2
-																						a4 = mem64[stack + frame.vi]
-																						a0 = mem64[mp + abi0.EditMesh.tris_i2]
-																						mem32[a0 + t1] = a4:32
-																					else
-																						// (ia, ib, ic) -> (vi, ib, ic) + (ia, ib, vi)
-																						a0 = mp
-																						a1 = mem64[stack + frame.ia]
-																						a2 = mem64[stack + frame.ib]
-																						a3 = a4
-																						a4 = mem64[stack + frame.tag_v]
-																						invoke em.add_triangle
-																						if r0 <s 0 then
-																							tmp = 2
-																							break
-																						end
-																						t1 = mem64[stack + frame.ti]
-																						t1 <<= 2
-																						a4 = mem64[stack + frame.vi]
-																						a0 = mem64[mp + abi0.EditMesh.tris_i0]
-																						mem32[a0 + t1] = a4:32
-																				end
-																				k += 1
-																				tmp = 1
-																				break
-																			end
-																		end
-																	end
-																end
-															end
-														end
-													end
-												end
-											end
-										end
-									end
-								end
-								t0 = mem64[stack + frame.vi]
-								t0 += 1
-								mem64[stack + frame.vi] = t0
-								t1 = mem32[mp + abi0.EditMesh.vert_count]
-							end
-						end
-
-						if tmp ~= 0 then
-							break
-						end
-						t0 = mem64[stack + frame.ei]
-						t0 += 1
-						mem64[stack + frame.ei] = t0
-					end
-
-					if tmp == 2 then
-						break
-					end
-					t0 = mem64[stack + frame.ti]
-					t0 += 1
-					mem64[stack + frame.ti] = t0
-					t1 = mem32[mp + abi0.EditMesh.tri_count]
-				end
-
-				if tmp == 2 then
-					t0 = abi0.REGI_ERR_CAP
-					mem64[stack + frame.splits] = t0
-					break
-				end
-				a0 = mem64[stack + frame.splits]
-				a0 += k
-				mem64[stack + frame.splits] = a0
-				if k == 0 then
-					break
-				end
-				t1 = mem64[stack + frame.pass_s]
-				t1 += 1
-				mem64[stack + frame.pass_s] = t1
-			end
-
-			r0 = mem64[stack + frame.splits]
 		end
 		ret
 	end
@@ -3567,297 +3157,309 @@ boolean:
 						invoke em.clone
 					end
 				else
-					// 1. Compute AABB of A -> abox, AABB of B -> inv
+					// 0. Fast spatial-grid local boolean path (returns REGI_OK if strictly watertight, 1 -> certified full BSP fallback)
 					a0 = ma
-					addr_stack @a1, frame.inv
-					invoke em.compute_aabb
-					addr_stack @p, frame.inv
-					addr_stack @a2, frame.abox
-					a0 = mem64[p + abi0.MeshInvariants.bbox_min_x]
-					mem64[a2 + Aabb3.min_x] = a0
-					a0 = mem64[p + abi0.MeshInvariants.bbox_min_y]
-					mem64[a2 + Aabb3.min_y] = a0
-					a0 = mem64[p + abi0.MeshInvariants.bbox_min_z]
-					mem64[a2 + Aabb3.min_z] = a0
-					a0 = mem64[p + abi0.MeshInvariants.bbox_max_x]
-					mem64[a2 + Aabb3.max_x] = a0
-					a0 = mem64[p + abi0.MeshInvariants.bbox_max_y]
-					mem64[a2 + Aabb3.max_y] = a0
-					a0 = mem64[p + abi0.MeshInvariants.bbox_max_z]
-					mem64[a2 + Aabb3.max_z] = a0
-
-					a0 = mb
-					addr_stack @a1, frame.inv
-					invoke em.compute_aabb
-
-					// 2. Build NormFrame from combined AABB(A, B)
-					//    Use bpad temporarily to hold combined [cmin, cmax]
-					addr_stack @p, frame.inv
-					addr_stack @a3, frame.abox
-					a0 = mem64[a3 + Aabb3.min_x]
-					a1 = mem64[p + abi0.MeshInvariants.bbox_min_x]
-					r0 = f64_min(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.min_x] = r0
-
-					addr_stack @p, frame.inv
-					addr_stack @a3, frame.abox
-					a0 = mem64[a3 + Aabb3.min_y]
-					a1 = mem64[p + abi0.MeshInvariants.bbox_min_y]
-					r0 = f64_min(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.min_y] = r0
-
-					addr_stack @p, frame.inv
-					addr_stack @a3, frame.abox
-					a0 = mem64[a3 + Aabb3.min_z]
-					a1 = mem64[p + abi0.MeshInvariants.bbox_min_z]
-					r0 = f64_min(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.min_z] = r0
-
-					addr_stack @p, frame.inv
-					addr_stack @a3, frame.abox
-					a0 = mem64[a3 + Aabb3.max_x]
-					a1 = mem64[p + abi0.MeshInvariants.bbox_max_x]
-					r0 = f64_max(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.max_x] = r0
-
-					addr_stack @p, frame.inv
-					addr_stack @a3, frame.abox
-					a0 = mem64[a3 + Aabb3.max_y]
-					a1 = mem64[p + abi0.MeshInvariants.bbox_max_y]
-					r0 = f64_max(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.max_y] = r0
-
-					addr_stack @p, frame.inv
-					addr_stack @a3, frame.abox
-					a0 = mem64[a3 + Aabb3.max_z]
-					a1 = mem64[p + abi0.MeshInvariants.bbox_max_z]
-					r0 = f64_max(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.max_z] = r0
-
-					// center = (cmin + cmax) * 0.5
-					addr_stack @p, frame.bpad
-					a0 = mem64[p + Aabb3.min_x]
-					a1 = mem64[p + Aabb3.max_x]
-					r0 = f64_add(a0, a1)
-					a0 := r0
-					movi @a1, fm.F64_HALF
-					r0 = f64_mul(a0, a1)
-					mem64[stack + frame.nf + NormFrame.cx] = r0
-
-					a0 = mem64[p + Aabb3.min_y]
-					a1 = mem64[p + Aabb3.max_y]
-					r0 = f64_add(a0, a1)
-					a0 := r0
-					movi @a1, fm.F64_HALF
-					r0 = f64_mul(a0, a1)
-					mem64[stack + frame.nf + NormFrame.cy] = r0
-
-					a0 = mem64[p + Aabb3.min_z]
-					a1 = mem64[p + Aabb3.max_z]
-					r0 = f64_add(a0, a1)
-					a0 := r0
-					movi @a1, fm.F64_HALF
-					r0 = f64_mul(a0, a1)
-					mem64[stack + frame.nf + NormFrame.cz] = r0
-
-					// scale = max(ex, ey, ez, 1e-12); inv_scale = 1.0 / scale
-					a0 = mem64[p + Aabb3.max_x]
-					a1 = mem64[p + Aabb3.min_x]
-					r0 = f64_sub(a0, a1)
-					mem64[stack + frame.nf + NormFrame.scale] = r0
-
-					a0 = mem64[p + Aabb3.max_y]
-					a1 = mem64[p + Aabb3.min_y]
-					r0 = f64_sub(a0, a1)
-					a0 := r0
-					a1 = mem64[stack + frame.nf + NormFrame.scale]
-					r0 = f64_max(a0, a1)
-					mem64[stack + frame.nf + NormFrame.scale] = r0
-
-					a0 = mem64[p + Aabb3.max_z]
-					a1 = mem64[p + Aabb3.min_z]
-					r0 = f64_sub(a0, a1)
-					a0 := r0
-					a1 = mem64[stack + frame.nf + NormFrame.scale]
-					r0 = f64_max(a0, a1)
-					a0 := r0
-					movi @a1, fm.F64_EPS
-					r0 = f64_max(a0, a1)
-					mem64[stack + frame.nf + NormFrame.scale] = r0
-
-					a1 = r0
-					movi @a0, fm.F64_ONE
-					r0 = f64_div(a0, a1)
-					mem64[stack + frame.nf + NormFrame.inv_scale] = r0
-
-					// 3. Compute B's normalized AABB padded by PATCH_MARGIN (1e-4) into bpad
-					addr_stack @p, frame.inv
-					a0 = mem64[p + abi0.MeshInvariants.bbox_min_x]
-					a1 = mem64[stack + frame.nf + NormFrame.cx]
-					r0 = f64_sub(a0, a1)
-					a0 := r0
-					a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
-					r0 = f64_mul(a0, a1)
-					a0 := r0
-					movi @a1, PATCH_MARGIN
-					r0 = f64_sub(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.min_x] = r0
-
-					a0 = mem64[p + abi0.MeshInvariants.bbox_max_x]
-					a1 = mem64[stack + frame.nf + NormFrame.cx]
-					r0 = f64_sub(a0, a1)
-					a0 := r0
-					a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
-					r0 = f64_mul(a0, a1)
-					a0 := r0
-					movi @a1, PATCH_MARGIN
-					r0 = f64_add(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.max_x] = r0
-
-					a0 = mem64[p + abi0.MeshInvariants.bbox_min_y]
-					a1 = mem64[stack + frame.nf + NormFrame.cy]
-					r0 = f64_sub(a0, a1)
-					a0 := r0
-					a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
-					r0 = f64_mul(a0, a1)
-					a0 := r0
-					movi @a1, PATCH_MARGIN
-					r0 = f64_sub(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.min_y] = r0
-
-					a0 = mem64[p + abi0.MeshInvariants.bbox_max_y]
-					a1 = mem64[stack + frame.nf + NormFrame.cy]
-					r0 = f64_sub(a0, a1)
-					a0 := r0
-					a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
-					r0 = f64_mul(a0, a1)
-					a0 := r0
-					movi @a1, PATCH_MARGIN
-					r0 = f64_add(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.max_y] = r0
-
-					a0 = mem64[p + abi0.MeshInvariants.bbox_min_z]
-					a1 = mem64[stack + frame.nf + NormFrame.cz]
-					r0 = f64_sub(a0, a1)
-					a0 := r0
-					a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
-					r0 = f64_mul(a0, a1)
-					a0 := r0
-					movi @a1, PATCH_MARGIN
-					r0 = f64_sub(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.min_z] = r0
-
-					a0 = mem64[p + abi0.MeshInvariants.bbox_max_z]
-					a1 = mem64[stack + frame.nf + NormFrame.cz]
-					r0 = f64_sub(a0, a1)
-					a0 := r0
-					a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
-					r0 = f64_mul(a0, a1)
-					a0 := r0
-					movi @a1, PATCH_MARGIN
-					r0 = f64_add(a0, a1)
-					mem64[stack + frame.bpad + Aabb3.max_z] = r0
-
-					// 4. Size initial dynamic capacity = max(MIN_MAX_POLYS, (na + nb) * 16)
-					t0 = mem32[ma + abi0.EditMesh.tri_count]
-					t1 = mem32[mb + abi0.EditMesh.tri_count]
-					t0 += t1
-					t0 <<= 4
-					movi @t1, MIN_MAX_POLYS
-					if t0 <u t1 then
-						t0 = t1
-					end
-					mem64[stack + frame.cap] = t0
-
-					// Enable LocalPatch when A.tri_count >= LOCAL_MIN_TRIS (32)
-					t0 = mem32[ma + abi0.EditMesh.tri_count]
-					if t0 >=u LOCAL_MIN_TRIS then
-						t1 = 1
+					a1 = mb
+					a2 = op
+					a3 = mout
+					invoke csg_fast.fast_boolean
+					if r0 == abi0.REGI_OK then
+						mem64[stack + frame.res] = r0
+					elseif r0 <s 0 then
+						mem64[stack + frame.res] = r0
 					else
-						t1 = 0
-					end
-					mem64[stack + frame.use_loc] = t1
-
-					// 5. Execute with LocalPatch verification fallback & dynamic capacity growth!
-					t0 = abi0.REGI_ERR_CAP
-					mem64[stack + frame.res] = t0
-					repeat
+						// 1. Compute AABB of A -> abox, AABB of B -> inv
 						a0 = ma
-						a1 = mb
-						a2 = mem64[stack + frame.cap]
-						a2 <<= 16
-						t0 = mem64[stack + frame.use_loc]
-						t0 <<= 8
-						a2 |= t0
-						a2 |= op
-						a3 = mout
-						addr_stack @a4, frame.nf
-						addr_stack @a5, frame.bpad
-						invoke _csg_execute
+						addr_stack @a1, frame.inv
+						invoke em.compute_aabb
+						addr_stack @p, frame.inv
+						addr_stack @a2, frame.abox
+						a0 = mem64[p + abi0.MeshInvariants.bbox_min_x]
+						mem64[a2 + Aabb3.min_x] = a0
+						a0 = mem64[p + abi0.MeshInvariants.bbox_min_y]
+						mem64[a2 + Aabb3.min_y] = a0
+						a0 = mem64[p + abi0.MeshInvariants.bbox_min_z]
+						mem64[a2 + Aabb3.min_z] = a0
+						a0 = mem64[p + abi0.MeshInvariants.bbox_max_x]
+						mem64[a2 + Aabb3.max_x] = a0
+						a0 = mem64[p + abi0.MeshInvariants.bbox_max_y]
+						mem64[a2 + Aabb3.max_y] = a0
+						a0 = mem64[p + abi0.MeshInvariants.bbox_max_z]
+						mem64[a2 + Aabb3.max_z] = a0
 
-						if r0 == 1 then
-							// LocalPatch asked for full normalized BSP fallback
-							t0 = 0
-							mem64[stack + frame.use_loc] = t0
+						a0 = mb
+						addr_stack @a1, frame.inv
+						invoke em.compute_aabb
+
+						// 2. Build NormFrame from combined AABB(A, B)
+						//    Use bpad temporarily to hold combined [cmin, cmax]
+						addr_stack @p, frame.inv
+						addr_stack @a3, frame.abox
+						a0 = mem64[a3 + Aabb3.min_x]
+						a1 = mem64[p + abi0.MeshInvariants.bbox_min_x]
+						r0 = f64_min(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.min_x] = r0
+
+						addr_stack @p, frame.inv
+						addr_stack @a3, frame.abox
+						a0 = mem64[a3 + Aabb3.min_y]
+						a1 = mem64[p + abi0.MeshInvariants.bbox_min_y]
+						r0 = f64_min(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.min_y] = r0
+
+						addr_stack @p, frame.inv
+						addr_stack @a3, frame.abox
+						a0 = mem64[a3 + Aabb3.min_z]
+						a1 = mem64[p + abi0.MeshInvariants.bbox_min_z]
+						r0 = f64_min(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.min_z] = r0
+
+						addr_stack @p, frame.inv
+						addr_stack @a3, frame.abox
+						a0 = mem64[a3 + Aabb3.max_x]
+						a1 = mem64[p + abi0.MeshInvariants.bbox_max_x]
+						r0 = f64_max(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.max_x] = r0
+
+						addr_stack @p, frame.inv
+						addr_stack @a3, frame.abox
+						a0 = mem64[a3 + Aabb3.max_y]
+						a1 = mem64[p + abi0.MeshInvariants.bbox_max_y]
+						r0 = f64_max(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.max_y] = r0
+
+						addr_stack @p, frame.inv
+						addr_stack @a3, frame.abox
+						a0 = mem64[a3 + Aabb3.max_z]
+						a1 = mem64[p + abi0.MeshInvariants.bbox_max_z]
+						r0 = f64_max(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.max_z] = r0
+
+						// center = (cmin + cmax) * 0.5
+						addr_stack @p, frame.bpad
+						a0 = mem64[p + Aabb3.min_x]
+						a1 = mem64[p + Aabb3.max_x]
+						r0 = f64_add(a0, a1)
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						r0 = f64_mul(a0, a1)
+						mem64[stack + frame.nf + NormFrame.cx] = r0
+
+						a0 = mem64[p + Aabb3.min_y]
+						a1 = mem64[p + Aabb3.max_y]
+						r0 = f64_add(a0, a1)
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						r0 = f64_mul(a0, a1)
+						mem64[stack + frame.nf + NormFrame.cy] = r0
+
+						a0 = mem64[p + Aabb3.min_z]
+						a1 = mem64[p + Aabb3.max_z]
+						r0 = f64_add(a0, a1)
+						a0 := r0
+						movi @a1, fm.F64_HALF
+						r0 = f64_mul(a0, a1)
+						mem64[stack + frame.nf + NormFrame.cz] = r0
+
+						// scale = max(ex, ey, ez, 1e-12); inv_scale = 1.0 / scale
+						a0 = mem64[p + Aabb3.max_x]
+						a1 = mem64[p + Aabb3.min_x]
+						r0 = f64_sub(a0, a1)
+						mem64[stack + frame.nf + NormFrame.scale] = r0
+
+						a0 = mem64[p + Aabb3.max_y]
+						a1 = mem64[p + Aabb3.min_y]
+						r0 = f64_sub(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.nf + NormFrame.scale]
+						r0 = f64_max(a0, a1)
+						mem64[stack + frame.nf + NormFrame.scale] = r0
+
+						a0 = mem64[p + Aabb3.max_z]
+						a1 = mem64[p + Aabb3.min_z]
+						r0 = f64_sub(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.nf + NormFrame.scale]
+						r0 = f64_max(a0, a1)
+						a0 := r0
+						movi @a1, fm.F64_EPS
+						r0 = f64_max(a0, a1)
+						mem64[stack + frame.nf + NormFrame.scale] = r0
+
+						a1 = r0
+						movi @a0, fm.F64_ONE
+						r0 = f64_div(a0, a1)
+						mem64[stack + frame.nf + NormFrame.inv_scale] = r0
+
+						// 3. Compute B's normalized AABB padded by PATCH_MARGIN (1e-4) into bpad
+						addr_stack @p, frame.inv
+						a0 = mem64[p + abi0.MeshInvariants.bbox_min_x]
+						a1 = mem64[stack + frame.nf + NormFrame.cx]
+						r0 = f64_sub(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						movi @a1, PATCH_MARGIN
+						r0 = f64_sub(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.min_x] = r0
+
+						a0 = mem64[p + abi0.MeshInvariants.bbox_max_x]
+						a1 = mem64[stack + frame.nf + NormFrame.cx]
+						r0 = f64_sub(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						movi @a1, PATCH_MARGIN
+						r0 = f64_add(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.max_x] = r0
+
+						a0 = mem64[p + abi0.MeshInvariants.bbox_min_y]
+						a1 = mem64[stack + frame.nf + NormFrame.cy]
+						r0 = f64_sub(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						movi @a1, PATCH_MARGIN
+						r0 = f64_sub(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.min_y] = r0
+
+						a0 = mem64[p + abi0.MeshInvariants.bbox_max_y]
+						a1 = mem64[stack + frame.nf + NormFrame.cy]
+						r0 = f64_sub(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						movi @a1, PATCH_MARGIN
+						r0 = f64_add(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.max_y] = r0
+
+						a0 = mem64[p + abi0.MeshInvariants.bbox_min_z]
+						a1 = mem64[stack + frame.nf + NormFrame.cz]
+						r0 = f64_sub(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						movi @a1, PATCH_MARGIN
+						r0 = f64_sub(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.min_z] = r0
+
+						a0 = mem64[p + abi0.MeshInvariants.bbox_max_z]
+						a1 = mem64[stack + frame.nf + NormFrame.cz]
+						r0 = f64_sub(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.nf + NormFrame.inv_scale]
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						movi @a1, PATCH_MARGIN
+						r0 = f64_add(a0, a1)
+						mem64[stack + frame.bpad + Aabb3.max_z] = r0
+
+						// 4. Size initial dynamic capacity = max(MIN_MAX_POLYS, (na + nb) * 16)
+						t0 = mem32[ma + abi0.EditMesh.tri_count]
+						t1 = mem32[mb + abi0.EditMesh.tri_count]
+						t0 += t1
+						t0 <<= 4
+						movi @t1, MIN_MAX_POLYS
+						if t0 <u t1 then
+							t0 = t1
+						end
+						mem64[stack + frame.cap] = t0
+
+						// Enable LocalPatch when A.tri_count >= LOCAL_MIN_TRIS (32)
+						t0 = mem32[ma + abi0.EditMesh.tri_count]
+						if t0 >=u LOCAL_MIN_TRIS then
+							t1 = 1
 						else
-							t0 = abi0.REGI_ERR_CAP
-							if r0 == t0 then
-								mem64[stack + frame.res] = r0
-								t0 = mem64[stack + frame.cap]
-								movi @t1, MAX_GROW_POLYS
-								if t0 <u t1 then
-									t0 <<= 1
-									if t0 >u t1 then
-										t0 = t1
-									end
-									mem64[stack + frame.cap] = t0
-								else
-									break
-								end
+							t1 = 0
+						end
+						mem64[stack + frame.use_loc] = t1
+
+						// 5. Execute with LocalPatch verification fallback & dynamic capacity growth!
+						t0 = abi0.REGI_ERR_CAP
+						mem64[stack + frame.res] = t0
+						repeat
+							a0 = ma
+							a1 = mb
+							a2 = mem64[stack + frame.cap]
+							a2 <<= 16
+							t0 = mem64[stack + frame.use_loc]
+							t0 <<= 8
+							a2 |= t0
+							a2 |= op
+							a3 = mout
+							addr_stack @a4, frame.nf
+							addr_stack @a5, frame.bpad
+							invoke _csg_execute
+
+							if r0 == 1 then
+								// LocalPatch asked for full normalized BSP fallback
+								t0 = 0
+								mem64[stack + frame.use_loc] = t0
 							else
-								if r0 == abi0.REGI_OK then
-									// If LocalPatch was used, verify watertight invariants; fallback to full BSP if needed!
-									t0 = mem64[stack + frame.use_loc]
-									if t0 ~= 0 then
-										t1 = mem32[mout + abi0.EditMesh.tri_count]
-										if t1 >u 0 then
-											a0 = mout
-											addr_stack @a1, frame.inv
-											invoke em.compute_invariants
-											addr_stack @p, frame.inv
-											t0 = mem32[p + abi0.MeshInvariants.watertight]
-											if t0 == 1 then
-												t0 = mem32[p + abi0.MeshInvariants.nm_edges]
-												t1 = mem32[p + abi0.MeshInvariants.b_edges]
-												t0 |= t1
-												if t0 == 0 then
-													t0 = abi0.REGI_OK
-													mem64[stack + frame.res] = t0
-													break
+								t0 = abi0.REGI_ERR_CAP
+								if r0 == t0 then
+									mem64[stack + frame.res] = r0
+									t0 = mem64[stack + frame.cap]
+									movi @t1, MAX_GROW_POLYS
+									if t0 <u t1 then
+										t0 <<= 1
+										if t0 >u t1 then
+											t0 = t1
+										end
+										mem64[stack + frame.cap] = t0
+									else
+										break
+									end
+								else
+									if r0 == abi0.REGI_OK then
+										// If LocalPatch was used, verify watertight invariants; fallback to full BSP if needed!
+										t0 = mem64[stack + frame.use_loc]
+										if t0 ~= 0 then
+											t1 = mem32[mout + abi0.EditMesh.tri_count]
+											if t1 >u 0 then
+												a0 = mout
+												addr_stack @a1, frame.inv
+												invoke em.compute_invariants
+												addr_stack @p, frame.inv
+												t0 = mem32[p + abi0.MeshInvariants.watertight]
+												if t0 == 1 then
+													t0 = mem32[p + abi0.MeshInvariants.nm_edges]
+													t1 = mem32[p + abi0.MeshInvariants.b_edges]
+													t0 |= t1
+													if t0 == 0 then
+														t0 = abi0.REGI_OK
+														mem64[stack + frame.res] = t0
+														break
+													end
 												end
+												// Non-watertight LocalPatch edge case -> free and retry with full normalized BSP!
+												a0 = mout
+												invoke em.free
+												t0 = 0
+												mem64[stack + frame.use_loc] = t0
+											else
+												t0 = abi0.REGI_OK
+												mem64[stack + frame.res] = t0
+												break
 											end
-											// Non-watertight LocalPatch edge case -> free and retry with full normalized BSP!
-											a0 = mout
-											invoke em.free
-											t0 = 0
-											mem64[stack + frame.use_loc] = t0
 										else
 											t0 = abi0.REGI_OK
 											mem64[stack + frame.res] = t0
 											break
 										end
 									else
-										t0 = abi0.REGI_OK
-										mem64[stack + frame.res] = t0
+										mem64[stack + frame.res] = r0
 										break
 									end
-								else
-									mem64[stack + frame.res] = r0
-									break
 								end
 							end
-						end
-					until ma == 0
+						until ma == 0
+					end
 					r0 = mem64[stack + frame.res]
 				end
 			end

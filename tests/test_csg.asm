@@ -16,6 +16,7 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "std/gfx/noise.asm" as noise
 import "l2_core/modeling_ops.asm" as cad_ops
+import "l2_core/csg_fast.asm" as csg_fast
 import "l2_core/csg.asm" as csg
 
 ehdr:
@@ -65,7 +66,7 @@ contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 2560
+	stack_max 5120
 	stack_net 0
 end
 
@@ -108,7 +109,7 @@ contract test_core_booleans
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 2304
+	stack_max 4608
 	stack_net 0
 end
 
@@ -116,7 +117,7 @@ contract test_bevel_suite
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 2304
+	stack_max 4608
 	stack_net 0
 end
 
@@ -124,7 +125,7 @@ contract test_shell_suite
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 2304
+	stack_max 4608
 	stack_net 0
 end
 
@@ -132,7 +133,7 @@ contract test_scale_and_localpatch
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 2304
+	stack_max 4608
 	stack_net 0
 end
 
@@ -1442,6 +1443,7 @@ emit fm.text
 emit em.text
 emit noise.text
 emit cad_ops.text
+emit csg_fast.text
 emit csg.text
 
 align 0x1000

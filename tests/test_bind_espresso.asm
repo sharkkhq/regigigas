@@ -37,6 +37,7 @@ import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
 import "std/gfx/noise.asm" as noise
 import "l2_core/modeling_ops.asm" as cad_ops
+import "l2_core/csg_fast.asm" as csg_fast
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
@@ -363,6 +364,7 @@ emit eg.text
 emit em.text
 emit noise.text
 emit cad_ops.text
+emit csg_fast.text
 emit csg.text
 emit bt.text
 emit tv.text

@@ -24,6 +24,7 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "std/gfx/noise.asm" as noise
 import "l2_core/modeling_ops.asm" as cad_ops
+import "l2_core/csg_fast.asm" as csg_fast
 import "l2_core/csg.asm" as csg
 import "l6_io/io_util.asm" as iou
 import "l6_io/export.asm" as exp
@@ -68,7 +69,7 @@ contract test_step_analytic
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 2560
+	stack_max 5120
 	stack_net 0
 end
 
@@ -132,7 +133,7 @@ contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 3072
+	stack_max 5632
 	stack_net 0
 end
 
@@ -2851,6 +2852,7 @@ emit fm.text
 emit em.text
 emit noise.text
 emit cad_ops.text
+emit csg_fast.text
 emit csg.text
 emit iou.text_f64
 emit exp.text

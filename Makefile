@@ -14,7 +14,7 @@ CHECK_TARGETS ?= sysv_x64,aapcs64
 SAPPHIRE_OPT  ?= --opt max
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
-           src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/modeling_ops.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
+           src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/modeling_ops.asm src/l2_core/csg_fast.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
            src/l3_domain/tape_verify.asm src/l3_domain/sdf/field.asm src/l3_domain/sdf/mesh_sdf.asm src/l3_domain/sdf/grid_sdf.asm \
            src/l3_domain/sdf/to_mesh.asm src/l3_domain/remesh.asm src/l3_domain/sculpt/sculpt.asm \
            src/l3_domain/uv/uv.asm src/l3_domain/rig/armature.asm src/l3_domain/rig/constraints.asm \
@@ -76,6 +76,9 @@ all: regigigas
 hydro: src/l2_core/modeling_ops.asm src/l4_render/path_trace/pt_shading.asm src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm src/l7_runtime/project.asm src/l7_runtime/project_cli.asm tests/bench_zone_core.asm
 
 src/l2_core/modeling_ops.asm: src/l2_core/modeling_ops.hydro
+	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
+
+src/l2_core/csg_fast.asm: src/l2_core/csg_fast.hydro src/l2_core/modeling_ops.asm
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 src/l4_render/path_trace/pt_fast.asm: src/l4_render/path_trace/pt_fast.hydro
@@ -191,6 +194,7 @@ $(eval $(call ASM_TEST,test-bifrost-studio,tests/test_bifrost_studio.asm,src/l4_
 $(eval $(call ASM_TEST,test-glb-scene,tests/test_glb_scene.asm,src/l6_io/glb_scene.asm))
 $(eval $(call ASM_TEST,test-project,tests/test_project.asm,src/l7_runtime/project.asm))
 $(eval $(call ASM_TEST,test-modeling-ops,tests/test_modeling_ops.asm,src/l2_core/modeling_ops.asm))
+$(eval $(call ASM_TEST,test-csg-fast,tests/test_csg_fast.asm,src/l2_core/csg_fast.asm))
 $(eval $(call ASM_TEST,test-pt-shading,tests/test_pt_shading.asm,src/l4_render/path_trace/pt_shading.asm))
 $(eval $(call ASM_TEST,test-pt-fast,tests/test_pt_fast.asm,src/l4_render/path_trace/pt_fast.asm))
 

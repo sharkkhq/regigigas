@@ -75,6 +75,7 @@ import "l2_core/edit_mesh.asm" as em
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/noise.asm" as noise
 import "l2_core/modeling_ops.asm" as cad_ops
+import "l2_core/csg_fast.asm" as csg_fast
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
@@ -1212,6 +1213,7 @@ emit em.text
 emit fb.text
 emit noise.text
 emit cad_ops.text
+emit csg_fast.text
 emit csg.text
 emit bt.text
 emit tv.text

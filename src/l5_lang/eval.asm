@@ -20,6 +20,7 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/edit_mesh.asm" as em
+import "l2_core/csg_fast.asm" as csg_fast
 import "l2_core/csg.asm" as csg
 import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/brick_tree.asm" as bt
@@ -416,6 +417,22 @@ contract _eval_binop
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
 	stack_max 192
+	stack_net 0
+end
+
+contract _eval_offs_push
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract _eval_csg_apply_offsets
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 5120
 	stack_net 0
 end
 
@@ -13437,16 +13454,216 @@ _eval_tool_mesh:
 		ret
 	end
 
+// ---- Dynamic f64[3] Offset List Appender (zero artificial cap, vm.alloc_rw / vm.remap) ----
+// _eval_offs_push(arg0=*u64 buf_p, arg1=*u64 cap_p, arg2=*u64 cnt_p, arg3=px, arg4=py, arg5=pz) -> ret0=REGI_OK|OOM
+align 4
+_eval_offs_push:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(px: u64, py: u64, pz: u64, need: u64, ncap: u64), align 16
+			let bufp @ abi.s0, capp @ abi.s1, cntp @ abi.s2
+			bufp = a0
+			capp = a1
+			cntp = a2
+			mem64[stack + frame.px] = a3
+			mem64[stack + frame.py] = a4
+			mem64[stack + frame.pz] = a5
+
+			// need = (cnt + 1) * 24 (guard against u64 overflow)
+			t0 = mem64[cntp]
+			t0 += 1
+			movi @t1, 0x0555555555555555
+			if t0 >u t1 then
+				r0 = abi0.REGI_ERR_OOM
+			else
+				a0 = 24
+				t0 *= a0
+				mem64[stack + frame.need] = t0
+				t1 = mem64[capp]
+				r0 = abi0.REGI_OK
+				if t0 >u t1 then
+					if t1 == 0 then
+						t1 = 4096
+						while t1 <u t0 do
+							t1 <<= 1
+						end
+						mem64[stack + frame.ncap] = t1
+						a0 = t1
+						invoke vm.alloc_rw
+						if r0 == 0 then
+							r0 = abi0.REGI_ERR_OOM
+						else
+							mem64[bufp] = r0
+							t1 = mem64[stack + frame.ncap]
+							mem64[capp] = t1
+							r0 = abi0.REGI_OK
+						end
+					else
+						while t1 <u t0 do
+							t1 <<= 1
+						end
+						mem64[stack + frame.ncap] = t1
+						a0 = mem64[bufp]
+						a1 = mem64[capp]
+						a2 = t1
+						invoke vm.remap
+						if r0 == 0 then
+							r0 = abi0.REGI_ERR_OOM
+						else
+							mem64[bufp] = r0
+							t1 = mem64[stack + frame.ncap]
+							mem64[capp] = t1
+							r0 = abi0.REGI_OK
+						end
+					end
+				end
+
+				if r0 == abi0.REGI_OK then
+					t0 = mem64[cntp]
+					a0 = 24
+					t0 *= a0
+					t1 = mem64[bufp]
+					t1 += t0
+					a0 = mem64[stack + frame.px]
+					mem64[t1 + 0] = a0
+					a0 = mem64[stack + frame.py]
+					mem64[t1 + 8] = a0
+					a0 = mem64[stack + frame.pz]
+					mem64[t1 + 16] = a0
+					t0 = mem64[cntp]
+					t0 += 1
+					mem64[cntp] = t0
+					r0 = abi0.REGI_OK
+				end
+			end
+		end
+		ret
+	end
+
+// ---- Batched Disjoint / Sequential CSG Offset Applicator ----
+// _eval_csg_apply_offsets(arg0=*EditMesh mp, arg1=*EditMesh tool_mp, arg2=op, arg3=*f64 offs, arg4=cnt) -> ret0=status
+align 4
+_eval_csg_apply_offsets:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(merged: u8[96], tmp_mesh: u8[96], op_v: u64, i: u64, status: i64), align 16
+			let mp @ abi.s0, tool_mp @ abi.s1, offs @ abi.s2, cnt @ abi.s3, p @ abi.s4
+			mp = a0
+			tool_mp = a1
+			mem64[stack + frame.op_v] = a2
+			offs = a3
+			cnt = a4
+			t0 = abi0.REGI_OK
+			mem64[stack + frame.status] = t0
+
+			if cnt >u 0 then
+				// Try pairwise-disjoint single-pass batch merge when cnt >= 2!
+				t0 = 1
+				if cnt >=u 2 then
+					movi @t1, 0xFFFFFFFF
+					if cnt <=u t1 then
+						a0 = tool_mp
+						a1 = offs
+						a2 = cnt
+						addr_stack @a3, frame.merged
+						invoke csg_fast.merge_disjoint_instances
+						t0 = r0
+					end
+				end
+
+				if t0 == abi0.REGI_OK then
+					a0 = mp
+					addr_stack @a1, frame.merged
+					a2 = mem64[stack + frame.op_v]
+					addr_stack @a3, frame.tmp_mesh
+					invoke csg.boolean
+					mem64[stack + frame.status] = r0
+					addr_stack @a0, frame.merged
+					invoke em.free
+					t0 = mem64[stack + frame.status]
+					if t0 == abi0.REGI_OK then
+						a0 = mp
+						invoke em.free
+						a0 = mp
+						addr_stack @a1, frame.tmp_mesh
+						a2 = abi0.EditMesh.SIZE
+						invoke mem.copy
+					end
+				elseif t0 <s 0 then
+					mem64[stack + frame.status] = t0
+				else
+					// Sequential fallback (cnt == 1 or overlapping tool instances)
+					t0 = 0
+					mem64[stack + frame.i] = t0
+					while t0 <u cnt do
+						a0 = 24
+						p = t0
+						p *= a0
+						p += offs
+
+						addr_stack @a0, frame.merged
+						a1 = tool_mp
+						invoke em.clone
+						if r0 ~= abi0.REGI_OK then
+							mem64[stack + frame.status] = r0
+							break
+						end
+						addr_stack @a0, frame.merged
+						a1 = mem64[p + 0]
+						a2 = mem64[p + 8]
+						a3 = mem64[p + 16]
+						invoke em.move
+
+						a0 = mp
+						addr_stack @a1, frame.merged
+						a2 = mem64[stack + frame.op_v]
+						addr_stack @a3, frame.tmp_mesh
+						invoke csg.boolean
+						mem64[stack + frame.status] = r0
+
+						addr_stack @a0, frame.merged
+						invoke em.free
+
+						t0 = mem64[stack + frame.status]
+						if t0 ~= abi0.REGI_OK then
+							break
+						end
+
+						a0 = mp
+						invoke em.free
+						a0 = mp
+						addr_stack @a1, frame.tmp_mesh
+						a2 = abi0.EditMesh.SIZE
+						invoke mem.copy
+
+						t0 = mem64[stack + frame.i]
+						t0 += 1
+						mem64[stack + frame.i] = t0
+					end
+				end
+			end
+
+			r0 = mem64[stack + frame.status]
+		end
+		ret
+	end
+
 // ---- CSG Pipe Helper: cut / union / intersect (with optional batch at:[(x,y,z), ...] for cut & union) ----
 // _eval_csg_op(arg0=*EvalSession, arg1=*StoreTx, arg2=*EvalCur, arg3=*EditMesh mp, arg4=csg_op) -> (ret0=status, ret1=err_kind)
 align 4
 _eval_csg_op:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_mesh: u8[96], tool_mesh: u8[96], tool_copy: u8[96], op: u64, px: u64, py: u64, pz: u64, status: i64, ekind: u64, tuple_pos: u64, after_pos: u64, is_comp: u64, var_p: u64, var_l: u64, r_start: i64, r_stop: i64, k_it: i64, saved_vc: u64, var_ex: u64, var_idx: u64, var_oval: u64, var_ouk: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_mesh: u8[96], tool_mesh: u8[96], tool_copy: u8[96], op: u64, px: u64, py: u64, pz: u64, status: i64, ekind: u64, tuple_pos: u64, after_pos: u64, is_comp: u64, var_p: u64, var_l: u64, r_start: i64, r_stop: i64, k_it: i64, saved_vc: u64, var_ex: u64, var_idx: u64, var_oval: u64, var_ouk: u64, offs_p: u64, offs_cap: u64, offs_cnt: u64), align 16
 			let sess @ abi.s0, tx @ abi.s1, curp @ abi.s2, mp @ abi.s3, tool_mp @ abi.s4
 			sess = a0
 			tx = a1
@@ -13456,6 +13673,9 @@ _eval_csg_op:
 			t0 = 0
 			mem64[stack + frame.status] = t0
 			mem64[stack + frame.ekind] = t0
+			mem64[stack + frame.offs_p] = t0
+			mem64[stack + frame.offs_cap] = t0
+			mem64[stack + frame.offs_cnt] = t0
 
 			// 1. Parse tool mesh expression (ident, prim(...), macro(...), or inline pipe!)
 			addr_stack @tool_mp, frame.tool_mesh
@@ -13879,45 +14099,20 @@ _eval_csg_op:
 																					break
 																				end
 
-																				// Clone tool_mp -> move -> csg.boolean -> free clone
-																				addr_stack @a0, frame.tool_copy
-																				a1 = tool_mp
-																				invoke em.clone
+																				// Collect (px, py, pz) into dynamic batch offset list (disjoint instances execute in 1 CSG cut!)
+																				addr_stack @a0, frame.offs_p
+																				addr_stack @a1, frame.offs_cap
+																				addr_stack @a2, frame.offs_cnt
+																				a3 = mem64[stack + frame.px]
+																				a4 = mem64[stack + frame.py]
+																				a5 = mem64[stack + frame.pz]
+																				invoke _eval_offs_push
 																				if r0 ~= abi0.REGI_OK then
 																					mem64[stack + frame.status] = r0
 																					t0 = 2
 																					mem64[stack + frame.ekind] = t0
 																					break
 																				end
-																				addr_stack @a0, frame.tool_copy
-																				a1 = mem64[stack + frame.px]
-																				a2 = mem64[stack + frame.py]
-																				a3 = mem64[stack + frame.pz]
-																				invoke em.move
-
-																				a0 = mp
-																				addr_stack @a1, frame.tool_copy
-																				a2 = mem64[stack + frame.op]
-																				addr_stack @a3, frame.tmp_mesh
-																				invoke csg.boolean
-																				mem64[stack + frame.status] = r0
-
-																				addr_stack @a0, frame.tool_copy
-																				invoke em.free
-
-																				t0 = mem64[stack + frame.status]
-																				if t0 ~= abi0.REGI_OK then
-																					t0 = 2
-																					mem64[stack + frame.ekind] = t0
-																					break
-																				end
-
-																				a0 = mp
-																				invoke em.free
-																				a0 = mp
-																				addr_stack @a1, frame.tmp_mesh
-																				a2 = abi0.EditMesh.SIZE
-																				invoke mem.copy
 
 																				t0 = mem64[stack + frame.k_it]
 																				t0 += 1
@@ -14085,44 +14280,20 @@ _eval_csg_op:
 													t0 += 1
 													mem64[curp + EvalCur.pos] = t0
 
-													addr_stack @a0, frame.tool_copy
-													a1 = tool_mp
-													invoke em.clone
+													// Collect (px, py, pz) into dynamic batch offset list
+													addr_stack @a0, frame.offs_p
+													addr_stack @a1, frame.offs_cap
+													addr_stack @a2, frame.offs_cnt
+													a3 = mem64[stack + frame.px]
+													a4 = mem64[stack + frame.py]
+													a5 = mem64[stack + frame.pz]
+													invoke _eval_offs_push
 													if r0 ~= abi0.REGI_OK then
 														mem64[stack + frame.status] = r0
 														t0 = 2
 														mem64[stack + frame.ekind] = t0
 														break
 													end
-													addr_stack @a0, frame.tool_copy
-													a1 = mem64[stack + frame.px]
-													a2 = mem64[stack + frame.py]
-													a3 = mem64[stack + frame.pz]
-													invoke em.move
-
-													a0 = mp
-													addr_stack @a1, frame.tool_copy
-													a2 = mem64[stack + frame.op]
-													addr_stack @a3, frame.tmp_mesh
-													invoke csg.boolean
-													mem64[stack + frame.status] = r0
-
-													addr_stack @a0, frame.tool_copy
-													invoke em.free
-
-													t0 = mem64[stack + frame.status]
-													if t0 ~= abi0.REGI_OK then
-														t0 = 2
-														mem64[stack + frame.ekind] = t0
-														break
-													end
-
-													a0 = mp
-													invoke em.free
-													a0 = mp
-													addr_stack @a1, frame.tmp_mesh
-													a2 = abi0.EditMesh.SIZE
-													invoke mem.copy
 
 													// Strictly require ',' (followed by another '(') or ']' after each tuple
 													a0 = curp
@@ -14175,6 +14346,30 @@ _eval_csg_op:
 						a2 = abi0.EditMesh.SIZE
 						invoke mem.copy
 					end
+				end
+
+				// Apply any collected at:[...] offsets (batched single CSG cut if disjoint!) and free offset buffer
+				t0 = mem64[stack + frame.offs_p]
+				if t0 ~= 0 then
+					t1 = mem64[stack + frame.status]
+					if t1 == 0 then
+						a4 = mem64[stack + frame.offs_cnt]
+						if a4 >u 0 then
+							a0 = mp
+							a1 = tool_mp
+							a2 = mem64[stack + frame.op]
+							a3 = t0
+							invoke _eval_csg_apply_offsets
+							if r0 ~= abi0.REGI_OK then
+								mem64[stack + frame.status] = r0
+								t1 = 2
+								mem64[stack + frame.ekind] = t1
+							end
+						end
+					end
+					a0 = mem64[stack + frame.offs_p]
+					a1 = mem64[stack + frame.offs_cap]
+					invoke vm.free
 				end
 
 				// Always free owned tool_mesh
