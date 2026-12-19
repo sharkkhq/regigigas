@@ -24,6 +24,8 @@ import "std/gfx/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
+import "std/os/sync_linux.asm" as sync
+import "std/os/thread_linux.asm" as thr
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/brick_tree.asm" as bt
@@ -42,7 +44,7 @@ contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 12288
+	stack_max 13312
 	stack_net 0
 end
 
@@ -50,7 +52,7 @@ contract test_wave5b_pt
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 11264
+	stack_max 12288
 	stack_net 0
 end
 
@@ -1896,6 +1898,9 @@ emit rc.text
 emit bvh.text
 emit comp.text
 emit seq.text
+emit sync.text
+emit thr.text
+emit thr.ext_text
 emit pt.text
 
 align 0x1000

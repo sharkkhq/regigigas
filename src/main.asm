@@ -1154,6 +1154,7 @@ emit vm.text
 emit os_fs.text
 emit proc.text
 emit epl.text
+emit_once thr.ext_text
 emit wayland.text
 emit x11c.text
 emit lwin.text

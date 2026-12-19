@@ -12,7 +12,9 @@ import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/compositor/compositor.asm" as comp
 import "l3_domain/sequencer/sequencer.asm" as seq
 import "std/simd/mem.asm" as smem
+import "std/atomic.asm" as atom
 import "std/os/vm.asm" as vm
+import "std/os/thread_linux.asm" as thr
 import "std/gfx/png.asm" as png
 
 // ---- PtConfig.comp_flags Bits ----
@@ -87,7 +89,44 @@ struct PtAccum, layout=c
 end
 assert PtAccum.SIZE == 80
 
+// ---- Multi-Threaded Row-Stealing Job Descriptor (64 B = 1 cache line) ----
+PT_MT_STRIP_H   = 4
+PT_MT_STACK_SZ  = 65536
+
+struct PtMtJob, layout=c
+	sc:         u64                     // +0   *bvh.PtScene (read-only)
+	cfg:        u64                     // +8   *PtConfig (read-only)
+	acc:        u64                     // +16  *PtAccum (disjoint rows per worker)
+	w:          u32                     // +24
+	h:          u32                     // +28
+	spp:        u32                     // +32
+	next_row:   u32                     // +36  atomic row cursor (fetch_add PT_MT_STRIP_H)
+	strip_h:    u32                     // +40  rows per claimed strip
+	_pad0:      u32                     // +44
+	cancel_ptr: u64                     // +48  optional *u32 cancel flag (0 = none)
+	_pad1:      u64                     // +56
+end
+assert PtMtJob.SIZE == 64
+
 // ---- Contracts ----
+
+// _pt_mt_worker(arg0=*PtMtJob)
+contract _pt_mt_worker
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 8192
+	stack_net 0
+end
+
+// _pt_mt_trace_all(arg0=*bvh.PtScene, arg1=*PtConfig, arg2=*PtAccum, arg3=spp)
+contract _pt_mt_trace_all
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 8704
+	stack_net 0
+end
 
 // pt_accum_init(arg0=*PtAccum, arg1=width, arg2=height) -> ret0=REGI_OK|err
 contract accum_init
@@ -130,7 +169,7 @@ contract render_png
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 9216
+	stack_max 9728
 	stack_net 0
 end
 
@@ -139,7 +178,7 @@ contract _pt_render_png_core
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 9216
+	stack_max 9728
 	stack_net 0
 end
 
@@ -148,7 +187,7 @@ contract render_meshes_png
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 10240
+	stack_max 10752
 	stack_net 0
 end
 
@@ -157,7 +196,7 @@ contract render_meshes_png_ex
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 10240
+	stack_max 10752
 	stack_net 0
 end
 
@@ -2524,7 +2563,7 @@ align 4
 trace_tile_pass:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0
+		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rng: u8[16], ray: u8[48], fwd: u8[24], right: u8[24], up: u8[24], srgb: u8[24], aov_s: u8[64], sidx: u64, x0: u64, y0: u64, x1: u64, y1: u64, w: u64, h: u64, fw: u64, fh: u64, aspect: u64, w_new: u64, y: u64, x: u64, ndc_x: u64, ndc_y: u64, idx: u64, br: u64, bg: u64, bb: u64), align 16
@@ -2969,11 +3008,222 @@ trace_tile_pass:
 				t1 = mem64[stack + frame.y1]
 			end
 
+			// Lock-free atomic max-update of acc.sample_count (safe across concurrent strip workers)
 			t0 = mem64[stack + frame.sidx]
 			t0 += 1
-			t1 = mem32[acc + PtAccum.sample_count]
-			if t0 >u t1 then
-				mem32[acc + PtAccum.sample_count] = t0:32
+			mem64[stack + frame.x] = t0
+			t1 = 1
+			while t1 ~= 0 do
+				a0 = acc
+				a0 += PtAccum.sample_count
+				invoke atom.load_acquire_u32
+				t0 = mem64[stack + frame.x]
+				if r0 >=u t0 then
+					break
+				end
+				a1 = r0
+				a0 = acc
+				a0 += PtAccum.sample_count
+				a2 = t0
+				invoke atom.compare_exchange_u32
+				if r1 ~= 0 then
+					break
+				end
+				t1 = 1
+			end
+		end
+		ret
+	end
+
+// ---- Multi-Threaded Dynamic Row-Stealing Path Tracer Workers ----
+// _pt_mt_worker(arg0=*PtMtJob)
+align 4
+_pt_mt_worker:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(y0: u64, y1: u64, s: u64), align 16
+			let job @ abi.s0, w_v @ abi.s1, h_v @ abi.s2, spp_v @ abi.s3
+			job = a0
+			w_v = mem32[job + PtMtJob.w]
+			h_v = mem32[job + PtMtJob.h]
+			spp_v = mem32[job + PtMtJob.spp]
+
+			t1 = 1
+			while t1 ~= 0 do
+				a0 = mem64[job + PtMtJob.cancel_ptr]
+				if a0 ~= 0 then
+					invoke atom.load_acquire_u32
+					if r0 ~= 0 then
+						break
+					end
+				end
+
+				a0 = job
+				a0 += PtMtJob.next_row
+				a1 = mem32[job + PtMtJob.strip_h]
+				invoke atom.fetch_add_u32
+				if r0 >=u h_v then
+					break
+				end
+				mem64[stack + frame.y0] = r0
+				t0 = mem32[job + PtMtJob.strip_h]
+				r0 += t0
+				if r0 >u h_v then
+					r0 = h_v
+				end
+				mem64[stack + frame.y1] = r0
+
+				t0 = 0
+				mem64[stack + frame.s] = t0
+				while t0 <u spp_v do
+					a0 = mem64[job + PtMtJob.sc]
+					a1 = mem64[job + PtMtJob.cfg]
+					a2 = mem64[job + PtMtJob.acc]
+					a3 = t0
+					a4 = mem64[stack + frame.y0]
+					a4 <<= 32
+					a5 = mem64[stack + frame.y1]
+					a5 <<= 32
+					a5 |= w_v
+					invoke trace_tile_pass
+
+					t0 = mem64[stack + frame.s]
+					t0 += 1
+					mem64[stack + frame.s] = t0
+				end
+				t1 = 1
+			end
+		end
+		ret
+	end
+
+// _pt_mt_trace_all(arg0=*bvh.PtScene, arg1=*PtConfig, arg2=*PtAccum, arg3=spp)
+// Dispatches dynamic row-stealing strips across all online CPU cores (zero artificial thread cap;
+// bit-exact identical output to single-threaded because every (pixel, sample) PRNG is deterministic!).
+align 4
+_pt_mt_trace_all:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(job: u8[64], n_extra: u64, spawned: u64, ctid_sz: u64, slab_p: u64, slab_sz: u64, wi: u64), align 16
+			let jobp @ abi.s0, sc @ abi.s1, cfg @ abi.s2, acc @ abi.s3
+			sc = a0
+			cfg = a1
+			acc = a2
+			addr_stack @jobp, frame.job
+
+			mem64[jobp + PtMtJob.sc] = sc
+			mem64[jobp + PtMtJob.cfg] = cfg
+			mem64[jobp + PtMtJob.acc] = acc
+			t0 = mem32[acc + PtAccum.width]
+			mem32[jobp + PtMtJob.w] = t0:32
+			t1 = mem32[acc + PtAccum.height]
+			mem32[jobp + PtMtJob.h] = t1:32
+			mem32[jobp + PtMtJob.spp] = a3:32
+			t0 = 0
+			mem32[jobp + PtMtJob.next_row] = t0:32
+			t0 = PT_MT_STRIP_H
+			mem32[jobp + PtMtJob.strip_h] = t0:32
+			t0 = 0
+			mem64[jobp + PtMtJob.cancel_ptr] = t0
+			mem64[stack + frame.n_extra] = t0
+			mem64[stack + frame.spawned] = t0
+			mem64[stack + frame.slab_p] = t0
+			mem64[stack + frame.slab_sz] = t0
+
+			// Determine worker count = min(cpu_count(), ceil(h / PT_MT_STRIP_H))
+			invoke thr.cpu_count
+			if r0 >u 1 then
+				t0 = mem32[jobp + PtMtJob.h]
+				t0 += 3
+				t0 >>= 2                            // n_strips = ceil(h / 4)
+				if r0 >u t0 then
+					r0 = t0
+				end
+				if r0 >u 1 then
+					r0 -= 1                         // n_extra = n_workers - 1 (main thread also runs!)
+					mem64[stack + frame.n_extra] = r0
+
+					// ctid_sz = align_up(n_extra * 64, 4096) (one 64B cache line per ctid)
+					t0 = r0
+					t0 <<= 6
+					t0 += 4095
+					movi @t1, 0xFFFFFFFFFFFFF000
+					t0 &= t1
+					mem64[stack + frame.ctid_sz] = t0
+
+					// slab_sz = ctid_sz + n_extra * PT_MT_STACK_SZ
+					t1 = r0
+					t1 <<= 16                       // * 65536
+					t0 += t1
+					mem64[stack + frame.slab_sz] = t0
+
+					a0 = t0
+					invoke vm.alloc_rw
+					if r0 ~= 0 then
+						mem64[stack + frame.slab_p] = r0
+						t0 = 0
+						mem64[stack + frame.wi] = t0
+						t1 = mem64[stack + frame.n_extra]
+						while t0 <u t1 do
+							// ctid_i = slab_p + wi * 64
+							a3 = t0
+							a3 <<= 6
+							a2 = mem64[stack + frame.slab_p]
+							a3 += a2
+							// stack_top_i = slab_p + ctid_sz + (wi + 1) * 65536
+							a2 = mem64[stack + frame.slab_p]
+							a1 = mem64[stack + frame.ctid_sz]
+							a2 += a1
+							a1 = t0
+							a1 += 1
+							a1 <<= 16
+							a2 += a1
+							addr @a0, _pt_mt_worker
+							a1 = jobp
+							invoke thr.spawn
+							if r0 <=s 0 then
+								break
+							end
+							t0 = mem64[stack + frame.wi]
+							t0 += 1
+							mem64[stack + frame.wi] = t0
+							mem64[stack + frame.spawned] = t0
+							t1 = mem64[stack + frame.n_extra]
+						end
+					end
+				end
+			end
+
+			// Main thread immediately participates in row stealing (0 idle cores!)
+			a0 = jobp
+			invoke _pt_mt_worker
+
+			// Join all spawned workers & free worker slab
+			t0 = 0
+			mem64[stack + frame.wi] = t0
+			t1 = mem64[stack + frame.spawned]
+			while t0 <u t1 do
+				a0 = t0
+				a0 <<= 6
+				a1 = mem64[stack + frame.slab_p]
+				a0 += a1
+				invoke thr.join
+				t0 = mem64[stack + frame.wi]
+				t0 += 1
+				mem64[stack + frame.wi] = t0
+				t1 = mem64[stack + frame.spawned]
+			end
+
+			a0 = mem64[stack + frame.slab_p]
+			if a0 ~= 0 then
+				a1 = mem64[stack + frame.slab_sz]
+				invoke vm.free
 			end
 		end
 		ret
@@ -3171,26 +3421,12 @@ _pt_render_png_core:
 				t1 = mem64[t0 + PtAccum.rgba_ptr]
 				mem64[stack + frame.rgba_p] = t1
 
-				// Progressive sample loop s = 0 .. spp - 1 via pt_trace_tile_pass!
-				t0 = 0
-				mem64[stack + frame.s] = t0
-				t1 = mem64[stack + frame.spp]
-				while t0 <u t1 do
-					a0 = sc
-					a1 = cfg
-					addr_stack @a2, frame.acc
-					a3 = t0
-					a4 = 0
-					a5 = mem64[stack + frame.h]
-					a5 <<= 32
-					t1 = mem64[stack + frame.w]
-					a5 |= t1
-					invoke trace_tile_pass
-					t0 = mem64[stack + frame.s]
-					t0 += 1
-					mem64[stack + frame.s] = t0
-					t1 = mem64[stack + frame.spp]
-				end
+				// Multi-threaded dynamic row-stealing across all CPU cores (bit-exact deterministic!)
+				a0 = sc
+				a1 = cfg
+				addr_stack @a2, frame.acc
+				a3 = mem64[stack + frame.spp]
+				invoke _pt_mt_trace_all
 
 				// ---- Optional 5-Pass Edge-Stopping A-Trous Wavelet Denoiser ----
 				a1 = mem32[cfg + PtConfig.denoise_passes]
