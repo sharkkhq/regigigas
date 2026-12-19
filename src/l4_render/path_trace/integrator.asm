@@ -3582,10 +3582,8 @@ _pt_mt_trace_all:
 			mem64[stack + frame.slab_p] = t0
 			mem64[stack + frame.slab_sz] = t0
 
-			// Determine worker count = min(pt_effective_cpus(cpu_count()), ceil(h / PT_MT_STRIP_H))
-			invoke thr.cpu_count
-			a0 := r0
-			invoke pt_fast.pt_effective_cpus
+			// Determine worker count = min(thr.effective_cpus(), ceil(h / PT_MT_STRIP_H))
+			invoke thr.effective_cpus
 			if r0 >u 1 then
 				t0 = mem32[jobp + PtMtJob.h]
 				t0 += 3
@@ -3831,10 +3829,8 @@ _pt_rows_dispatch:
 			mem64[stack + frame.slab_sz] = t0
 			mem64[stack + frame.wi] = t0
 
-			// Workers = min(pt_effective_cpus(thr.cpu_count()), ceil(h / 16))
-			invoke thr.cpu_count
-			a0 := r0
-			invoke pt_fast.pt_effective_cpus
+			// Workers = min(thr.effective_cpus(), ceil(h / 16))
+			invoke thr.effective_cpus
 			t1 = mem32[job + PtRowsJob.h]
 			t1 += 15
 			t1 >>= 4

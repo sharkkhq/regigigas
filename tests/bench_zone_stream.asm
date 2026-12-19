@@ -25,7 +25,8 @@ import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
-import "std/gfx/png.asm" as png
+import "std/compress/corphish.asm" as corphish
+import "std/image/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "std/hash/crc32c.asm" as crc32c
 import "l2_core/f64_ops.asm" as fm
@@ -396,6 +397,7 @@ emit mex_mat.text
 emit mex_text.text
 emit mex_filter.text
 emit tex_core.text
+emit corphish.text
 emit tex_mip.text
 emit tex_codec.text
 emit spk_core.text
@@ -416,7 +418,8 @@ s_usage_end:
 
 emit crc32c.rodata
 emit def.rodata
-emit png.rodata
+emit corphish.rodata
+// png has no rodata region in std/image/png.asm
 emit iou.rodata
 emit iglb.rodata
 emit mex_text.rodata

@@ -10,7 +10,8 @@ import "std/os/vm.asm" as vm
 import "std/os/linux_fs.asm" as lfs
 import "std/os/time.asm" as time
 import "std/ds/bytebuf.asm" as bb
-import "std/gfx/png.asm" as png
+import "std/image/types.asm" as img
+import "std/image/png.asm" as png
 import "std/compress/zstd.asm" as zstd
 import "l0_abi/core.asm" as abi0
 import "std/scene/mex.asm" as mex
@@ -635,7 +636,7 @@ region text
         path: *const u8,
         out_rgba: **u8,
         out_rgba_cap: *u64,
-        out_info: *png.PngInfo,
+        out_info: *img.ImageInfo,
         out_file_bytes: *u64
     ): i64
         out_rgba.* = nil
@@ -653,17 +654,14 @@ region text
         end
         out_file_bytes.* = flen
 
-        // Read IHDR width/height (big-endian at offset 16..23) for exact dynamic sizing
-        local iw: u32 = ((_ptr_const_add(fbuf as *const u8, 16).* as u32) << 24) |
-                        ((_ptr_const_add(fbuf as *const u8, 17).* as u32) << 16) |
-                        ((_ptr_const_add(fbuf as *const u8, 18).* as u32) << 8) |
-                         (_ptr_const_add(fbuf as *const u8, 19).* as u32)
-        local ih: u32 = ((_ptr_const_add(fbuf as *const u8, 20).* as u32) << 24) |
-                        ((_ptr_const_add(fbuf as *const u8, 21).* as u32) << 16) |
-                        ((_ptr_const_add(fbuf as *const u8, 22).* as u32) << 8) |
-                         (_ptr_const_add(fbuf as *const u8, 23).* as u32)
-        if iw == 0 or ih == 0 or iw > png.PNG_MAX_DIM or ih > png.PNG_MAX_DIM then
+        if png.decode_header(fbuf as *const u8, flen as usize, out_info) ~= 0 then
             local _f1: i64 = vm.free(fbuf, fcap as usize)
+            return -2
+        end
+        local iw: u32 = out_info.width
+        local ih: u32 = out_info.height
+        if iw == 0 or ih == 0 or iw > 16384 or ih > 16384 then
+            local _f1b: i64 = vm.free(fbuf, fcap as usize)
             return -2
         end
 
@@ -674,7 +672,6 @@ region text
             return -3
         end
 
-        // Scratch: 9216 + inflated scanlines (ih * (iw*4 + 1)) + concatenated IDAT (flen)
         local scap: u64 = _align_up(16384 + ((ih as u64) * (((iw as u64) << 2) + 1)) + flen, 4096)
         local sbuf: *u8 = vm.alloc_rw(scap as usize)
         if sbuf == nil then
@@ -683,13 +680,20 @@ region text
             return -4
         end
 
-        local ps: png.PngScratch
-        ps.buf = sbuf as u64
-        ps.cap = scap
-        local ok: bool = png.decode(fbuf as *const u8, flen as usize, rbuf, rcap as usize, out_info, &ps)
+        local dd: img.DecodeDesc
+        local _zdd = smem.zero((&dd) as *u8, sizeof(img.DecodeDesc))
+        dd.src = fbuf as *const u8
+        dd.src_len = flen as usize
+        dd.dst = rbuf
+        dd.dst_capacity = rcap as usize
+        dd.scratch_ptr = sbuf
+        dd.scratch_len = scap as usize
+        dd.info_out = out_info
+        dd.desired_format = img.FMT_RGBA8 as u32
+        local drc: i32 = png.decode(&dd)
         local _f5: i64 = vm.free(sbuf, scap as usize)
         local _f6: i64 = vm.free(fbuf, fcap as usize)
-        if not ok then
+        if drc ~= 0 then
             local _f7: i64 = vm.free(rbuf, rcap as usize)
             return -5
         end
@@ -903,7 +907,7 @@ region text
     function _check_normal_one(path: *const u8, label: *const u8): i64
         local rgba: *u8 = nil
         local rcap: u64 = 0
-        local info: png.PngInfo
+        local info: img.ImageInfo
         local fbytes: u64 = 0
         local rc: i64 = _decode_png_file_alloc(path, &rgba, &rcap, &info, &fbytes)
         if rc ~= 0 then
@@ -911,7 +915,7 @@ region text
         end
         local w: u32 = info.width
         local h: u32 = info.height
-        if info.color_type == png.PNG_COLOR_GRAY or info.color_type == png.PNG_COLOR_GRAY_ALPHA then
+        if info.channels <= 2 then
             local _hn: i64 = _height_to_normal_rgba(rgba, w, h)
         end
 
@@ -1092,7 +1096,7 @@ region text
         // 1. Foliage alpha coverage preservation on oakleaf.png
         local rgba: *u8 = nil
         local rcap: u64 = 0
-        local info: png.PngInfo
+        local info: img.ImageInfo
         local fbytes: u64 = 0
         local rc: i64 = _decode_png_file_alloc(oak_path, &rgba, &rcap, &info, &fbytes)
         if rc ~= 0 then
@@ -1440,7 +1444,7 @@ region text
             local p: *const u8 = _copy_cstr(ctx.path_buf, _ptr_const_add(ctx.manifest_buf as *const u8, urec.disk_off), urec.disk_len)
             local rgba: *u8 = nil
             local rcap: u64 = 0
-            local info: png.PngInfo
+            local info: img.ImageInfo
             local fbytes: u64 = 0
             local drc: i64 = _decode_png_file_alloc(p, &rgba, &rcap, &info, &fbytes)
             if drc ~= 0 then
@@ -1461,7 +1465,7 @@ region text
                 cfg.mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
                 cfg.alpha_ref_u8 = 128
             elseif urec.kind == KIND_NORMAL then
-                if info.color_type == png.PNG_COLOR_GRAY or info.color_type == png.PNG_COLOR_GRAY_ALPHA then
+                if info.channels <= 2 then
                     local _hn: i64 = _height_to_normal_rgba(rgba, info.width, info.height)
                 end
                 cfg.fmt = tex.TEX_FMT_BC5
@@ -1835,13 +1839,20 @@ region text
         end
         local _es: i64 = _glb_ensure_staging(ctx, chain_bytes)
 
-        local info: png.PngInfo
-        local ps: png.PngScratch
-        ps.buf = ctx.png_scratch_buf as u64
-        ps.cap = ctx.png_scratch_cap
-        local ok: bool = png.decode(fbuf as *const u8, flen as usize, ctx.rgba_buf, ctx.rgba_cap as usize, &info, &ps)
+        local info: img.ImageInfo
+        local dd: img.DecodeDesc
+        local _zdd2 = smem.zero((&dd) as *u8, sizeof(img.DecodeDesc))
+        dd.src = fbuf as *const u8
+        dd.src_len = flen as usize
+        dd.dst = ctx.rgba_buf
+        dd.dst_capacity = ctx.rgba_cap as usize
+        dd.scratch_ptr = ctx.png_scratch_buf
+        dd.scratch_len = ctx.png_scratch_cap as usize
+        dd.info_out = &info
+        dd.desired_format = img.FMT_RGBA8 as u32
+        local drc2: i32 = png.decode(&dd)
         local _ff: i64 = vm.free(fbuf, fcap as usize)
-        if not ok then
+        if drc2 ~= 0 then
             return -2
         end
 

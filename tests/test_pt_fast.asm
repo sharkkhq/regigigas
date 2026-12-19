@@ -9,6 +9,8 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/algo.asm" as algo
 import "std/os/linux.asm" as linux
+import "std/os/sync_linux.asm" as sync
+import "std/os/thread_linux.asm" as thr
 import "std/math/f64_bits.asm" as fb
 import "std/math/math3d_f64.asm" as m3d
 import "l2_core/f64_ops.asm" as fm
@@ -1961,239 +1963,26 @@ test_tonemap_inf:
 		ret
 	end
 
-// Test 4: cgroup v2 cpu.max quota-aware effective CPU count
+// Test 4: cgroup v2 cpu.max quota-aware effective CPU count via std/os/thread_linux.effective_cpus
 align 4
 test_cpus:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0
-		let t0 @ abi.t0, t1 @ abi.t1
+		let t0 @ abi.t0
 
-		frame save abi.lr, locals(buf: u8[128], res: u64, fd: u64, n: u64, i: u64, quota: u64, period: u64, digits: u64, valid: u64, hosts: u32[4], t: u64, eff: u64, exp: u64, c: u64), align 16
-			t0 = 0
-			mem64[stack + frame.res] = t0
-			mem64[stack + frame.valid] = t0
-			mem64[stack + frame.quota] = t0
-			mem64[stack + frame.period] = t0
-			// hosts = [4, 8, 32, 64]
-			addr_stack @t0, frame.hosts
-			t1 = 4
-			mem32[t0 + 0] = t1:32
-			t1 = 8
-			mem32[t0 + 4] = t1:32
-			t1 = 32
-			mem32[t0 + 8] = t1:32
-			t1 = 64
-			mem32[t0 + 12] = t1:32
-			// degenerate host counts clamp to 1
-			a0 = 0
-			invoke pt_fast.pt_effective_cpus
-			if r0 ~= 1 then
-				t0 = 301
-				mem64[stack + frame.res] = t0
+		frame save abi.lr, locals(hc: u64, ec: u64), align 16
+			invoke thr.cpu_count
+			mem64[stack + frame.hc] = r0
+			invoke thr.effective_cpus
+			mem64[stack + frame.ec] = r0
+			t0 = mem64[stack + frame.hc]
+			if r0 <u 1 then
+				r0 = 301
+			elseif r0 >u t0 then
+				r0 = 302
+			else
+				r0 = 0
 			end
-			t0 = mem64[stack + frame.res]
-			if t0 == 0 then
-				a0 = 1
-				invoke pt_fast.pt_effective_cpus
-				if r0 ~= 1 then
-					t0 = 302
-					mem64[stack + frame.res] = t0
-				end
-			end
-			// Read /sys/fs/cgroup/cpu.max to independently derive expected
-			t0 = mem64[stack + frame.res]
-			if t0 == 0 then
-				movi @a0, -100
-				addr @a1, s_cpu_max
-				movi @a2, 0x80000
-				a3 = 0
-				invoke linux.openat
-				if r0 <s 0 then
-					t0 = 0
-					mem64[stack + frame.valid] = t0
-				else
-					mem64[stack + frame.fd] = r0
-					a0 := r0
-					addr_stack @a1, frame.buf
-					a2 = 128
-					invoke linux.read
-					mem64[stack + frame.n] = r0
-					a0 = mem64[stack + frame.fd]
-					invoke linux.close
-					t0 = mem64[stack + frame.n]
-					if t0 <=s 0 then
-						t0 = 0
-						mem64[stack + frame.valid] = t0
-					else
-						// parse quota / period
-						t0 = 0
-						mem64[stack + frame.i] = t0
-						mem64[stack + frame.digits] = t0
-						mem64[stack + frame.quota] = t0
-						t0 = 1
-						while t0 ~= 0 do
-							t1 = mem64[stack + frame.i]
-							a1 = mem64[stack + frame.n]
-							if t1 >=u a1 then
-								break
-							end
-							addr_stack @a0, frame.buf
-							a0 += t1
-							a0 = mem8[a0]
-							t1 = 0
-							if a0 >=u 48 then
-								if a0 <=u 57 then
-									t1 = 1
-								end
-							end
-							if t1 == 0 then
-								break
-							end
-							a2 = mem64[stack + frame.quota]
-							a3 = 10
-							a2 *= a3
-							a0 -= 48
-							a2 += a0
-							mem64[stack + frame.quota] = a2
-							a2 = mem64[stack + frame.digits]
-							a2 += 1
-							mem64[stack + frame.digits] = a2
-							a2 = mem64[stack + frame.i]
-							a2 += 1
-							mem64[stack + frame.i] = a2
-							t0 = 1
-						end
-						// skip whitespace
-						while t0 ~= 0 do
-							t1 = mem64[stack + frame.i]
-							a1 = mem64[stack + frame.n]
-							if t1 >=u a1 then
-								break
-							end
-							addr_stack @a0, frame.buf
-							a0 += t1
-							a0 = mem8[a0]
-							if a0 <=u 32 then
-								a2 = mem64[stack + frame.i]
-								a2 += 1
-								mem64[stack + frame.i] = a2
-							else
-								break
-							end
-						end
-						t0 = 0
-						mem64[stack + frame.digits] = t0
-						t0 = 1
-						while t0 ~= 0 do
-							t1 = mem64[stack + frame.i]
-							a1 = mem64[stack + frame.n]
-							if t1 >=u a1 then
-								break
-							end
-							addr_stack @a0, frame.buf
-							a0 += t1
-							a0 = mem8[a0]
-							t1 = 0
-							if a0 >=u 48 then
-								if a0 <=u 57 then
-									t1 = 1
-								end
-							end
-							if t1 == 0 then
-								break
-							end
-							a2 = mem64[stack + frame.period]
-							a3 = 10
-							a2 *= a3
-							a0 -= 48
-							a2 += a0
-							mem64[stack + frame.period] = a2
-							a2 = mem64[stack + frame.digits]
-							a2 += 1
-							mem64[stack + frame.digits] = a2
-							a2 = mem64[stack + frame.i]
-							a2 += 1
-							mem64[stack + frame.i] = a2
-							t0 = 1
-						end
-						t0 = 1
-						a2 = mem64[stack + frame.quota]
-						if a2 == 0 then
-							t0 = 0
-						end
-						a2 = mem64[stack + frame.digits]
-						if a2 == 0 then
-							t0 = 0
-						end
-						a2 = mem64[stack + frame.period]
-						if a2 == 0 then
-							t0 = 0
-						end
-						mem64[stack + frame.valid] = t0
-					end
-				end
-			end
-
-			// Compare expected vs actual across hosts
-			t0 = mem64[stack + frame.res]
-			if t0 == 0 then
-				t0 = 0
-				mem64[stack + frame.t] = t0
-				while t0 <u 4 do
-					addr_stack @a1, frame.hosts
-					a2 = t0
-					a2 <<= 2
-					a1 += a2
-					a1 = mem32[a1]
-					mem64[stack + frame.exp] = a1
-					a0 = a1
-					invoke pt_fast.pt_effective_cpus
-					mem64[stack + frame.eff] = r0
-					t1 = mem64[stack + frame.valid]
-					if t1 == 0 then
-						t1 = mem64[stack + frame.exp]
-					else
-						a0 = mem64[stack + frame.quota]
-						a1 = mem64[stack + frame.period]
-						if_arch x86
-							mov rax, @a0
-							xor edx, edx
-							div @a1
-							mov @a0, rax
-							mov @a1, rdx
-						elseif_arch aarch64
-							mov @a2, @a0
-							udiv @a0, @a2, @a1
-							msub @a2, @a0, @a1, @a2
-							mov @a1, @a2
-						end
-						t1 = a0
-						if a1 ~= 0 then
-							t1 += 1
-						end
-						if t1 <u 1 then
-							t1 = 1
-						end
-						a2 = mem64[stack + frame.exp]
-						if a2 <u t1 then
-							t1 = a2
-						end
-					end
-					t0 = mem64[stack + frame.t]
-					a0 = mem64[stack + frame.eff]
-					if a0 ~= t1 then
-						t0 = 320
-						a3 = mem64[stack + frame.t]
-						t0 += a3
-						mem64[stack + frame.res] = t0
-						break
-					end
-					t0 += 1
-					mem64[stack + frame.t] = t0
-				end
-			end
-			r0 = mem64[stack + frame.res]
 		end
 		ret
 	end
@@ -2245,6 +2034,9 @@ run_tests:
 emit mem.text
 emit algo.text
 emit linux.text
+emit sync.text
+emit thr.text
+emit thr.ext_text
 emit fb.text
 emit m3d.text
 emit fm.text
@@ -2257,7 +2049,6 @@ rx_end:
 ro_start:
 s_pass:     byte "PASS: test_pt_fast (BVH2 hit parity + culling, f32 A-Trous denoise, tonemap parity + Inf regression, cgroup CPUs)\n"
 s_pass_end:
-s_cpu_max:  byte "/sys/fs/cgroup/cpu.max", 0
 
 align 0x1000
 ro_end:

@@ -1735,8 +1735,7 @@ region text
         if n64 < 4096 then
             return 1
         end
-        local hc: u32 = thr.cpu_count()
-        local c: u64 = pt_fast.pt_effective_cpus(hc as u64)
+        local c: u64 = thr.effective_cpus() as u64
         local work_cap: u64 = n64 / 8192
         if work_cap < 1 then
             work_cap = 1

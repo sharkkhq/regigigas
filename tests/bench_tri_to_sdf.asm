@@ -23,7 +23,7 @@ import "std/os/thread_linux.asm" as thr
 import "std/atomic.asm" as atom
 import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
@@ -76,7 +76,7 @@ contract _write_png_file
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile, flags
-	stack_max 1024
+	stack_max 1280
 	stack_net 0
 end
 
@@ -216,7 +216,7 @@ _write_png_file:
 			a4 = mem64[fb + studio.Framebuffer.png_cap]
 			a5 = fb
 			a5 += studio.Framebuffer.png_scratch
-			invoke png.encode
+			invoke studio.encode_png_rgba8
 			if r1 ~= 0 then
 				mem64[stack + frame.plen] = r0
 				movi @a0, sys.AT_FDCWD
@@ -1173,7 +1173,7 @@ rx_end:
 ro_start:
 	emit ro_local
 	emit def.rodata
-	emit png.rodata
+	// png has no rodata region in std/image/png.asm
 	emit iou.rodata
 	emit iglb.rodata
 	emit aglb.rodata

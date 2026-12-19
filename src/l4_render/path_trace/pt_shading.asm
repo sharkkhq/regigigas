@@ -15,7 +15,6 @@ contract _hydro_cb_149
 	import "std/os/vm.asm" as vm
 	import "std/atomic.asm" as atom
 	import "std/os/thread_linux.asm" as thr
-	import "l4_render/path_trace/pt_fast.asm" as pt_fast
 	struct PtMatExt, layout=c
 		base_color: u64[3] // hydro: [3]f64
 		color2: u64[3] // hydro: [3]f64
@@ -528,7 +527,7 @@ contract _hydro_cb_149
 	contract _fx_choose_workers
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.volatile, flags
+		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 	contract _fx_barrier
@@ -27775,10 +27774,9 @@ contract _hydro_cb_149
 	// @hydro-local _fx_choose_workers h u32 pt_shading.hydro 1733 1 1 0 4 7
 	// @hydro-local _fx_choose_workers limit u32 pt_shading.hydro 1733 1 3 0 4 7
 	// @hydro-local _fx_choose_workers n64 u64 pt_shading.hydro 1734 1 0 0 8 6
-	// @hydro-local _fx_choose_workers hc u32 pt_shading.hydro 1738 1 1 0 4 6
-	// @hydro-local _fx_choose_workers c u64 pt_shading.hydro 1739 1 1 0 8 6
-	// @hydro-local _fx_choose_workers work_cap u64 pt_shading.hydro 1740 1 2 0 8 6
-	// @hydro-local _fx_choose_workers lim u64 pt_shading.hydro 1744 1 0 0 8 6
+	// @hydro-local _fx_choose_workers c u64 pt_shading.hydro 1738 1 1 0 8 6
+	// @hydro-local _fx_choose_workers work_cap u64 pt_shading.hydro 1739 1 2 0 8 6
+	// @hydro-local _fx_choose_workers lim u64 pt_shading.hydro 1743 1 0 0 8 6
 	// @loc pt_shading.hydro:1733
 	align 4
 	_fx_choose_workers:
@@ -27807,48 +27805,42 @@ contract _hydro_cb_149
 					goto .L382
 				end
 				// @loc pt_shading.hydro:1738
-				invoke thr.cpu_count
+				invoke thr.effective_cpus
 				t0:32 := r0:32
 				r_s1 := t0
 				// @loc pt_shading.hydro:1739
-				t0 := r_s1
-				a0 := t0
-				invoke pt_fast.pt_effective_cpus
-				t0 := r0
-				r_s1 := t0
-				// @loc pt_shading.hydro:1740
 				t0 := r_s0
 				t0 >>= 13
 				r_s2 := t0
-				// @loc pt_shading.hydro:1741
+				// @loc pt_shading.hydro:1740
 				if r_s2 <u 1 then
-					// @loc pt_shading.hydro:1742
+					// @loc pt_shading.hydro:1741
 					r_s2 = 1
 				end
-				// @loc pt_shading.hydro:1744
+				// @loc pt_shading.hydro:1743
 				t0 := r_s3
 				r_s0 := t0
-				// @loc pt_shading.hydro:1745
+				// @loc pt_shading.hydro:1744
 				if r_s0 <u 1 then
-					// @loc pt_shading.hydro:1746
+					// @loc pt_shading.hydro:1745
 					r_s0 = 1
 				end
-				// @loc pt_shading.hydro:1748
+				// @loc pt_shading.hydro:1747
 				if r_s0 >u r_s2 then
-					// @loc pt_shading.hydro:1749
+					// @loc pt_shading.hydro:1748
 					r_s0 := r_s2
 				end
-				// @loc pt_shading.hydro:1751
+				// @loc pt_shading.hydro:1750
 				if r_s1 >u r_s0 then
-					// @loc pt_shading.hydro:1752
+					// @loc pt_shading.hydro:1751
 					r_s1 := r_s0
 				end
-				// @loc pt_shading.hydro:1754
+				// @loc pt_shading.hydro:1753
 				if r_s1 <u 1 then
-					// @loc pt_shading.hydro:1755
+					// @loc pt_shading.hydro:1754
 					r_s1 = 1
 				end
-				// @loc pt_shading.hydro:1757
+				// @loc pt_shading.hydro:1756
 				t0:32 := r_s1:32
 				r0 := t0
 				.L382:
@@ -27856,9 +27848,9 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _fx_barrier jobp *PtFxJob pt_shading.hydro 1760 1 0 0 8 7
-	// @hydro-local _fx_barrier _bw bool pt_shading.hydro 1761 0 0 0 1 2
-	// @loc pt_shading.hydro:1760
+	// @hydro-local _fx_barrier jobp *PtFxJob pt_shading.hydro 1759 1 0 0 8 7
+	// @hydro-local _fx_barrier _bw bool pt_shading.hydro 1760 0 0 0 1 2
+	// @loc pt_shading.hydro:1759
 	align 4
 	_fx_barrier:
 		do
@@ -27868,7 +27860,7 @@ contract _hydro_cb_149
 			let r_s0 @ abi.s0
 			frame save abi.lr, abi.s0, locals(l1: u64), align 16
 				r_s0 := a0
-				// @loc pt_shading.hydro:1761
+				// @loc pt_shading.hydro:1760
 				t0 := r_s0
 				t0 += 24
 				a0 := t0
@@ -27880,34 +27872,34 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _fx_dispatch jobp *PtFxJob pt_shading.hydro 1764 1 1 0 8 7
-	// @hydro-local _fx_dispatch nw u32 pt_shading.hydro 1765 0 0 24 4 2
-	// @hydro-local _fx_dispatch ctx PtFxCtx pt_shading.hydro 1767 0 0 136 64 2
-	// @hydro-local _fx_dispatch _bi i64 pt_shading.hydro 1778 0 0 32 8 2
-	// @hydro-local _fx_dispatch n_extra u64 pt_shading.hydro 1783 0 0 40 8 2
-	// @hydro-local _fx_dispatch ctid_sz u64 pt_shading.hydro 1784 1 4 0 8 6
-	// @hydro-local _fx_dispatch ctx_bytes u64 pt_shading.hydro 1785 1 0 0 8 6
-	// @hydro-local _fx_dispatch stack_off u64 pt_shading.hydro 1786 0 0 48 8 2
-	// @hydro-local _fx_dispatch slab_sz u64 pt_shading.hydro 1787 0 0 56 8 2
-	// @hydro-local _fx_dispatch slab *u8 pt_shading.hydro 1788 0 0 64 8 2
-	// @hydro-local _fx_dispatch ctx2 PtFxCtx pt_shading.hydro 1790 0 0 200 64 2
-	// @hydro-local _fx_dispatch _bi2 i64 pt_shading.hydro 1801 0 0 72 8 2
-	// @hydro-local _fx_dispatch _f i64 pt_shading.hydro 1807 0 0 80 8 2
-	// @hydro-local _fx_dispatch sl_u u64 pt_shading.hydro 1809 1 2 0 8 6
-	// @hydro-local _fx_dispatch i u64 pt_shading.hydro 1812 1 3 0 8 6
-	// @hydro-local _fx_dispatch cp *PtFxCtx pt_shading.hydro 1814 1 0 0 8 6
-	// @hydro-local _fx_dispatch spawned u64 pt_shading.hydro 1825 1 3 0 8 6
-	// @hydro-local _fx_dispatch j u64 pt_shading.hydro 1826 1 0 0 8 6
-	// @hydro-local _fx_dispatch st_top *u8 pt_shading.hydro 1828 0 0 88 8 2
-	// @hydro-local _fx_dispatch ctidp *u32 pt_shading.hydro 1829 0 0 96 8 2
-	// @hydro-local _fx_dispatch arg_u u64 pt_shading.hydro 1830 0 0 104 8 2
-	// @hydro-local _fx_dispatch rc i64 pt_shading.hydro 1831 0 0 112 8 2
-	// @hydro-local _fx_dispatch active u32 pt_shading.hydro 1838 1 0 0 4 6
-	// @hydro-local _fx_dispatch _bi3 i64 pt_shading.hydro 1840 0 0 120 8 2
-	// @hydro-local _fx_dispatch k u64 pt_shading.hydro 1843 1 0 0 8 6
-	// @hydro-local _fx_dispatch ctidp2 *u32 pt_shading.hydro 1845 1 1 0 8 6
-	// @hydro-local _fx_dispatch _jr i64 pt_shading.hydro 1846 0 0 128 8 2
-	// @loc pt_shading.hydro:1764
+	// @hydro-local _fx_dispatch jobp *PtFxJob pt_shading.hydro 1763 1 1 0 8 7
+	// @hydro-local _fx_dispatch nw u32 pt_shading.hydro 1764 0 0 24 4 2
+	// @hydro-local _fx_dispatch ctx PtFxCtx pt_shading.hydro 1766 0 0 136 64 2
+	// @hydro-local _fx_dispatch _bi i64 pt_shading.hydro 1777 0 0 32 8 2
+	// @hydro-local _fx_dispatch n_extra u64 pt_shading.hydro 1782 0 0 40 8 2
+	// @hydro-local _fx_dispatch ctid_sz u64 pt_shading.hydro 1783 1 4 0 8 6
+	// @hydro-local _fx_dispatch ctx_bytes u64 pt_shading.hydro 1784 1 0 0 8 6
+	// @hydro-local _fx_dispatch stack_off u64 pt_shading.hydro 1785 0 0 48 8 2
+	// @hydro-local _fx_dispatch slab_sz u64 pt_shading.hydro 1786 0 0 56 8 2
+	// @hydro-local _fx_dispatch slab *u8 pt_shading.hydro 1787 0 0 64 8 2
+	// @hydro-local _fx_dispatch ctx2 PtFxCtx pt_shading.hydro 1789 0 0 200 64 2
+	// @hydro-local _fx_dispatch _bi2 i64 pt_shading.hydro 1800 0 0 72 8 2
+	// @hydro-local _fx_dispatch _f i64 pt_shading.hydro 1806 0 0 80 8 2
+	// @hydro-local _fx_dispatch sl_u u64 pt_shading.hydro 1808 1 2 0 8 6
+	// @hydro-local _fx_dispatch i u64 pt_shading.hydro 1811 1 3 0 8 6
+	// @hydro-local _fx_dispatch cp *PtFxCtx pt_shading.hydro 1813 1 0 0 8 6
+	// @hydro-local _fx_dispatch spawned u64 pt_shading.hydro 1824 1 3 0 8 6
+	// @hydro-local _fx_dispatch j u64 pt_shading.hydro 1825 1 0 0 8 6
+	// @hydro-local _fx_dispatch st_top *u8 pt_shading.hydro 1827 0 0 88 8 2
+	// @hydro-local _fx_dispatch ctidp *u32 pt_shading.hydro 1828 0 0 96 8 2
+	// @hydro-local _fx_dispatch arg_u u64 pt_shading.hydro 1829 0 0 104 8 2
+	// @hydro-local _fx_dispatch rc i64 pt_shading.hydro 1830 0 0 112 8 2
+	// @hydro-local _fx_dispatch active u32 pt_shading.hydro 1837 1 0 0 4 6
+	// @hydro-local _fx_dispatch _bi3 i64 pt_shading.hydro 1839 0 0 120 8 2
+	// @hydro-local _fx_dispatch k u64 pt_shading.hydro 1842 1 0 0 8 6
+	// @hydro-local _fx_dispatch ctidp2 *u32 pt_shading.hydro 1844 1 1 0 8 6
+	// @hydro-local _fx_dispatch _jr i64 pt_shading.hydro 1845 0 0 128 8 2
+	// @loc pt_shading.hydro:1763
 	align 4
 	_fx_dispatch:
 		do
@@ -27917,66 +27909,66 @@ contract _hydro_cb_149
 			let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l11: u64, l12: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l26: u64, l2: u8[64], l10: u8[64]), align 16
 				r_s1 := a0
-				// @loc pt_shading.hydro:1765
+				// @loc pt_shading.hydro:1764
 				t0 = mem32[r_s1 + 12]
 				mem64[stack + frame.l1] = t0
-				// @loc pt_shading.hydro:1766
+				// @loc pt_shading.hydro:1765
 				if t0 <=u 1 then
+					// @loc pt_shading.hydro:1766
 					// @loc pt_shading.hydro:1767
-					// @loc pt_shading.hydro:1768
 					addr_stack @t0, frame.l2
 					t1 := t0
 					t0 := r_s1
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1769
+					// @loc pt_shading.hydro:1768
 					addr_stack @t0, frame.l2
 					t0 += 8
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1770
+					// @loc pt_shading.hydro:1769
 					addr_stack @t0, frame.l2
 					t0 += 16
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1771
+					// @loc pt_shading.hydro:1770
 					addr_stack @t0, frame.l2
 					t0 += 24
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1772
+					// @loc pt_shading.hydro:1771
 					addr_stack @t0, frame.l2
 					t0 += 32
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1773
+					// @loc pt_shading.hydro:1772
 					addr_stack @t0, frame.l2
 					t0 += 40
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1774
+					// @loc pt_shading.hydro:1773
 					addr_stack @t0, frame.l2
 					t0 += 48
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1775
+					// @loc pt_shading.hydro:1774
 					addr_stack @t0, frame.l2
 					t0 += 56
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1776
+					// @loc pt_shading.hydro:1775
 					t0 = 1
 					mem32[r_s1 + 12] = t0
-					// @loc pt_shading.hydro:1777
+					// @loc pt_shading.hydro:1776
 					addr_stack @t0, frame.l2
 					mem64[r_s1 + 40] = t0
-					// @loc pt_shading.hydro:1778
+					// @loc pt_shading.hydro:1777
 					t0 := r_s1
 					t0 += 24
 					a0 := t0
@@ -27984,106 +27976,106 @@ contract _hydro_cb_149
 					invoke thr.barrier_init
 					t0 := r0
 					mem64[stack + frame.l3] = t0
-					// @loc pt_shading.hydro:1779
+					// @loc pt_shading.hydro:1778
 					t0 := r_s1
 					t0 += 16
 					a0 := t0
 					a1 = 1
 					invoke atom.store_release_u32
-					// @loc pt_shading.hydro:1780
+					// @loc pt_shading.hydro:1779
 					addr_stack @t0, frame.l2
 					a0 := t0
 					invoke _fx_entry
-					// @loc pt_shading.hydro:1781
+					// @loc pt_shading.hydro:1780
 					goto .L384
 				end
-				// @loc pt_shading.hydro:1783
+				// @loc pt_shading.hydro:1782
 				t0 = mem64[stack + frame.l1]
 				t0 -= 1
 				mem64[stack + frame.l4] = t0
-				// @loc pt_shading.hydro:1784
+				// @loc pt_shading.hydro:1783
 				t0 <<= 6
 				t0 += 4095
 				movi @t1, 18446744073709547520
 				t0 &= t1
 				r_s4 := t0
-				// @loc pt_shading.hydro:1785
+				// @loc pt_shading.hydro:1784
 				t0 = mem64[stack + frame.l1]
 				t0 <<= 6
 				r_s0 := t0
-				// @loc pt_shading.hydro:1786
+				// @loc pt_shading.hydro:1785
 				t0 := r_s4
 				t0 += r_s0
 				mem64[stack + frame.l7] = t0
-				// @loc pt_shading.hydro:1787
+				// @loc pt_shading.hydro:1786
 				t0 = mem64[stack + frame.l4]
 				t0 <<= 16
 				t1 := t0
 				t0 = mem64[stack + frame.l7]
 				t0 += t1
 				mem64[stack + frame.l8] = t0
-				// @loc pt_shading.hydro:1788
+				// @loc pt_shading.hydro:1787
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:1789
+				// @loc pt_shading.hydro:1788
 				if t0 == 0 then
+					// @loc pt_shading.hydro:1789
 					// @loc pt_shading.hydro:1790
-					// @loc pt_shading.hydro:1791
 					addr_stack @t0, frame.l10
 					t1 := t0
 					t0 := r_s1
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1792
+					// @loc pt_shading.hydro:1791
 					addr_stack @t0, frame.l10
 					t0 += 8
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1793
+					// @loc pt_shading.hydro:1792
 					addr_stack @t0, frame.l10
 					t0 += 16
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1794
+					// @loc pt_shading.hydro:1793
 					addr_stack @t0, frame.l10
 					t0 += 24
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1795
+					// @loc pt_shading.hydro:1794
 					addr_stack @t0, frame.l10
 					t0 += 32
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1796
+					// @loc pt_shading.hydro:1795
 					addr_stack @t0, frame.l10
 					t0 += 40
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1797
+					// @loc pt_shading.hydro:1796
 					addr_stack @t0, frame.l10
 					t0 += 48
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1798
+					// @loc pt_shading.hydro:1797
 					addr_stack @t0, frame.l10
 					t0 += 56
 					t1 := t0
 					t0 = 0
 					mem64[t1] = t0
-					// @loc pt_shading.hydro:1799
+					// @loc pt_shading.hydro:1798
 					t0 = 1
 					mem32[r_s1 + 12] = t0
-					// @loc pt_shading.hydro:1800
+					// @loc pt_shading.hydro:1799
 					addr_stack @t0, frame.l10
 					mem64[r_s1 + 40] = t0
-					// @loc pt_shading.hydro:1801
+					// @loc pt_shading.hydro:1800
 					t0 := r_s1
 					t0 += 24
 					a0 := t0
@@ -28091,41 +28083,41 @@ contract _hydro_cb_149
 					invoke thr.barrier_init
 					t0 := r0
 					mem64[stack + frame.l11] = t0
-					// @loc pt_shading.hydro:1802
+					// @loc pt_shading.hydro:1801
 					t0 := r_s1
 					t0 += 16
 					a0 := t0
 					a1 = 1
 					invoke atom.store_release_u32
-					// @loc pt_shading.hydro:1803
+					// @loc pt_shading.hydro:1802
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke _fx_entry
-					// @loc pt_shading.hydro:1804
+					// @loc pt_shading.hydro:1803
 					goto .L384
 				end
-				// @loc pt_shading.hydro:1809
+				// @loc pt_shading.hydro:1808
 				t0 = mem64[stack + frame.l9]
 				r_s2 := t0
-				// @loc pt_shading.hydro:1810
+				// @loc pt_shading.hydro:1809
 				t0 := r_s2
 				t0 += r_s4
 				mem64[r_s1 + 40] = t0
-				// @loc pt_shading.hydro:1811
+				// @loc pt_shading.hydro:1810
 				t0 := r_s1
 				t0 += 16
 				a0 := t0
 				a1 = 0
 				invoke atom.store_release_u32
-				// @loc pt_shading.hydro:1812
+				// @loc pt_shading.hydro:1811
 				r_s3 = 0
-				// @loc pt_shading.hydro:1813
+				// @loc pt_shading.hydro:1812
 				.L385:
 				t0 = mem64[stack + frame.l1]
 				if r_s3 >=u t0 then
 					goto .L386
 				end
-				// @loc pt_shading.hydro:1814
+				// @loc pt_shading.hydro:1813
 				t0 := r_s2
 				t0 += r_s4
 				mem64[stack + frame.e0] = t0
@@ -28135,45 +28127,45 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc pt_shading.hydro:1815
+				// @loc pt_shading.hydro:1814
 				t0 := r_s1
 				mem64[r_s0] = t0
-				// @loc pt_shading.hydro:1816
+				// @loc pt_shading.hydro:1815
 				t0 := r_s3
 				mem64[r_s0 + 8] = t0
-				// @loc pt_shading.hydro:1817
+				// @loc pt_shading.hydro:1816
 				t0 = 0
 				mem64[r_s0 + 16] = t0
-				// @loc pt_shading.hydro:1818
+				// @loc pt_shading.hydro:1817
 				t0 = 0
 				mem64[r_s0 + 24] = t0
-				// @loc pt_shading.hydro:1819
+				// @loc pt_shading.hydro:1818
 				t0 = 0
 				mem64[r_s0 + 32] = t0
-				// @loc pt_shading.hydro:1820
+				// @loc pt_shading.hydro:1819
 				t0 = 0
 				mem64[r_s0 + 40] = t0
-				// @loc pt_shading.hydro:1821
+				// @loc pt_shading.hydro:1820
 				t0 = 0
 				mem64[r_s0 + 48] = t0
-				// @loc pt_shading.hydro:1822
+				// @loc pt_shading.hydro:1821
 				t0 = 0
 				mem64[r_s0 + 56] = t0
-				// @loc pt_shading.hydro:1823
+				// @loc pt_shading.hydro:1822
 				r_s3 += 1
 				goto .L385
 				.L386:
-				// @loc pt_shading.hydro:1825
+				// @loc pt_shading.hydro:1824
 				r_s3 = 0
-				// @loc pt_shading.hydro:1826
+				// @loc pt_shading.hydro:1825
 				r_s0 = 0
-				// @loc pt_shading.hydro:1827
+				// @loc pt_shading.hydro:1826
 				.L387:
 				t0 = mem64[stack + frame.l4]
 				if r_s0 >=u t0 then
 					goto .L388
 				end
-				// @loc pt_shading.hydro:1828
+				// @loc pt_shading.hydro:1827
 				t0 := r_s2
 				t1 = mem64[stack + frame.l7]
 				t0 += t1
@@ -28185,14 +28177,14 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l18] = t0
-				// @loc pt_shading.hydro:1829
+				// @loc pt_shading.hydro:1828
 				t0 := r_s0
 				t0 <<= 6
 				t1 := t0
 				t0 := r_s2
 				t0 += t1
 				mem64[stack + frame.l19] = t0
-				// @loc pt_shading.hydro:1830
+				// @loc pt_shading.hydro:1829
 				t0 := r_s2
 				t0 += r_s4
 				mem64[stack + frame.e0] = t0
@@ -28203,7 +28195,7 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l20] = t0
-				// @loc pt_shading.hydro:1831
+				// @loc pt_shading.hydro:1830
 				addr @t0, _fx_entry
 				a0 := t0
 				a1 = mem64[stack + frame.l20]
@@ -28212,26 +28204,26 @@ contract _hydro_cb_149
 				invoke thr.spawn
 				t0 := r0
 				mem64[stack + frame.l21] = t0
-				// @loc pt_shading.hydro:1832
+				// @loc pt_shading.hydro:1831
 				if t0 <=s 0 then
-					// @loc pt_shading.hydro:1833
+					// @loc pt_shading.hydro:1832
 					goto .L388
 				end
-				// @loc pt_shading.hydro:1835
+				// @loc pt_shading.hydro:1834
 				r_s3 += 1
-				// @loc pt_shading.hydro:1836
+				// @loc pt_shading.hydro:1835
 				r_s0 += 1
 				goto .L387
 				.L388:
-				// @loc pt_shading.hydro:1838
+				// @loc pt_shading.hydro:1837
 				t0 := r_s3
 				t0 += 1
 				t0:32 := t0:32
 				r_s0 := t0
-				// @loc pt_shading.hydro:1839
+				// @loc pt_shading.hydro:1838
 				t0 := r_s0
 				mem32[r_s1 + 12] = t0
-				// @loc pt_shading.hydro:1840
+				// @loc pt_shading.hydro:1839
 				t0 := r_s1
 				t0 += 24
 				a0 := t0
@@ -28239,40 +28231,40 @@ contract _hydro_cb_149
 				invoke thr.barrier_init
 				t0 := r0
 				mem64[stack + frame.l23] = t0
-				// @loc pt_shading.hydro:1841
+				// @loc pt_shading.hydro:1840
 				t0 := r_s1
 				t0 += 16
 				a0 := t0
 				a1 = 1
 				invoke atom.store_release_u32
-				// @loc pt_shading.hydro:1842
+				// @loc pt_shading.hydro:1841
 				t0 = mem64[r_s1 + 40]
 				a0 := t0
 				invoke _fx_entry
-				// @loc pt_shading.hydro:1843
+				// @loc pt_shading.hydro:1842
 				r_s0 = 0
-				// @loc pt_shading.hydro:1844
+				// @loc pt_shading.hydro:1843
 				.L389:
 				if r_s0 >=u r_s3 then
 					goto .L390
 				end
-				// @loc pt_shading.hydro:1845
+				// @loc pt_shading.hydro:1844
 				t0 := r_s0
 				t0 <<= 6
 				t1 := t0
 				t0 := r_s2
 				t0 += t1
 				r_s1 := t0
-				// @loc pt_shading.hydro:1846
+				// @loc pt_shading.hydro:1845
 				a0 := r_s1
 				invoke thr.join
 				t0 := r0
 				mem64[stack + frame.l26] = t0
-				// @loc pt_shading.hydro:1847
+				// @loc pt_shading.hydro:1846
 				r_s0 += 1
 				goto .L389
 				.L390:
-				// @loc pt_shading.hydro:1807
+				// @loc pt_shading.hydro:1806
 				a0 = mem64[stack + frame.l9]
 				t0 = mem64[stack + frame.l8]
 				a1 := t0
@@ -28284,12 +28276,12 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _fx_entry ctxp *u8 pt_shading.hydro 1851 1 0 0 8 7
-	// @hydro-local _fx_entry ctx *PtFxCtx pt_shading.hydro 1855 1 2 0 8 6
-	// @hydro-local _fx_entry jobp *PtFxJob pt_shading.hydro 1856 1 1 0 8 6
-	// @hydro-local _fx_entry g u32 pt_shading.hydro 1857 1 0 0 4 6
-	// @hydro-local _fx_entry kind u32 pt_shading.hydro 1864 1 0 0 4 6
-	// @loc pt_shading.hydro:1851
+	// @hydro-local _fx_entry ctxp *u8 pt_shading.hydro 1850 1 0 0 8 7
+	// @hydro-local _fx_entry ctx *PtFxCtx pt_shading.hydro 1854 1 2 0 8 6
+	// @hydro-local _fx_entry jobp *PtFxJob pt_shading.hydro 1855 1 1 0 8 6
+	// @hydro-local _fx_entry g u32 pt_shading.hydro 1856 1 0 0 4 6
+	// @hydro-local _fx_entry kind u32 pt_shading.hydro 1863 1 0 0 4 6
+	// @loc pt_shading.hydro:1850
 	align 4
 	_fx_entry:
 		do
@@ -28299,63 +28291,63 @@ contract _hydro_cb_149
 			let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
 				r_s0 := a0
-				// @loc pt_shading.hydro:1852
+				// @loc pt_shading.hydro:1851
 				if r_s0 == 0 then
-					// @loc pt_shading.hydro:1853
+					// @loc pt_shading.hydro:1852
 					goto .L391
 				end
-				// @loc pt_shading.hydro:1855
+				// @loc pt_shading.hydro:1854
 				t0 := r_s0
 				r_s2 := t0
-				// @loc pt_shading.hydro:1856
+				// @loc pt_shading.hydro:1855
 				t0 = mem64[r_s2]
 				r_s1 := t0
-				// @loc pt_shading.hydro:1857
+				// @loc pt_shading.hydro:1856
 				r_s0 = 0
-				// @loc pt_shading.hydro:1858
+				// @loc pt_shading.hydro:1857
 				.L392:
 				if r_s0 ~= 0 then
 					goto .L393
 				end
-				// @loc pt_shading.hydro:1859
+				// @loc pt_shading.hydro:1858
 				t0 := r_s1
 				t0 += 16
 				a0 := t0
 				invoke atom.load_acquire_u32
 				t0:32 := r0:32
 				r_s0 := t0
-				// @loc pt_shading.hydro:1860
+				// @loc pt_shading.hydro:1859
 				if r_s0 == 0 then
-					// @loc pt_shading.hydro:1861
+					// @loc pt_shading.hydro:1860
 					invoke atom.spin_hint
 				end
 				goto .L392
 				.L393:
-				// @loc pt_shading.hydro:1864
+				// @loc pt_shading.hydro:1863
 				t0 = mem32[r_s1]
 				r_s0 := t0
-				// @loc pt_shading.hydro:1865
+				// @loc pt_shading.hydro:1864
 				if r_s0 == 0 then
-					// @loc pt_shading.hydro:1866
+					// @loc pt_shading.hydro:1865
 					a0 := r_s1
 					a1 := r_s2
 					invoke _firefly_worker
 				else
-					// @loc pt_shading.hydro:1867
+					// @loc pt_shading.hydro:1866
 					if r_s0 == 1 then
-						// @loc pt_shading.hydro:1868
+						// @loc pt_shading.hydro:1867
 						a0 := r_s1
 						a1 := r_s2
 						invoke _bloom_worker
 					else
-						// @loc pt_shading.hydro:1869
+						// @loc pt_shading.hydro:1868
 						if r_s0 == 3 then
-							// @loc pt_shading.hydro:1870
+							// @loc pt_shading.hydro:1869
 							a0 := r_s1
 							a1 := r_s2
 							invoke _combined_worker
 						else
-							// @loc pt_shading.hydro:1872
+							// @loc pt_shading.hydro:1871
 							t0 = mem32[r_s1 + 8]
 							mem64[stack + frame.e0] = t0
 							t0 = mem32[r_s1 + 12]
@@ -28421,19 +28413,19 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local hdr_firefly_clamp hdr_rgb *f32 pt_shading.hydro 1879 1 2 0 8 7
-	// @hydro-local hdr_firefly_clamp var_buf const*f32 pt_shading.hydro 1880 0 0 24 8 3
-	// @hydro-local hdr_firefly_clamp w u32 pt_shading.hydro 1881 1 3 0 4 7
-	// @hydro-local hdr_firefly_clamp h u32 pt_shading.hydro 1882 1 1 0 4 7
-	// @hydro-local hdr_firefly_clamp n64 u64 pt_shading.hydro 1887 1 0 0 8 6
-	// @hydro-local hdr_firefly_clamp bytes u64 pt_shading.hydro 1891 1 4 0 8 6
-	// @hydro-local hdr_firefly_clamp scratch *u8 pt_shading.hydro 1892 1 0 0 8 6
-	// @hydro-local hdr_firefly_clamp _cp *u8 pt_shading.hydro 1894 0 0 32 8 2
-	// @hydro-local hdr_firefly_clamp _f i64 pt_shading.hydro 1898 0 0 40 8 2
-	// @hydro-local hdr_firefly_clamp src const*f32 pt_shading.hydro 1901 0 0 48 8 2
-	// @hydro-local hdr_firefly_clamp lim u32 pt_shading.hydro 1905 0 0 56 4 2
-	// @hydro-local hdr_firefly_clamp job PtFxJob pt_shading.hydro 1909 0 0 64 160 2
-	// @loc pt_shading.hydro:1878
+	// @hydro-local hdr_firefly_clamp hdr_rgb *f32 pt_shading.hydro 1878 1 2 0 8 7
+	// @hydro-local hdr_firefly_clamp var_buf const*f32 pt_shading.hydro 1879 0 0 24 8 3
+	// @hydro-local hdr_firefly_clamp w u32 pt_shading.hydro 1880 1 3 0 4 7
+	// @hydro-local hdr_firefly_clamp h u32 pt_shading.hydro 1881 1 1 0 4 7
+	// @hydro-local hdr_firefly_clamp n64 u64 pt_shading.hydro 1886 1 0 0 8 6
+	// @hydro-local hdr_firefly_clamp bytes u64 pt_shading.hydro 1890 1 4 0 8 6
+	// @hydro-local hdr_firefly_clamp scratch *u8 pt_shading.hydro 1891 1 0 0 8 6
+	// @hydro-local hdr_firefly_clamp _cp *u8 pt_shading.hydro 1893 0 0 32 8 2
+	// @hydro-local hdr_firefly_clamp _f i64 pt_shading.hydro 1897 0 0 40 8 2
+	// @hydro-local hdr_firefly_clamp src const*f32 pt_shading.hydro 1900 0 0 48 8 2
+	// @hydro-local hdr_firefly_clamp lim u32 pt_shading.hydro 1904 0 0 56 4 2
+	// @hydro-local hdr_firefly_clamp job PtFxJob pt_shading.hydro 1908 0 0 64 160 2
+	// @loc pt_shading.hydro:1877
 	align 4
 	hdr_firefly_clamp:
 		do
@@ -28446,7 +28438,7 @@ contract _hydro_cb_149
 				mem64[stack + frame.l1] = a1
 				r_s3:32 := a2:32
 				r_s1:32 := a3:32
-				// @loc pt_shading.hydro:1884
+				// @loc pt_shading.hydro:1883
 				if r_s2 == 0 then
 					goto .L397
 				end
@@ -28457,10 +28449,10 @@ contract _hydro_cb_149
 					goto .L396
 				end
 				.L397:
-				// @loc pt_shading.hydro:1885
+				// @loc pt_shading.hydro:1884
 				goto .L395
 				.L396:
-				// @loc pt_shading.hydro:1887
+				// @loc pt_shading.hydro:1886
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -28468,26 +28460,26 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
 				r_s0 := t0
-				// @loc pt_shading.hydro:1888
+				// @loc pt_shading.hydro:1887
 				movi @t0, 768614336404564650
 				if r_s0 >u t0 then
-					// @loc pt_shading.hydro:1889
+					// @loc pt_shading.hydro:1888
 					goto .L395
 				end
-				// @loc pt_shading.hydro:1891
+				// @loc pt_shading.hydro:1890
 				t0 := r_s0
 				t1 = 12
 				t0 *= t1
 				r_s4 := t0
-				// @loc pt_shading.hydro:1892
+				// @loc pt_shading.hydro:1891
 				t0 := r_s4
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				r_s0 := t0
-				// @loc pt_shading.hydro:1893
+				// @loc pt_shading.hydro:1892
 				if r_s0 ~= 0 then
-					// @loc pt_shading.hydro:1894
+					// @loc pt_shading.hydro:1893
 					a0 := r_s0
 					t0 := r_s2
 					a1 := t0
@@ -28497,64 +28489,64 @@ contract _hydro_cb_149
 					t0 := r0
 					mem64[stack + frame.l7] = t0
 				end
-				// @loc pt_shading.hydro:1901
+				// @loc pt_shading.hydro:1900
 				t0 := r_s2
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:1902
+				// @loc pt_shading.hydro:1901
 				if r_s0 ~= 0 then
-					// @loc pt_shading.hydro:1903
+					// @loc pt_shading.hydro:1902
 					t0 := r_s0
 					mem64[stack + frame.l9] = t0
 				end
-				// @loc pt_shading.hydro:1905
+				// @loc pt_shading.hydro:1904
 				t0 := r_s1
 				t0 >>= 2
 				mem64[stack + frame.l10] = t0
-				// @loc pt_shading.hydro:1906
+				// @loc pt_shading.hydro:1905
 				if t0 <u 1 then
-					// @loc pt_shading.hydro:1907
+					// @loc pt_shading.hydro:1906
 					t0 = 1
 					mem64[stack + frame.l10] = t0
 				end
+				// @loc pt_shading.hydro:1908
 				// @loc pt_shading.hydro:1909
-				// @loc pt_shading.hydro:1910
 				addr_stack @t0, frame.l11
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:1911
+				// @loc pt_shading.hydro:1910
 				addr_stack @t0, frame.l11
 				t0 += 4
 				t1 := t0
 				t0 := r_s3
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:1912
+				// @loc pt_shading.hydro:1911
 				addr_stack @t0, frame.l11
 				t0 += 8
 				t1 := t0
 				t0 := r_s1
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:1913
+				// @loc pt_shading.hydro:1912
 				addr_stack @t0, frame.l11
 				t0 += 48
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:1914
+				// @loc pt_shading.hydro:1913
 				addr_stack @t0, frame.l11
 				t0 += 56
 				t1 := t0
 				t0 = mem64[stack + frame.l1]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:1915
+				// @loc pt_shading.hydro:1914
 				addr_stack @t0, frame.l11
 				t0 += 80
 				t1 := t0
 				t0 = mem64[stack + frame.l9]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:1916
+				// @loc pt_shading.hydro:1915
 				if r_s0 ~= 0 then
-					// @loc pt_shading.hydro:1917
+					// @loc pt_shading.hydro:1916
 					addr_stack @t0, frame.l11
 					t0 += 12
 					mem64[stack + frame.e0] = t0
@@ -28566,20 +28558,20 @@ contract _hydro_cb_149
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 				else
-					// @loc pt_shading.hydro:1919
+					// @loc pt_shading.hydro:1918
 					addr_stack @t0, frame.l11
 					t0 += 12
 					t1 := t0
 					t0 = 1
 					mem32[t1] = t0
 				end
-				// @loc pt_shading.hydro:1921
+				// @loc pt_shading.hydro:1920
 				addr_stack @t0, frame.l11
 				a0 := t0
 				invoke _fx_dispatch
-				// @loc pt_shading.hydro:1897
+				// @loc pt_shading.hydro:1896
 				if r_s0 ~= 0 then
-					// @loc pt_shading.hydro:1898
+					// @loc pt_shading.hydro:1897
 					a0 := r_s0
 					t0 := r_s4
 					a1 := t0
@@ -28592,64 +28584,64 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _firefly_worker jobp *PtFxJob pt_shading.hydro 1924 1 0 0 8 7
-	// @hydro-local _firefly_worker ctxp const*PtFxCtx pt_shading.hydro 1924 1 4 0 8 7
-	// @hydro-local _firefly_worker w u32 pt_shading.hydro 1925 1 3 0 4 6
-	// @hydro-local _firefly_worker h u32 pt_shading.hydro 1926 1 2 0 4 6
-	// @hydro-local _firefly_worker nw u32 pt_shading.hydro 1927 1 1 0 4 6
-	// @hydro-local _firefly_worker wid u64 pt_shading.hydro 1928 1 4 0 8 6
-	// @hydro-local _firefly_worker y0 u64 pt_shading.hydro 1929 0 0 8 8 2
-	// @hydro-local _firefly_worker y1 u64 pt_shading.hydro 1930 0 0 16 8 2
-	// @hydro-local _firefly_worker src const*f32 pt_shading.hydro 1931 1 1 0 8 6
-	// @hydro-local _firefly_worker hdr *f32 pt_shading.hydro 1932 0 0 24 8 2
-	// @hydro-local _firefly_worker varp const*f32 pt_shading.hydro 1933 0 0 32 8 2
-	// @hydro-local _firefly_worker wu u64 pt_shading.hydro 1934 0 0 40 8 2
-	// @hydro-local _firefly_worker hu u64 pt_shading.hydro 1935 0 0 48 8 2
-	// @hydro-local _firefly_worker wi i64 pt_shading.hydro 1936 0 0 56 8 2
-	// @hydro-local _firefly_worker hi i64 pt_shading.hydro 1937 0 0 64 8 2
-	// @hydro-local _firefly_worker maxf f32 pt_shading.hydro 1938 0 0 72 4 2
-	// @hydro-local _firefly_worker eps f32 pt_shading.hydro 1939 0 0 80 4 2
-	// @hydro-local _firefly_worker lr f32 pt_shading.hydro 1940 0 0 88 4 2
-	// @hydro-local _firefly_worker lg f32 pt_shading.hydro 1941 0 0 96 4 2
-	// @hydro-local _firefly_worker lb f32 pt_shading.hydro 1942 0 0 104 4 2
-	// @hydro-local _firefly_worker y u64 pt_shading.hydro 1943 0 0 112 8 2
-	// @hydro-local _firefly_worker x u64 pt_shading.hydro 1945 0 0 120 8 2
-	// @hydro-local _firefly_worker center u64 pt_shading.hydro 1947 1 3 0 8 6
-	// @hydro-local _firefly_worker cr f32 pt_shading.hydro 1948 0 0 128 4 2
-	// @hydro-local _firefly_worker cg f32 pt_shading.hydro 1949 0 0 136 4 2
-	// @hydro-local _firefly_worker cb f32 pt_shading.hydro 1950 0 0 144 4 2
-	// @hydro-local _firefly_worker lum f32 pt_shading.hydro 1953 0 0 152 4 2
-	// @hydro-local _firefly_worker cnt u32 pt_shading.hydro 1955 1 2 0 4 6
-	// @hydro-local _firefly_worker sr f32 pt_shading.hydro 1956 0 0 160 4 2
-	// @hydro-local _firefly_worker sg f32 pt_shading.hydro 1957 0 0 168 4 2
-	// @hydro-local _firefly_worker sb f32 pt_shading.hydro 1958 0 0 176 4 2
-	// @hydro-local _firefly_worker slum f32 pt_shading.hydro 1959 0 0 184 4 2
-	// @hydro-local _firefly_worker max_lum f32 pt_shading.hydro 1960 0 0 192 4 2
-	// @hydro-local _firefly_worker factor f32 pt_shading.hydro 1961 0 0 200 4 2
-	// @hydro-local _firefly_worker ok_iso bool pt_shading.hydro 1963 1 4 0 1 6
-	// @hydro-local _firefly_worker dy i64 pt_shading.hydro 1964 0 0 208 8 2
-	// @hydro-local _firefly_worker yy i64 pt_shading.hydro 1966 0 0 216 8 2
-	// @hydro-local _firefly_worker dx i64 pt_shading.hydro 1969 0 0 224 8 2
-	// @hydro-local _firefly_worker xx i64 pt_shading.hydro 1971 0 0 232 8 2
-	// @hydro-local _firefly_worker idx u64 pt_shading.hydro 1975 1 0 0 8 6
-	// @hydro-local _firefly_worker nr f32 pt_shading.hydro 1976 0 0 240 4 2
-	// @hydro-local _firefly_worker ng f32 pt_shading.hydro 1977 0 0 248 4 2
-	// @hydro-local _firefly_worker nb f32 pt_shading.hydro 1978 0 0 256 4 2
-	// @hydro-local _firefly_worker nl f32 pt_shading.hydro 1980 0 0 264 4 2
-	// @hydro-local _firefly_worker avgl f32 pt_shading.hydro 2001 0 0 272 4 2
-	// @hydro-local _firefly_worker should_clamp bool pt_shading.hydro 2002 1 0 0 1 6
-	// @hydro-local _firefly_worker isolated bool pt_shading.hydro 2004 1 2 0 1 6
-	// @hydro-local _firefly_worker vr f32 pt_shading.hydro 2006 0 0 280 4 2
-	// @hydro-local _firefly_worker vg f32 pt_shading.hydro 2007 0 0 288 4 2
-	// @hydro-local _firefly_worker vb f32 pt_shading.hydro 2008 0 0 296 4 2
-	// @hydro-local _firefly_worker vl f32 pt_shading.hydro 2012 0 0 304 4 2
-	// @hydro-local _firefly_worker se f32 pt_shading.hydro 2014 0 0 312 4 2
-	// @hydro-local _firefly_worker cav f32 pt_shading.hydro 2022 0 0 320 4 2
-	// @hydro-local _firefly_worker scale f32 pt_shading.hydro 2024 0 0 328 4 2
-	// @hydro-local _firefly_worker orr f32 pt_shading.hydro 2025 0 0 336 4 2
-	// @hydro-local _firefly_worker og f32 pt_shading.hydro 2026 0 0 344 4 2
-	// @hydro-local _firefly_worker ob f32 pt_shading.hydro 2027 0 0 352 4 2
-	// @loc pt_shading.hydro:1924
+	// @hydro-local _firefly_worker jobp *PtFxJob pt_shading.hydro 1923 1 0 0 8 7
+	// @hydro-local _firefly_worker ctxp const*PtFxCtx pt_shading.hydro 1923 1 4 0 8 7
+	// @hydro-local _firefly_worker w u32 pt_shading.hydro 1924 1 3 0 4 6
+	// @hydro-local _firefly_worker h u32 pt_shading.hydro 1925 1 2 0 4 6
+	// @hydro-local _firefly_worker nw u32 pt_shading.hydro 1926 1 1 0 4 6
+	// @hydro-local _firefly_worker wid u64 pt_shading.hydro 1927 1 4 0 8 6
+	// @hydro-local _firefly_worker y0 u64 pt_shading.hydro 1928 0 0 8 8 2
+	// @hydro-local _firefly_worker y1 u64 pt_shading.hydro 1929 0 0 16 8 2
+	// @hydro-local _firefly_worker src const*f32 pt_shading.hydro 1930 1 1 0 8 6
+	// @hydro-local _firefly_worker hdr *f32 pt_shading.hydro 1931 0 0 24 8 2
+	// @hydro-local _firefly_worker varp const*f32 pt_shading.hydro 1932 0 0 32 8 2
+	// @hydro-local _firefly_worker wu u64 pt_shading.hydro 1933 0 0 40 8 2
+	// @hydro-local _firefly_worker hu u64 pt_shading.hydro 1934 0 0 48 8 2
+	// @hydro-local _firefly_worker wi i64 pt_shading.hydro 1935 0 0 56 8 2
+	// @hydro-local _firefly_worker hi i64 pt_shading.hydro 1936 0 0 64 8 2
+	// @hydro-local _firefly_worker maxf f32 pt_shading.hydro 1937 0 0 72 4 2
+	// @hydro-local _firefly_worker eps f32 pt_shading.hydro 1938 0 0 80 4 2
+	// @hydro-local _firefly_worker lr f32 pt_shading.hydro 1939 0 0 88 4 2
+	// @hydro-local _firefly_worker lg f32 pt_shading.hydro 1940 0 0 96 4 2
+	// @hydro-local _firefly_worker lb f32 pt_shading.hydro 1941 0 0 104 4 2
+	// @hydro-local _firefly_worker y u64 pt_shading.hydro 1942 0 0 112 8 2
+	// @hydro-local _firefly_worker x u64 pt_shading.hydro 1944 0 0 120 8 2
+	// @hydro-local _firefly_worker center u64 pt_shading.hydro 1946 1 3 0 8 6
+	// @hydro-local _firefly_worker cr f32 pt_shading.hydro 1947 0 0 128 4 2
+	// @hydro-local _firefly_worker cg f32 pt_shading.hydro 1948 0 0 136 4 2
+	// @hydro-local _firefly_worker cb f32 pt_shading.hydro 1949 0 0 144 4 2
+	// @hydro-local _firefly_worker lum f32 pt_shading.hydro 1952 0 0 152 4 2
+	// @hydro-local _firefly_worker cnt u32 pt_shading.hydro 1954 1 2 0 4 6
+	// @hydro-local _firefly_worker sr f32 pt_shading.hydro 1955 0 0 160 4 2
+	// @hydro-local _firefly_worker sg f32 pt_shading.hydro 1956 0 0 168 4 2
+	// @hydro-local _firefly_worker sb f32 pt_shading.hydro 1957 0 0 176 4 2
+	// @hydro-local _firefly_worker slum f32 pt_shading.hydro 1958 0 0 184 4 2
+	// @hydro-local _firefly_worker max_lum f32 pt_shading.hydro 1959 0 0 192 4 2
+	// @hydro-local _firefly_worker factor f32 pt_shading.hydro 1960 0 0 200 4 2
+	// @hydro-local _firefly_worker ok_iso bool pt_shading.hydro 1962 1 4 0 1 6
+	// @hydro-local _firefly_worker dy i64 pt_shading.hydro 1963 0 0 208 8 2
+	// @hydro-local _firefly_worker yy i64 pt_shading.hydro 1965 0 0 216 8 2
+	// @hydro-local _firefly_worker dx i64 pt_shading.hydro 1968 0 0 224 8 2
+	// @hydro-local _firefly_worker xx i64 pt_shading.hydro 1970 0 0 232 8 2
+	// @hydro-local _firefly_worker idx u64 pt_shading.hydro 1974 1 0 0 8 6
+	// @hydro-local _firefly_worker nr f32 pt_shading.hydro 1975 0 0 240 4 2
+	// @hydro-local _firefly_worker ng f32 pt_shading.hydro 1976 0 0 248 4 2
+	// @hydro-local _firefly_worker nb f32 pt_shading.hydro 1977 0 0 256 4 2
+	// @hydro-local _firefly_worker nl f32 pt_shading.hydro 1979 0 0 264 4 2
+	// @hydro-local _firefly_worker avgl f32 pt_shading.hydro 2000 0 0 272 4 2
+	// @hydro-local _firefly_worker should_clamp bool pt_shading.hydro 2001 1 0 0 1 6
+	// @hydro-local _firefly_worker isolated bool pt_shading.hydro 2003 1 2 0 1 6
+	// @hydro-local _firefly_worker vr f32 pt_shading.hydro 2005 0 0 280 4 2
+	// @hydro-local _firefly_worker vg f32 pt_shading.hydro 2006 0 0 288 4 2
+	// @hydro-local _firefly_worker vb f32 pt_shading.hydro 2007 0 0 296 4 2
+	// @hydro-local _firefly_worker vl f32 pt_shading.hydro 2011 0 0 304 4 2
+	// @hydro-local _firefly_worker se f32 pt_shading.hydro 2013 0 0 312 4 2
+	// @hydro-local _firefly_worker cav f32 pt_shading.hydro 2021 0 0 320 4 2
+	// @hydro-local _firefly_worker scale f32 pt_shading.hydro 2023 0 0 328 4 2
+	// @hydro-local _firefly_worker orr f32 pt_shading.hydro 2024 0 0 336 4 2
+	// @hydro-local _firefly_worker og f32 pt_shading.hydro 2025 0 0 344 4 2
+	// @hydro-local _firefly_worker ob f32 pt_shading.hydro 2026 0 0 352 4 2
+	// @loc pt_shading.hydro:1923
 	align 4
 	_firefly_worker:
 		do
@@ -28660,19 +28652,19 @@ contract _hydro_cb_149
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l35: u64, l36: u64, l37: u64, l38: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64), align 16
 				r_s0 := a0
 				r_s4 := a1
-				// @loc pt_shading.hydro:1925
+				// @loc pt_shading.hydro:1924
 				t0 = mem32[r_s0 + 4]
 				r_s3 := t0
-				// @loc pt_shading.hydro:1926
+				// @loc pt_shading.hydro:1925
 				t0 = mem32[r_s0 + 8]
 				r_s2 := t0
-				// @loc pt_shading.hydro:1927
+				// @loc pt_shading.hydro:1926
 				t0 = mem32[r_s0 + 12]
 				r_s1 := t0
-				// @loc pt_shading.hydro:1928
+				// @loc pt_shading.hydro:1927
 				t0 = mem64[r_s4 + 8]
 				r_s4 := t0
-				// @loc pt_shading.hydro:1929
+				// @loc pt_shading.hydro:1928
 				t0 := r_s2
 				t1 := t0
 				t0 := r_s4
@@ -28694,7 +28686,7 @@ contract _hydro_cb_149
 					end
 				end
 				mem64[stack + frame.l6] = t0
-				// @loc pt_shading.hydro:1930
+				// @loc pt_shading.hydro:1929
 				t0 := r_s4
 				t0 += 1
 				mem64[stack + frame.e0] = t0
@@ -28719,28 +28711,28 @@ contract _hydro_cb_149
 					end
 				end
 				mem64[stack + frame.l7] = t0
-				// @loc pt_shading.hydro:1931
+				// @loc pt_shading.hydro:1930
 				t0 = mem64[r_s0 + 80]
 				r_s1 := t0
-				// @loc pt_shading.hydro:1932
+				// @loc pt_shading.hydro:1931
 				t0 = mem64[r_s0 + 48]
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:1933
+				// @loc pt_shading.hydro:1932
 				t0 = mem64[r_s0 + 56]
 				mem64[stack + frame.l10] = t0
-				// @loc pt_shading.hydro:1934
+				// @loc pt_shading.hydro:1933
 				t0 := r_s3
 				mem64[stack + frame.l11] = t0
-				// @loc pt_shading.hydro:1935
+				// @loc pt_shading.hydro:1934
 				t0 := r_s2
 				mem64[stack + frame.l12] = t0
-				// @loc pt_shading.hydro:1936
+				// @loc pt_shading.hydro:1935
 				t0 := r_s3
 				mem64[stack + frame.l13] = t0
-				// @loc pt_shading.hydro:1937
+				// @loc pt_shading.hydro:1936
 				t0 := r_s2
 				mem64[stack + frame.l14] = t0
-				// @loc pt_shading.hydro:1938
+				// @loc pt_shading.hydro:1937
 				movi @a0, 2139095039
 				invoke _f32_from_bits
 				t0 := r0
@@ -28755,7 +28747,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1939
+				// @loc pt_shading.hydro:1938
 				movi @t0, 507307272
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -28768,7 +28760,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1940
+				// @loc pt_shading.hydro:1939
 				movi @t0, 1046066128
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -28781,7 +28773,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1941
+				// @loc pt_shading.hydro:1940
 				movi @t0, 1060575065
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -28794,7 +28786,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1942
+				// @loc pt_shading.hydro:1941
 				movi @t0, 1033100696
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -28807,27 +28799,27 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1943
+				// @loc pt_shading.hydro:1942
 				t0 = mem64[stack + frame.l6]
 				mem64[stack + frame.l20] = t0
-				// @loc pt_shading.hydro:1944
+				// @loc pt_shading.hydro:1943
 				.L399:
 				t0 = mem64[stack + frame.l20]
 				t1 = mem64[stack + frame.l7]
 				if t0 >=u t1 then
 					goto .L400
 				end
-				// @loc pt_shading.hydro:1945
+				// @loc pt_shading.hydro:1944
 				t0 = 0
 				mem64[stack + frame.l21] = t0
-				// @loc pt_shading.hydro:1946
+				// @loc pt_shading.hydro:1945
 				.L401:
 				t0 = mem64[stack + frame.l21]
 				t1 = mem64[stack + frame.l11]
 				if t0 >=u t1 then
 					goto .L402
 				end
-				// @loc pt_shading.hydro:1947
+				// @loc pt_shading.hydro:1946
 				t0 = mem64[stack + frame.l20]
 				t1 = mem64[stack + frame.l11]
 				t0 *= t1
@@ -28836,7 +28828,7 @@ contract _hydro_cb_149
 				t1 = 3
 				t0 *= t1
 				r_s3 := t0
-				// @loc pt_shading.hydro:1948
+				// @loc pt_shading.hydro:1947
 				if_arch aarch64
 					ldr s0, [@r_s1, @r_s3, lsl #2]
 				elseif_arch x86
@@ -28848,7 +28840,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1949
+				// @loc pt_shading.hydro:1948
 				t0 := r_s3
 				t0 += 1
 				if_arch aarch64
@@ -28862,7 +28854,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1950
+				// @loc pt_shading.hydro:1949
 				t0 := r_s3
 				t0 += 2
 				if_arch aarch64
@@ -28876,194 +28868,194 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
+				// @loc pt_shading.hydro:1950
+				addr_stack @t1, frame.l23
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fneg s0, s0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					pslld xmm1, 31
+					xorps xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s1, s0
+				elseif_arch x86
+					movss xmm1, xmm0
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.lt .L403
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jb .L403
+				end
+				addr_stack @t1, frame.l23
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.hi .L403
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jb .L403
+				end
+				addr_stack @t1, frame.l24
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fneg s0, s0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					pslld xmm1, 31
+					xorps xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s1, s0
+				elseif_arch x86
+					movss xmm1, xmm0
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.lt .L403
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jb .L403
+				end
+				addr_stack @t1, frame.l24
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.hi .L403
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jb .L403
+				end
+				addr_stack @t1, frame.l25
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fneg s0, s0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					pslld xmm1, 31
+					xorps xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s1, s0
+				elseif_arch x86
+					movss xmm1, xmm0
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.lt .L403
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jb .L403
+				end
+				addr_stack @t1, frame.l25
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.hi .L403
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jb .L403
+				end
 				// @loc pt_shading.hydro:1951
-				addr_stack @t1, frame.l23
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					str s0, [@t1]
-				elseif_arch x86
-					movss [@t1], xmm0
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fneg s0, s0
-				elseif_arch x86
-					pcmpeqd xmm1, xmm1
-					pslld xmm1, 31
-					xorps xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov s1, s0
-				elseif_arch x86
-					movss xmm1, xmm0
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.lt .L403
-				elseif_arch x86
-					ucomiss xmm0, xmm1
-					jb .L403
-				end
-				addr_stack @t1, frame.l23
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s1, [@t1]
-				elseif_arch x86
-					movss xmm1, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.hi .L403
-				elseif_arch x86
-					ucomiss xmm1, xmm0
-					jb .L403
-				end
-				addr_stack @t1, frame.l24
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					str s0, [@t1]
-				elseif_arch x86
-					movss [@t1], xmm0
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fneg s0, s0
-				elseif_arch x86
-					pcmpeqd xmm1, xmm1
-					pslld xmm1, 31
-					xorps xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov s1, s0
-				elseif_arch x86
-					movss xmm1, xmm0
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.lt .L403
-				elseif_arch x86
-					ucomiss xmm0, xmm1
-					jb .L403
-				end
-				addr_stack @t1, frame.l24
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s1, [@t1]
-				elseif_arch x86
-					movss xmm1, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.hi .L403
-				elseif_arch x86
-					ucomiss xmm1, xmm0
-					jb .L403
-				end
-				addr_stack @t1, frame.l25
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					str s0, [@t1]
-				elseif_arch x86
-					movss [@t1], xmm0
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fneg s0, s0
-				elseif_arch x86
-					pcmpeqd xmm1, xmm1
-					pslld xmm1, 31
-					xorps xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov s1, s0
-				elseif_arch x86
-					movss xmm1, xmm0
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.lt .L403
-				elseif_arch x86
-					ucomiss xmm0, xmm1
-					jb .L403
-				end
-				addr_stack @t1, frame.l25
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s1, [@t1]
-				elseif_arch x86
-					movss xmm1, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.hi .L403
-				elseif_arch x86
-					ucomiss xmm1, xmm0
-					jb .L403
-				end
-				// @loc pt_shading.hydro:1952
 				addr_stack @t1, frame.l23
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -29119,7 +29111,7 @@ contract _hydro_cb_149
 					jbe .L404
 				end
 				.L405:
-				// @loc pt_shading.hydro:1953
+				// @loc pt_shading.hydro:1952
 				addr_stack @t1, frame.l17
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -29197,7 +29189,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1954
+				// @loc pt_shading.hydro:1953
 				addr_stack @t1, frame.l26
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -29216,9 +29208,9 @@ contract _hydro_cb_149
 					ucomiss xmm0, xmm1
 					jbe .L406
 				end
-				// @loc pt_shading.hydro:1955
+				// @loc pt_shading.hydro:1954
 				r_s2 = 0
-				// @loc pt_shading.hydro:1956
+				// @loc pt_shading.hydro:1955
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -29230,7 +29222,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1957
+				// @loc pt_shading.hydro:1956
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -29242,7 +29234,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1958
+				// @loc pt_shading.hydro:1957
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -29254,7 +29246,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1959
+				// @loc pt_shading.hydro:1958
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -29266,7 +29258,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1960
+				// @loc pt_shading.hydro:1959
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -29278,7 +29270,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1961
+				// @loc pt_shading.hydro:1960
 				movi @t0, 1069547520
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -29291,7 +29283,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1962
+				// @loc pt_shading.hydro:1961
 				t0 = mem64[stack + frame.l10]
 				if t0 == 0 then
 					movi @t0, 1073741824
@@ -29307,28 +29299,28 @@ contract _hydro_cb_149
 						movss [@t1], xmm0
 					end
 				end
-				// @loc pt_shading.hydro:1963
+				// @loc pt_shading.hydro:1962
 				r_s4 = 1
-				// @loc pt_shading.hydro:1964
+				// @loc pt_shading.hydro:1963
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.l35] = t0
-				// @loc pt_shading.hydro:1965
+				// @loc pt_shading.hydro:1964
 				.L407:
 				t0 = mem64[stack + frame.l35]
 				if t0 >s 1 then
 					goto .L408
 				end
-				// @loc pt_shading.hydro:1966
+				// @loc pt_shading.hydro:1965
 				t0 = mem64[stack + frame.l20]
 				t1 = mem64[stack + frame.l35]
 				t0 += t1
 				mem64[stack + frame.l36] = t0
-				// @loc pt_shading.hydro:1967
+				// @loc pt_shading.hydro:1966
 				if t0 <s 0 then
 					t0 = 0
 					mem64[stack + frame.l36] = t0
 				end
-				// @loc pt_shading.hydro:1968
+				// @loc pt_shading.hydro:1967
 				t0 = mem64[stack + frame.l36]
 				t1 = mem64[stack + frame.l14]
 				if t0 >=s t1 then
@@ -29336,26 +29328,26 @@ contract _hydro_cb_149
 					t0 -= 1
 					mem64[stack + frame.l36] = t0
 				end
-				// @loc pt_shading.hydro:1969
+				// @loc pt_shading.hydro:1968
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.l37] = t0
-				// @loc pt_shading.hydro:1970
+				// @loc pt_shading.hydro:1969
 				.L409:
 				t0 = mem64[stack + frame.l37]
 				if t0 >s 1 then
 					goto .L410
 				end
-				// @loc pt_shading.hydro:1971
+				// @loc pt_shading.hydro:1970
 				t0 = mem64[stack + frame.l21]
 				t1 = mem64[stack + frame.l37]
 				t0 += t1
 				mem64[stack + frame.l38] = t0
-				// @loc pt_shading.hydro:1972
+				// @loc pt_shading.hydro:1971
 				if t0 <s 0 then
 					t0 = 0
 					mem64[stack + frame.l38] = t0
 				end
-				// @loc pt_shading.hydro:1973
+				// @loc pt_shading.hydro:1972
 				t0 = mem64[stack + frame.l38]
 				t1 = mem64[stack + frame.l13]
 				if t0 >=s t1 then
@@ -29363,7 +29355,7 @@ contract _hydro_cb_149
 					t0 -= 1
 					mem64[stack + frame.l38] = t0
 				end
-				// @loc pt_shading.hydro:1974
+				// @loc pt_shading.hydro:1973
 				t0 = mem64[stack + frame.l35]
 				if t0 ~= 0 then
 					goto .L412
@@ -29373,7 +29365,7 @@ contract _hydro_cb_149
 					goto .L411
 				end
 				.L412:
-				// @loc pt_shading.hydro:1975
+				// @loc pt_shading.hydro:1974
 				t0 = mem64[stack + frame.l36]
 				t1 = mem64[stack + frame.l11]
 				t0 *= t1
@@ -29385,7 +29377,7 @@ contract _hydro_cb_149
 				t1 = 3
 				t0 *= t1
 				r_s0 := t0
-				// @loc pt_shading.hydro:1976
+				// @loc pt_shading.hydro:1975
 				if_arch aarch64
 					ldr s0, [@r_s1, @r_s0, lsl #2]
 				elseif_arch x86
@@ -29397,7 +29389,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1977
+				// @loc pt_shading.hydro:1976
 				t0 := r_s0
 				t0 += 1
 				if_arch aarch64
@@ -29411,7 +29403,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1978
+				// @loc pt_shading.hydro:1977
 				t0 := r_s0
 				t0 += 2
 				if_arch aarch64
@@ -29425,194 +29417,194 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
+				// @loc pt_shading.hydro:1978
+				addr_stack @t1, frame.l40
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fneg s0, s0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					pslld xmm1, 31
+					xorps xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s1, s0
+				elseif_arch x86
+					movss xmm1, xmm0
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.lt .L413
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jb .L413
+				end
+				addr_stack @t1, frame.l40
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.hi .L413
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jb .L413
+				end
+				addr_stack @t1, frame.l41
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fneg s0, s0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					pslld xmm1, 31
+					xorps xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s1, s0
+				elseif_arch x86
+					movss xmm1, xmm0
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.lt .L413
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jb .L413
+				end
+				addr_stack @t1, frame.l41
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.hi .L413
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jb .L413
+				end
+				addr_stack @t1, frame.l42
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fneg s0, s0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					pslld xmm1, 31
+					xorps xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s1, s0
+				elseif_arch x86
+					movss xmm1, xmm0
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.lt .L413
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jb .L413
+				end
+				addr_stack @t1, frame.l42
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.hi .L413
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jb .L413
+				end
 				// @loc pt_shading.hydro:1979
-				addr_stack @t1, frame.l40
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					str s0, [@t1]
-				elseif_arch x86
-					movss [@t1], xmm0
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fneg s0, s0
-				elseif_arch x86
-					pcmpeqd xmm1, xmm1
-					pslld xmm1, 31
-					xorps xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov s1, s0
-				elseif_arch x86
-					movss xmm1, xmm0
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.lt .L413
-				elseif_arch x86
-					ucomiss xmm0, xmm1
-					jb .L413
-				end
-				addr_stack @t1, frame.l40
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s1, [@t1]
-				elseif_arch x86
-					movss xmm1, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.hi .L413
-				elseif_arch x86
-					ucomiss xmm1, xmm0
-					jb .L413
-				end
-				addr_stack @t1, frame.l41
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					str s0, [@t1]
-				elseif_arch x86
-					movss [@t1], xmm0
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fneg s0, s0
-				elseif_arch x86
-					pcmpeqd xmm1, xmm1
-					pslld xmm1, 31
-					xorps xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov s1, s0
-				elseif_arch x86
-					movss xmm1, xmm0
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.lt .L413
-				elseif_arch x86
-					ucomiss xmm0, xmm1
-					jb .L413
-				end
-				addr_stack @t1, frame.l41
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s1, [@t1]
-				elseif_arch x86
-					movss xmm1, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.hi .L413
-				elseif_arch x86
-					ucomiss xmm1, xmm0
-					jb .L413
-				end
-				addr_stack @t1, frame.l42
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					str s0, [@t1]
-				elseif_arch x86
-					movss [@t1], xmm0
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fneg s0, s0
-				elseif_arch x86
-					pcmpeqd xmm1, xmm1
-					pslld xmm1, 31
-					xorps xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov s1, s0
-				elseif_arch x86
-					movss xmm1, xmm0
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.lt .L413
-				elseif_arch x86
-					ucomiss xmm0, xmm1
-					jb .L413
-				end
-				addr_stack @t1, frame.l42
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.l15
-				if_arch aarch64
-					ldr s1, [@t1]
-				elseif_arch x86
-					movss xmm1, [@t1]
-				end
-				if_arch aarch64
-					fcmp s0, s1
-					b.hi .L413
-				elseif_arch x86
-					ucomiss xmm1, xmm0
-					jb .L413
-				end
-				// @loc pt_shading.hydro:1980
 				addr_stack @t1, frame.l17
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -29690,7 +29682,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:1981
+				// @loc pt_shading.hydro:1980
 				addr_stack @t1, frame.l26
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -29749,12 +29741,12 @@ contract _hydro_cb_149
 					ucomiss xmm1, xmm0
 					jb .L414
 				end
-				// @loc pt_shading.hydro:1982
+				// @loc pt_shading.hydro:1981
 				r_s4 = 0
-				// @loc pt_shading.hydro:1983
+				// @loc pt_shading.hydro:1982
 				goto .L410
 				.L414:
-				// @loc pt_shading.hydro:1985
+				// @loc pt_shading.hydro:1984
 				t0 = mem64[stack + frame.l28]
 				t1 = mem64[stack + frame.l40]
 				if_arch aarch64
@@ -29769,7 +29761,7 @@ contract _hydro_cb_149
 					movd @t0:32, xmm0
 				end
 				mem64[stack + frame.l28] = t0
-				// @loc pt_shading.hydro:1986
+				// @loc pt_shading.hydro:1985
 				t0 = mem64[stack + frame.l29]
 				t1 = mem64[stack + frame.l41]
 				if_arch aarch64
@@ -29784,7 +29776,7 @@ contract _hydro_cb_149
 					movd @t0:32, xmm0
 				end
 				mem64[stack + frame.l29] = t0
-				// @loc pt_shading.hydro:1987
+				// @loc pt_shading.hydro:1986
 				t0 = mem64[stack + frame.l30]
 				t1 = mem64[stack + frame.l42]
 				if_arch aarch64
@@ -29799,7 +29791,7 @@ contract _hydro_cb_149
 					movd @t0:32, xmm0
 				end
 				mem64[stack + frame.l30] = t0
-				// @loc pt_shading.hydro:1988
+				// @loc pt_shading.hydro:1987
 				t0 = mem64[stack + frame.l31]
 				t1 = mem64[stack + frame.l43]
 				if_arch aarch64
@@ -29814,7 +29806,7 @@ contract _hydro_cb_149
 					movd @t0:32, xmm0
 				end
 				mem64[stack + frame.l31] = t0
-				// @loc pt_shading.hydro:1989
+				// @loc pt_shading.hydro:1988
 				addr_stack @t1, frame.l43
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -29847,37 +29839,37 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L415:
-				// @loc pt_shading.hydro:1990
+				// @loc pt_shading.hydro:1989
 				r_s2:32 += 1
 				.L413:
 				.L411:
-				// @loc pt_shading.hydro:1993
+				// @loc pt_shading.hydro:1992
 				t0 = mem64[stack + frame.l37]
 				t0 += 1
 				mem64[stack + frame.l37] = t0
 				goto .L409
 				.L410:
-				// @loc pt_shading.hydro:1995
+				// @loc pt_shading.hydro:1994
 				if r_s4 ~= 0 then
 					goto .L416
 				end
-				// @loc pt_shading.hydro:1996
+				// @loc pt_shading.hydro:1995
 				goto .L408
 				.L416:
-				// @loc pt_shading.hydro:1998
+				// @loc pt_shading.hydro:1997
 				t0 = mem64[stack + frame.l35]
 				t0 += 1
 				mem64[stack + frame.l35] = t0
 				goto .L407
 				.L408:
-				// @loc pt_shading.hydro:2000
+				// @loc pt_shading.hydro:1999
 				if r_s4 == 0 then
 					goto .L417
 				end
 				if r_s2 <=u 0 then
 					goto .L417
 				end
-				// @loc pt_shading.hydro:2001
+				// @loc pt_shading.hydro:2000
 				t0 := r_s2
 				if_arch aarch64
 					scvtf s0, @t0
@@ -29909,12 +29901,12 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2002
+				// @loc pt_shading.hydro:2001
 				r_s0 = 0
-				// @loc pt_shading.hydro:2003
+				// @loc pt_shading.hydro:2002
 				t0 = mem64[stack + frame.l10]
 				if t0 ~= 0 then
-					// @loc pt_shading.hydro:2004
+					// @loc pt_shading.hydro:2003
 					t0 = mem64[stack + frame.l26]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.l44
@@ -30018,9 +30010,9 @@ contract _hydro_cb_149
 					end
 					.L418:
 					r_s2 := t0
-					// @loc pt_shading.hydro:2005
+					// @loc pt_shading.hydro:2004
 					if r_s2 ~= 0 then
-						// @loc pt_shading.hydro:2006
+						// @loc pt_shading.hydro:2005
 						t1 = mem64[stack + frame.l10]
 						if_arch aarch64
 							ldr s0, [@t1, @r_s3, lsl #2]
@@ -30033,7 +30025,7 @@ contract _hydro_cb_149
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc pt_shading.hydro:2007
+						// @loc pt_shading.hydro:2006
 						t0 := r_s3
 						t0 += 1
 						t1 = mem64[stack + frame.l10]
@@ -30048,7 +30040,7 @@ contract _hydro_cb_149
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc pt_shading.hydro:2008
+						// @loc pt_shading.hydro:2007
 						t0 := r_s3
 						t0 += 2
 						t1 = mem64[stack + frame.l10]
@@ -30063,7 +30055,7 @@ contract _hydro_cb_149
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc pt_shading.hydro:2009
+						// @loc pt_shading.hydro:2008
 						addr_stack @t1, frame.l47
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -30114,7 +30106,7 @@ contract _hydro_cb_149
 							movss [@t1], xmm0
 						end
 						.L419:
-						// @loc pt_shading.hydro:2010
+						// @loc pt_shading.hydro:2009
 						addr_stack @t1, frame.l48
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -30165,7 +30157,7 @@ contract _hydro_cb_149
 							movss [@t1], xmm0
 						end
 						.L421:
-						// @loc pt_shading.hydro:2011
+						// @loc pt_shading.hydro:2010
 						addr_stack @t1, frame.l49
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -30216,7 +30208,7 @@ contract _hydro_cb_149
 							movss [@t1], xmm0
 						end
 						.L423:
-						// @loc pt_shading.hydro:2012
+						// @loc pt_shading.hydro:2011
 						addr_stack @t1, frame.l17
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -30294,7 +30286,7 @@ contract _hydro_cb_149
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc pt_shading.hydro:2013
+						// @loc pt_shading.hydro:2012
 						addr_stack @t1, frame.l50
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -30313,7 +30305,7 @@ contract _hydro_cb_149
 							ucomiss xmm0, xmm1
 							jbe .L425
 						end
-						// @loc pt_shading.hydro:2014
+						// @loc pt_shading.hydro:2013
 						a0 = mem64[stack + frame.l50]
 						invoke _f32_sqrt
 						t0 := r0
@@ -30328,7 +30320,7 @@ contract _hydro_cb_149
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc pt_shading.hydro:2015
+						// @loc pt_shading.hydro:2014
 						addr_stack @t1, frame.l51
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -30381,7 +30373,7 @@ contract _hydro_cb_149
 						.L425:
 					end
 				else
-					// @loc pt_shading.hydro:2019
+					// @loc pt_shading.hydro:2018
 					t0 = mem64[stack + frame.l26]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.l32
@@ -30486,9 +30478,9 @@ contract _hydro_cb_149
 					.L427:
 					r_s0 := t0
 				end
-				// @loc pt_shading.hydro:2021
+				// @loc pt_shading.hydro:2020
 				if r_s0 ~= 0 then
-					// @loc pt_shading.hydro:2022
+					// @loc pt_shading.hydro:2021
 					addr_stack @t1, frame.l44
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30501,7 +30493,7 @@ contract _hydro_cb_149
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc pt_shading.hydro:2023
+					// @loc pt_shading.hydro:2022
 					addr_stack @t1, frame.l52
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30532,7 +30524,7 @@ contract _hydro_cb_149
 						movss [@t1], xmm0
 					end
 					.L428:
-					// @loc pt_shading.hydro:2024
+					// @loc pt_shading.hydro:2023
 					addr_stack @t1, frame.l52
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30556,7 +30548,7 @@ contract _hydro_cb_149
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc pt_shading.hydro:2025
+					// @loc pt_shading.hydro:2024
 					addr_stack @t1, frame.l23
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30580,7 +30572,7 @@ contract _hydro_cb_149
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc pt_shading.hydro:2026
+					// @loc pt_shading.hydro:2025
 					addr_stack @t1, frame.l24
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30604,7 +30596,7 @@ contract _hydro_cb_149
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc pt_shading.hydro:2027
+					// @loc pt_shading.hydro:2026
 					addr_stack @t1, frame.l25
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30628,7 +30620,7 @@ contract _hydro_cb_149
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc pt_shading.hydro:2028
+					// @loc pt_shading.hydro:2027
 					addr_stack @t1, frame.l54
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30704,7 +30696,7 @@ contract _hydro_cb_149
 						movss [@t1], xmm0
 					end
 					.L429:
-					// @loc pt_shading.hydro:2029
+					// @loc pt_shading.hydro:2028
 					addr_stack @t1, frame.l55
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30780,7 +30772,7 @@ contract _hydro_cb_149
 						movss [@t1], xmm0
 					end
 					.L431:
-					// @loc pt_shading.hydro:2030
+					// @loc pt_shading.hydro:2029
 					addr_stack @t1, frame.l56
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -30856,11 +30848,11 @@ contract _hydro_cb_149
 						movss [@t1], xmm0
 					end
 					.L433:
-					// @loc pt_shading.hydro:2031
+					// @loc pt_shading.hydro:2030
 					t0 = mem64[stack + frame.l54]
 					t1 = mem64[stack + frame.l9]
 					mem32[t1 + r_s3 * 4] = t0
-					// @loc pt_shading.hydro:2032
+					// @loc pt_shading.hydro:2031
 					t0 := r_s3
 					t0 += 1
 					t0 <<= 2
@@ -30869,7 +30861,7 @@ contract _hydro_cb_149
 					t1 := t0
 					t0 = mem64[stack + frame.l55]
 					mem32[t1] = t0
-					// @loc pt_shading.hydro:2033
+					// @loc pt_shading.hydro:2032
 					t0 := r_s3
 					t0 += 2
 					t0 <<= 2
@@ -30883,13 +30875,13 @@ contract _hydro_cb_149
 				.L406:
 				.L404:
 				.L403:
-				// @loc pt_shading.hydro:2039
+				// @loc pt_shading.hydro:2038
 				t0 = mem64[stack + frame.l21]
 				t0 += 1
 				mem64[stack + frame.l21] = t0
 				goto .L401
 				.L402:
-				// @loc pt_shading.hydro:2041
+				// @loc pt_shading.hydro:2040
 				t0 = mem64[stack + frame.l20]
 				t0 += 1
 				mem64[stack + frame.l20] = t0
@@ -30900,10 +30892,10 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _bloom_h_row jobp *PtFxJob pt_shading.hydro 2046 1 0 0 8 7
-	// @hydro-local _bloom_h_row y u32 pt_shading.hydro 2046 1 1 0 4 7
-	// @hydro-local _bloom_h_row r u32 pt_shading.hydro 2046 1 2 0 4 7
-	// @loc pt_shading.hydro:2046
+	// @hydro-local _bloom_h_row jobp *PtFxJob pt_shading.hydro 2045 1 0 0 8 7
+	// @hydro-local _bloom_h_row y u32 pt_shading.hydro 2045 1 1 0 4 7
+	// @hydro-local _bloom_h_row r u32 pt_shading.hydro 2045 1 2 0 4 7
+	// @loc pt_shading.hydro:2045
 	align 4
 	_bloom_h_row:
 		do
@@ -30915,7 +30907,7 @@ contract _hydro_cb_149
 				r_s0 := a0
 				r_s1:32 := a1:32
 				r_s2:32 := a2:32
-				// @loc pt_shading.hydro:2047
+				// @loc pt_shading.hydro:2046
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -31111,12 +31103,12 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _bloom_h_stage jobp *PtFxJob pt_shading.hydro 2232 1 1 0 8 7
-	// @hydro-local _bloom_h_stage r u32 pt_shading.hydro 2232 1 2 0 4 7
-	// @hydro-local _bloom_h_stage y0 u32 pt_shading.hydro 2232 1 0 0 4 7
-	// @hydro-local _bloom_h_stage y1 u32 pt_shading.hydro 2232 1 3 0 4 7
-	// @hydro-local _bloom_h_stage y u32 pt_shading.hydro 2233 1 0 0 4 6
-	// @loc pt_shading.hydro:2232
+	// @hydro-local _bloom_h_stage jobp *PtFxJob pt_shading.hydro 2231 1 1 0 8 7
+	// @hydro-local _bloom_h_stage r u32 pt_shading.hydro 2231 1 2 0 4 7
+	// @hydro-local _bloom_h_stage y0 u32 pt_shading.hydro 2231 1 0 0 4 7
+	// @hydro-local _bloom_h_stage y1 u32 pt_shading.hydro 2231 1 3 0 4 7
+	// @hydro-local _bloom_h_stage y u32 pt_shading.hydro 2232 1 0 0 4 6
+	// @loc pt_shading.hydro:2231
 	align 4
 	_bloom_h_stage:
 		do
@@ -31129,18 +31121,18 @@ contract _hydro_cb_149
 				r_s2:32 := a1:32
 				r_s0:32 := a2:32
 				r_s3:32 := a3:32
+				// @loc pt_shading.hydro:2232
 				// @loc pt_shading.hydro:2233
-				// @loc pt_shading.hydro:2234
 				.L437:
 				if r_s0 >=u r_s3 then
 					goto .L438
 				end
-				// @loc pt_shading.hydro:2235
+				// @loc pt_shading.hydro:2234
 				a0 := r_s1
 				a1 := r_s0
 				a2 := r_s2
 				invoke _bloom_h_row
-				// @loc pt_shading.hydro:2236
+				// @loc pt_shading.hydro:2235
 				r_s0:32 += 1
 				goto .L437
 				.L438:
@@ -31149,37 +31141,37 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _bloom_extract_h1_stage jobp *PtFxJob pt_shading.hydro 2240 0 0 8 8 3
-	// @hydro-local _bloom_extract_h1_stage r u32 pt_shading.hydro 2240 0 0 16 4 3
-	// @hydro-local _bloom_extract_h1_stage y0 u32 pt_shading.hydro 2240 1 0 0 4 7
-	// @hydro-local _bloom_extract_h1_stage y1 u32 pt_shading.hydro 2240 0 0 24 4 3
-	// @hydro-local _bloom_extract_h1_stage ctxp *PtFxCtx pt_shading.hydro 2240 0 0 32 8 3
-	// @hydro-local _bloom_extract_h1_stage w u32 pt_shading.hydro 2241 0 0 40 4 2
-	// @hydro-local _bloom_extract_h1_stage wu u64 pt_shading.hydro 2242 0 0 48 8 2
-	// @hydro-local _bloom_extract_h1_stage hdr const*f32 pt_shading.hydro 2243 1 2 0 8 6
-	// @hydro-local _bloom_extract_h1_stage a *f32 pt_shading.hydro 2244 1 3 0 8 6
-	// @hydro-local _bloom_extract_h1_stage b *f32 pt_shading.hydro 2245 0 0 56 8 2
-	// @hydro-local _bloom_extract_h1_stage thrf f32 pt_shading.hydro 2246 0 0 64 4 2
-	// @hydro-local _bloom_extract_h1_stage maxf f32 pt_shading.hydro 2247 0 0 72 4 2
-	// @hydro-local _bloom_extract_h1_stage lr f32 pt_shading.hydro 2248 0 0 80 4 2
-	// @hydro-local _bloom_extract_h1_stage lg f32 pt_shading.hydro 2249 0 0 88 4 2
-	// @hydro-local _bloom_extract_h1_stage lb f32 pt_shading.hydro 2250 0 0 96 4 2
-	// @hydro-local _bloom_extract_h1_stage sumr f64 pt_shading.hydro 2251 0 0 104 8 2
-	// @hydro-local _bloom_extract_h1_stage sumg f64 pt_shading.hydro 2252 0 0 112 8 2
-	// @hydro-local _bloom_extract_h1_stage sumb f64 pt_shading.hydro 2253 0 0 120 8 2
-	// @hydro-local _bloom_extract_h1_stage y u32 pt_shading.hydro 2254 1 4 0 4 6
-	// @hydro-local _bloom_extract_h1_stage base u64 pt_shading.hydro 2256 0 0 128 8 2
-	// @hydro-local _bloom_extract_h1_stage x u32 pt_shading.hydro 2257 1 1 0 4 6
-	// @hydro-local _bloom_extract_h1_stage idx u64 pt_shading.hydro 2259 1 0 0 8 6
-	// @hydro-local _bloom_extract_h1_stage cr f32 pt_shading.hydro 2260 0 0 136 4 2
-	// @hydro-local _bloom_extract_h1_stage cg f32 pt_shading.hydro 2261 0 0 144 4 2
-	// @hydro-local _bloom_extract_h1_stage cb f32 pt_shading.hydro 2262 0 0 152 4 2
-	// @hydro-local _bloom_extract_h1_stage lum f32 pt_shading.hydro 2266 0 0 160 4 2
-	// @hydro-local _bloom_extract_h1_stage er f32 pt_shading.hydro 2267 0 0 168 4 2
-	// @hydro-local _bloom_extract_h1_stage eg f32 pt_shading.hydro 2268 0 0 176 4 2
-	// @hydro-local _bloom_extract_h1_stage eb f32 pt_shading.hydro 2269 0 0 184 4 2
-	// @hydro-local _bloom_extract_h1_stage k f32 pt_shading.hydro 2271 0 0 192 4 2
-	// @loc pt_shading.hydro:2240
+	// @hydro-local _bloom_extract_h1_stage jobp *PtFxJob pt_shading.hydro 2239 0 0 8 8 3
+	// @hydro-local _bloom_extract_h1_stage r u32 pt_shading.hydro 2239 0 0 16 4 3
+	// @hydro-local _bloom_extract_h1_stage y0 u32 pt_shading.hydro 2239 1 0 0 4 7
+	// @hydro-local _bloom_extract_h1_stage y1 u32 pt_shading.hydro 2239 0 0 24 4 3
+	// @hydro-local _bloom_extract_h1_stage ctxp *PtFxCtx pt_shading.hydro 2239 0 0 32 8 3
+	// @hydro-local _bloom_extract_h1_stage w u32 pt_shading.hydro 2240 0 0 40 4 2
+	// @hydro-local _bloom_extract_h1_stage wu u64 pt_shading.hydro 2241 0 0 48 8 2
+	// @hydro-local _bloom_extract_h1_stage hdr const*f32 pt_shading.hydro 2242 1 2 0 8 6
+	// @hydro-local _bloom_extract_h1_stage a *f32 pt_shading.hydro 2243 1 3 0 8 6
+	// @hydro-local _bloom_extract_h1_stage b *f32 pt_shading.hydro 2244 0 0 56 8 2
+	// @hydro-local _bloom_extract_h1_stage thrf f32 pt_shading.hydro 2245 0 0 64 4 2
+	// @hydro-local _bloom_extract_h1_stage maxf f32 pt_shading.hydro 2246 0 0 72 4 2
+	// @hydro-local _bloom_extract_h1_stage lr f32 pt_shading.hydro 2247 0 0 80 4 2
+	// @hydro-local _bloom_extract_h1_stage lg f32 pt_shading.hydro 2248 0 0 88 4 2
+	// @hydro-local _bloom_extract_h1_stage lb f32 pt_shading.hydro 2249 0 0 96 4 2
+	// @hydro-local _bloom_extract_h1_stage sumr f64 pt_shading.hydro 2250 0 0 104 8 2
+	// @hydro-local _bloom_extract_h1_stage sumg f64 pt_shading.hydro 2251 0 0 112 8 2
+	// @hydro-local _bloom_extract_h1_stage sumb f64 pt_shading.hydro 2252 0 0 120 8 2
+	// @hydro-local _bloom_extract_h1_stage y u32 pt_shading.hydro 2253 1 4 0 4 6
+	// @hydro-local _bloom_extract_h1_stage base u64 pt_shading.hydro 2255 0 0 128 8 2
+	// @hydro-local _bloom_extract_h1_stage x u32 pt_shading.hydro 2256 1 1 0 4 6
+	// @hydro-local _bloom_extract_h1_stage idx u64 pt_shading.hydro 2258 1 0 0 8 6
+	// @hydro-local _bloom_extract_h1_stage cr f32 pt_shading.hydro 2259 0 0 136 4 2
+	// @hydro-local _bloom_extract_h1_stage cg f32 pt_shading.hydro 2260 0 0 144 4 2
+	// @hydro-local _bloom_extract_h1_stage cb f32 pt_shading.hydro 2261 0 0 152 4 2
+	// @hydro-local _bloom_extract_h1_stage lum f32 pt_shading.hydro 2265 0 0 160 4 2
+	// @hydro-local _bloom_extract_h1_stage er f32 pt_shading.hydro 2266 0 0 168 4 2
+	// @hydro-local _bloom_extract_h1_stage eg f32 pt_shading.hydro 2267 0 0 176 4 2
+	// @hydro-local _bloom_extract_h1_stage eb f32 pt_shading.hydro 2268 0 0 184 4 2
+	// @hydro-local _bloom_extract_h1_stage k f32 pt_shading.hydro 2270 0 0 192 4 2
+	// @loc pt_shading.hydro:2239
 	align 4
 	_bloom_extract_h1_stage:
 		do
@@ -31202,25 +31194,25 @@ contract _hydro_cb_149
 				r_s0:32 := a2:32
 				t0:32 := a3:32
 				mem64[stack + frame.l3] = t0
-				// @loc pt_shading.hydro:2241
+				// @loc pt_shading.hydro:2240
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 4]
 				mem64[stack + frame.l5] = t0
-				// @loc pt_shading.hydro:2242
+				// @loc pt_shading.hydro:2241
 				mem64[stack + frame.l6] = t0
-				// @loc pt_shading.hydro:2243
+				// @loc pt_shading.hydro:2242
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 48]
 				r_s2 := t0
-				// @loc pt_shading.hydro:2244
+				// @loc pt_shading.hydro:2243
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 64]
 				r_s3 := t0
-				// @loc pt_shading.hydro:2245
+				// @loc pt_shading.hydro:2244
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 72]
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:2246
+				// @loc pt_shading.hydro:2245
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 92]
 				if_arch aarch64
@@ -31234,7 +31226,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2247
+				// @loc pt_shading.hydro:2246
 				movi @a0, 2139095039
 				invoke _f32_from_bits
 				t0 := r0
@@ -31249,7 +31241,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2248
+				// @loc pt_shading.hydro:2247
 				movi @t0, 1046066128
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -31262,7 +31254,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2249
+				// @loc pt_shading.hydro:2248
 				movi @t0, 1060575065
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -31275,7 +31267,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2250
+				// @loc pt_shading.hydro:2249
 				movi @t0, 1033100696
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -31288,7 +31280,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2251
+				// @loc pt_shading.hydro:2250
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -31300,7 +31292,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2252
+				// @loc pt_shading.hydro:2251
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -31312,7 +31304,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2253
+				// @loc pt_shading.hydro:2252
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -31324,30 +31316,30 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2254
+				// @loc pt_shading.hydro:2253
 				r_s4 := r_s0
-				// @loc pt_shading.hydro:2255
+				// @loc pt_shading.hydro:2254
 				.L440:
 				t0 = mem64[stack + frame.l3]
 				if r_s4 >=u t0 then
 					goto .L441
 				end
-				// @loc pt_shading.hydro:2256
+				// @loc pt_shading.hydro:2255
 				t0 := r_s4
 				t1 = mem64[stack + frame.l6]
 				t0 *= t1
 				t1 = 3
 				t0 *= t1
 				mem64[stack + frame.l19] = t0
-				// @loc pt_shading.hydro:2257
+				// @loc pt_shading.hydro:2256
 				r_s1 = 0
-				// @loc pt_shading.hydro:2258
+				// @loc pt_shading.hydro:2257
 				.L442:
 				t0 = mem64[stack + frame.l5]
 				if r_s1 >=u t0 then
 					goto .L443
 				end
-				// @loc pt_shading.hydro:2259
+				// @loc pt_shading.hydro:2258
 				t0 := r_s1
 				t1 = 3
 				t0 *= t1
@@ -31355,7 +31347,7 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.l19]
 				t0 += t1
 				r_s0 := t0
-				// @loc pt_shading.hydro:2260
+				// @loc pt_shading.hydro:2259
 				if_arch aarch64
 					ldr s0, [@r_s2, @r_s0, lsl #2]
 				elseif_arch x86
@@ -31367,7 +31359,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2261
+				// @loc pt_shading.hydro:2260
 				t0 := r_s0
 				t0 += 1
 				if_arch aarch64
@@ -31381,7 +31373,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2262
+				// @loc pt_shading.hydro:2261
 				t0 := r_s0
 				t0 += 2
 				if_arch aarch64
@@ -31395,7 +31387,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2263
+				// @loc pt_shading.hydro:2262
 				addr_stack @t1, frame.l22
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31446,7 +31438,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L444:
-				// @loc pt_shading.hydro:2264
+				// @loc pt_shading.hydro:2263
 				addr_stack @t1, frame.l23
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31497,7 +31489,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L446:
-				// @loc pt_shading.hydro:2265
+				// @loc pt_shading.hydro:2264
 				addr_stack @t1, frame.l24
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31548,7 +31540,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L448:
-				// @loc pt_shading.hydro:2266
+				// @loc pt_shading.hydro:2265
 				addr_stack @t1, frame.l12
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31626,7 +31618,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2267
+				// @loc pt_shading.hydro:2266
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -31638,7 +31630,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2268
+				// @loc pt_shading.hydro:2267
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -31650,7 +31642,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2269
+				// @loc pt_shading.hydro:2268
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -31662,7 +31654,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2270
+				// @loc pt_shading.hydro:2269
 				addr_stack @t1, frame.l25
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31700,7 +31692,7 @@ contract _hydro_cb_149
 					ucomiss xmm0, xmm1
 					jbe .L450
 				end
-				// @loc pt_shading.hydro:2271
+				// @loc pt_shading.hydro:2270
 				addr_stack @t1, frame.l25
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31735,7 +31727,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2272
+				// @loc pt_shading.hydro:2271
 				addr_stack @t1, frame.l29
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31768,7 +31760,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L451:
-				// @loc pt_shading.hydro:2273
+				// @loc pt_shading.hydro:2272
 				addr_stack @t1, frame.l22
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31792,7 +31784,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2274
+				// @loc pt_shading.hydro:2273
 				addr_stack @t1, frame.l23
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31816,7 +31808,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2275
+				// @loc pt_shading.hydro:2274
 				addr_stack @t1, frame.l24
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31841,7 +31833,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L450:
-				// @loc pt_shading.hydro:2277
+				// @loc pt_shading.hydro:2276
 				addr_stack @t1, frame.l26
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -31853,19 +31845,19 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@r_s3 + @r_s0 * 4], xmm0
 				end
-				// @loc pt_shading.hydro:2278
+				// @loc pt_shading.hydro:2277
 				t0 := r_s0
 				t0 += 1
 				t1 := t0
 				t0 = mem64[stack + frame.l27]
 				mem32[r_s3 + t1 * 4] = t0
-				// @loc pt_shading.hydro:2279
+				// @loc pt_shading.hydro:2278
 				t0 := r_s0
 				t0 += 2
 				t1 := t0
 				t0 = mem64[stack + frame.l28]
 				mem32[r_s3 + t1 * 4] = t0
-				// @loc pt_shading.hydro:2280
+				// @loc pt_shading.hydro:2279
 				t0 = mem64[stack + frame.l26]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -31890,7 +31882,7 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l15] = t0
-				// @loc pt_shading.hydro:2281
+				// @loc pt_shading.hydro:2280
 				t0 = mem64[stack + frame.l27]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -31915,7 +31907,7 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l16] = t0
-				// @loc pt_shading.hydro:2282
+				// @loc pt_shading.hydro:2281
 				t0 = mem64[stack + frame.l28]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -31940,20 +31932,20 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l17] = t0
-				// @loc pt_shading.hydro:2283
+				// @loc pt_shading.hydro:2282
 				r_s1:32 += 1
 				goto .L442
 				.L443:
-				// @loc pt_shading.hydro:2285
+				// @loc pt_shading.hydro:2284
 				a0 = mem64[stack + frame.l0]
 				a1 := r_s4
 				a2 = mem64[stack + frame.l1]
 				invoke _bloom_h_row
-				// @loc pt_shading.hydro:2286
+				// @loc pt_shading.hydro:2285
 				r_s4:32 += 1
 				goto .L440
 				.L441:
-				// @loc pt_shading.hydro:2288
+				// @loc pt_shading.hydro:2287
 				t0 = mem64[stack + frame.l4]
 				t0 += 16
 				mem64[stack + frame.e0] = t0
@@ -31972,7 +31964,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:2289
+				// @loc pt_shading.hydro:2288
 				t0 = mem64[stack + frame.l4]
 				t0 += 24
 				mem64[stack + frame.e0] = t0
@@ -31991,7 +31983,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:2290
+				// @loc pt_shading.hydro:2289
 				t0 = mem64[stack + frame.l4]
 				t0 += 32
 				mem64[stack + frame.e0] = t0
@@ -32015,12 +32007,12 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _bloom_v_stage jobp *PtFxJob pt_shading.hydro 2293 1 0 0 8 7
-	// @hydro-local _bloom_v_stage r u32 pt_shading.hydro 2293 1 1 0 4 7
-	// @hydro-local _bloom_v_stage xpack u64 pt_shading.hydro 2293 1 2 0 8 7
-	// @hydro-local _bloom_v_stage ctxp_u u64 pt_shading.hydro 2293 1 3 0 8 7
-	// @hydro-local _bloom_v_stage sbuf [4]u64 pt_shading.hydro 2294 0 0 40 32 2
-	// @loc pt_shading.hydro:2293
+	// @hydro-local _bloom_v_stage jobp *PtFxJob pt_shading.hydro 2292 1 0 0 8 7
+	// @hydro-local _bloom_v_stage r u32 pt_shading.hydro 2292 1 1 0 4 7
+	// @hydro-local _bloom_v_stage xpack u64 pt_shading.hydro 2292 1 2 0 8 7
+	// @hydro-local _bloom_v_stage ctxp_u u64 pt_shading.hydro 2292 1 3 0 8 7
+	// @hydro-local _bloom_v_stage sbuf [4]u64 pt_shading.hydro 2293 0 0 40 32 2
+	// @loc pt_shading.hydro:2292
 	align 4
 	_bloom_v_stage:
 		do
@@ -32033,8 +32025,8 @@ contract _hydro_cb_149
 				r_s1:32 := a1:32
 				r_s2 := a2
 				r_s3 := a3
+				// @loc pt_shading.hydro:2293
 				// @loc pt_shading.hydro:2294
-				// @loc pt_shading.hydro:2295
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -32310,41 +32302,41 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _bloom_composite_stage jobp *PtFxJob pt_shading.hydro 2549 1 0 0 8 7
-	// @hydro-local _bloom_composite_stage y0 u32 pt_shading.hydro 2549 1 2 0 4 7
-	// @hydro-local _bloom_composite_stage y1 u32 pt_shading.hydro 2549 0 0 0 4 3
-	// @hydro-local _bloom_composite_stage sc_r f32 pt_shading.hydro 2549 0 0 8 4 3
-	// @hydro-local _bloom_composite_stage sc_g f32 pt_shading.hydro 2549 0 0 16 4 3
-	// @hydro-local _bloom_composite_stage sc_b f32 pt_shading.hydro 2549 0 0 24 4 3
-	// @hydro-local _bloom_composite_stage w u32 pt_shading.hydro 2550 0 0 32 4 2
-	// @hydro-local _bloom_composite_stage wu u64 pt_shading.hydro 2551 0 0 40 8 2
-	// @hydro-local _bloom_composite_stage hdr *f32 pt_shading.hydro 2552 1 1 0 8 6
-	// @hydro-local _bloom_composite_stage a const*f32 pt_shading.hydro 2553 1 3 0 8 6
-	// @hydro-local _bloom_composite_stage thrf f32 pt_shading.hydro 2554 0 0 48 4 2
-	// @hydro-local _bloom_composite_stage sf f32 pt_shading.hydro 2555 0 0 56 4 2
-	// @hydro-local _bloom_composite_stage maxf f32 pt_shading.hydro 2556 0 0 64 4 2
-	// @hydro-local _bloom_composite_stage lr f32 pt_shading.hydro 2557 0 0 72 4 2
-	// @hydro-local _bloom_composite_stage lg f32 pt_shading.hydro 2558 0 0 80 4 2
-	// @hydro-local _bloom_composite_stage lb f32 pt_shading.hydro 2559 0 0 88 4 2
-	// @hydro-local _bloom_composite_stage y u32 pt_shading.hydro 2560 0 0 96 4 2
-	// @hydro-local _bloom_composite_stage base u64 pt_shading.hydro 2562 1 4 0 8 6
-	// @hydro-local _bloom_composite_stage x u32 pt_shading.hydro 2563 1 2 0 4 6
-	// @hydro-local _bloom_composite_stage idx u64 pt_shading.hydro 2565 1 0 0 8 6
-	// @hydro-local _bloom_composite_stage cr f32 pt_shading.hydro 2566 0 0 104 4 2
-	// @hydro-local _bloom_composite_stage cg f32 pt_shading.hydro 2567 0 0 112 4 2
-	// @hydro-local _bloom_composite_stage cb f32 pt_shading.hydro 2568 0 0 120 4 2
-	// @hydro-local _bloom_composite_stage lum f32 pt_shading.hydro 2572 0 0 128 4 2
-	// @hydro-local _bloom_composite_stage er f32 pt_shading.hydro 2573 0 0 136 4 2
-	// @hydro-local _bloom_composite_stage eg f32 pt_shading.hydro 2574 0 0 144 4 2
-	// @hydro-local _bloom_composite_stage eb f32 pt_shading.hydro 2575 0 0 152 4 2
-	// @hydro-local _bloom_composite_stage k f32 pt_shading.hydro 2577 0 0 160 4 2
-	// @hydro-local _bloom_composite_stage gr f32 pt_shading.hydro 2583 0 0 168 4 2
-	// @hydro-local _bloom_composite_stage gg f32 pt_shading.hydro 2584 0 0 176 4 2
-	// @hydro-local _bloom_composite_stage gb f32 pt_shading.hydro 2585 0 0 184 4 2
-	// @hydro-local _bloom_composite_stage o_r f32 pt_shading.hydro 2586 0 0 192 4 2
-	// @hydro-local _bloom_composite_stage o_g f32 pt_shading.hydro 2587 0 0 200 4 2
-	// @hydro-local _bloom_composite_stage o_b f32 pt_shading.hydro 2588 0 0 208 4 2
-	// @loc pt_shading.hydro:2549
+	// @hydro-local _bloom_composite_stage jobp *PtFxJob pt_shading.hydro 2548 1 0 0 8 7
+	// @hydro-local _bloom_composite_stage y0 u32 pt_shading.hydro 2548 1 2 0 4 7
+	// @hydro-local _bloom_composite_stage y1 u32 pt_shading.hydro 2548 0 0 0 4 3
+	// @hydro-local _bloom_composite_stage sc_r f32 pt_shading.hydro 2548 0 0 8 4 3
+	// @hydro-local _bloom_composite_stage sc_g f32 pt_shading.hydro 2548 0 0 16 4 3
+	// @hydro-local _bloom_composite_stage sc_b f32 pt_shading.hydro 2548 0 0 24 4 3
+	// @hydro-local _bloom_composite_stage w u32 pt_shading.hydro 2549 0 0 32 4 2
+	// @hydro-local _bloom_composite_stage wu u64 pt_shading.hydro 2550 0 0 40 8 2
+	// @hydro-local _bloom_composite_stage hdr *f32 pt_shading.hydro 2551 1 1 0 8 6
+	// @hydro-local _bloom_composite_stage a const*f32 pt_shading.hydro 2552 1 3 0 8 6
+	// @hydro-local _bloom_composite_stage thrf f32 pt_shading.hydro 2553 0 0 48 4 2
+	// @hydro-local _bloom_composite_stage sf f32 pt_shading.hydro 2554 0 0 56 4 2
+	// @hydro-local _bloom_composite_stage maxf f32 pt_shading.hydro 2555 0 0 64 4 2
+	// @hydro-local _bloom_composite_stage lr f32 pt_shading.hydro 2556 0 0 72 4 2
+	// @hydro-local _bloom_composite_stage lg f32 pt_shading.hydro 2557 0 0 80 4 2
+	// @hydro-local _bloom_composite_stage lb f32 pt_shading.hydro 2558 0 0 88 4 2
+	// @hydro-local _bloom_composite_stage y u32 pt_shading.hydro 2559 0 0 96 4 2
+	// @hydro-local _bloom_composite_stage base u64 pt_shading.hydro 2561 1 4 0 8 6
+	// @hydro-local _bloom_composite_stage x u32 pt_shading.hydro 2562 1 2 0 4 6
+	// @hydro-local _bloom_composite_stage idx u64 pt_shading.hydro 2564 1 0 0 8 6
+	// @hydro-local _bloom_composite_stage cr f32 pt_shading.hydro 2565 0 0 104 4 2
+	// @hydro-local _bloom_composite_stage cg f32 pt_shading.hydro 2566 0 0 112 4 2
+	// @hydro-local _bloom_composite_stage cb f32 pt_shading.hydro 2567 0 0 120 4 2
+	// @hydro-local _bloom_composite_stage lum f32 pt_shading.hydro 2571 0 0 128 4 2
+	// @hydro-local _bloom_composite_stage er f32 pt_shading.hydro 2572 0 0 136 4 2
+	// @hydro-local _bloom_composite_stage eg f32 pt_shading.hydro 2573 0 0 144 4 2
+	// @hydro-local _bloom_composite_stage eb f32 pt_shading.hydro 2574 0 0 152 4 2
+	// @hydro-local _bloom_composite_stage k f32 pt_shading.hydro 2576 0 0 160 4 2
+	// @hydro-local _bloom_composite_stage gr f32 pt_shading.hydro 2582 0 0 168 4 2
+	// @hydro-local _bloom_composite_stage gg f32 pt_shading.hydro 2583 0 0 176 4 2
+	// @hydro-local _bloom_composite_stage gb f32 pt_shading.hydro 2584 0 0 184 4 2
+	// @hydro-local _bloom_composite_stage o_r f32 pt_shading.hydro 2585 0 0 192 4 2
+	// @hydro-local _bloom_composite_stage o_g f32 pt_shading.hydro 2586 0 0 200 4 2
+	// @hydro-local _bloom_composite_stage o_b f32 pt_shading.hydro 2587 0 0 208 4 2
+	// @loc pt_shading.hydro:2548
 	align 4
 	_bloom_composite_stage:
 		do
@@ -32371,18 +32363,18 @@ contract _hydro_cb_149
 				t0:32 := a2:32
 				mem64[stack + frame.l2] = t0
 				mem64[stack + frame.l3] = a3
-				// @loc pt_shading.hydro:2550
+				// @loc pt_shading.hydro:2549
 				t0 = mem32[r_s0 + 4]
 				mem64[stack + frame.l6] = t0
-				// @loc pt_shading.hydro:2551
+				// @loc pt_shading.hydro:2550
 				mem64[stack + frame.l7] = t0
-				// @loc pt_shading.hydro:2552
+				// @loc pt_shading.hydro:2551
 				t0 = mem64[r_s0 + 48]
 				r_s1 := t0
-				// @loc pt_shading.hydro:2553
+				// @loc pt_shading.hydro:2552
 				t0 = mem64[r_s0 + 64]
 				r_s3 := t0
-				// @loc pt_shading.hydro:2554
+				// @loc pt_shading.hydro:2553
 				t0 = mem32[r_s0 + 92]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -32395,7 +32387,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2555
+				// @loc pt_shading.hydro:2554
 				t0 = mem32[r_s0 + 88]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -32408,7 +32400,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2556
+				// @loc pt_shading.hydro:2555
 				movi @a0, 2139095039
 				invoke _f32_from_bits
 				t0 := r0
@@ -32423,7 +32415,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2557
+				// @loc pt_shading.hydro:2556
 				movi @t0, 1046066128
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -32436,7 +32428,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2558
+				// @loc pt_shading.hydro:2557
 				movi @t0, 1060575065
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -32449,7 +32441,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2559
+				// @loc pt_shading.hydro:2558
 				movi @t0, 1033100696
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -32462,32 +32454,32 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2560
+				// @loc pt_shading.hydro:2559
 				t0 := r_s2
 				mem64[stack + frame.l16] = t0
-				// @loc pt_shading.hydro:2561
+				// @loc pt_shading.hydro:2560
 				.L454:
 				t0 = mem64[stack + frame.l16]
 				t1 = mem64[stack + frame.l2]
 				if t0 >=u t1 then
 					goto .L455
 				end
-				// @loc pt_shading.hydro:2562
+				// @loc pt_shading.hydro:2561
 				t0 = mem64[stack + frame.l16]
 				t1 = mem64[stack + frame.l7]
 				t0 *= t1
 				t1 = 3
 				t0 *= t1
 				r_s4 := t0
-				// @loc pt_shading.hydro:2563
+				// @loc pt_shading.hydro:2562
 				r_s2 = 0
-				// @loc pt_shading.hydro:2564
+				// @loc pt_shading.hydro:2563
 				.L456:
 				t0 = mem64[stack + frame.l6]
 				if r_s2 >=u t0 then
 					goto .L457
 				end
-				// @loc pt_shading.hydro:2565
+				// @loc pt_shading.hydro:2564
 				t0 := r_s2
 				t1 = 3
 				t0 *= t1
@@ -32495,7 +32487,7 @@ contract _hydro_cb_149
 				t0 := r_s4
 				t0 += t1
 				r_s0 := t0
-				// @loc pt_shading.hydro:2566
+				// @loc pt_shading.hydro:2565
 				if_arch aarch64
 					ldr s0, [@r_s1, @r_s0, lsl #2]
 				elseif_arch x86
@@ -32507,7 +32499,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2567
+				// @loc pt_shading.hydro:2566
 				t0 := r_s0
 				t0 += 1
 				if_arch aarch64
@@ -32521,7 +32513,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2568
+				// @loc pt_shading.hydro:2567
 				t0 := r_s0
 				t0 += 2
 				if_arch aarch64
@@ -32535,7 +32527,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2569
+				// @loc pt_shading.hydro:2568
 				addr_stack @t1, frame.l20
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32586,7 +32578,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L458:
-				// @loc pt_shading.hydro:2570
+				// @loc pt_shading.hydro:2569
 				addr_stack @t1, frame.l21
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32637,7 +32629,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L460:
-				// @loc pt_shading.hydro:2571
+				// @loc pt_shading.hydro:2570
 				addr_stack @t1, frame.l22
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32688,7 +32680,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L462:
-				// @loc pt_shading.hydro:2572
+				// @loc pt_shading.hydro:2571
 				addr_stack @t1, frame.l13
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32766,7 +32758,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2573
+				// @loc pt_shading.hydro:2572
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -32778,7 +32770,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2574
+				// @loc pt_shading.hydro:2573
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -32790,7 +32782,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2575
+				// @loc pt_shading.hydro:2574
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -32802,7 +32794,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2576
+				// @loc pt_shading.hydro:2575
 				addr_stack @t1, frame.l23
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32840,7 +32832,7 @@ contract _hydro_cb_149
 					ucomiss xmm0, xmm1
 					jbe .L464
 				end
-				// @loc pt_shading.hydro:2577
+				// @loc pt_shading.hydro:2576
 				addr_stack @t1, frame.l23
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32875,7 +32867,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2578
+				// @loc pt_shading.hydro:2577
 				addr_stack @t1, frame.l27
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32908,7 +32900,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L465:
-				// @loc pt_shading.hydro:2579
+				// @loc pt_shading.hydro:2578
 				addr_stack @t1, frame.l20
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32932,7 +32924,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2580
+				// @loc pt_shading.hydro:2579
 				addr_stack @t1, frame.l21
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32956,7 +32948,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2581
+				// @loc pt_shading.hydro:2580
 				addr_stack @t1, frame.l22
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -32981,7 +32973,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L464:
-				// @loc pt_shading.hydro:2583
+				// @loc pt_shading.hydro:2582
 				if_arch aarch64
 					ldr s0, [@r_s3, @r_s0, lsl #2]
 				elseif_arch x86
@@ -33004,7 +32996,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2584
+				// @loc pt_shading.hydro:2583
 				t0 := r_s0
 				t0 += 1
 				if_arch aarch64
@@ -33029,7 +33021,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2585
+				// @loc pt_shading.hydro:2584
 				t0 := r_s0
 				t0 += 2
 				if_arch aarch64
@@ -33054,7 +33046,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2586
+				// @loc pt_shading.hydro:2585
 				addr_stack @t1, frame.l11
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33117,7 +33109,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2587
+				// @loc pt_shading.hydro:2586
 				addr_stack @t1, frame.l11
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33180,7 +33172,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2588
+				// @loc pt_shading.hydro:2587
 				addr_stack @t1, frame.l11
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33243,7 +33235,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2589
+				// @loc pt_shading.hydro:2588
 				addr_stack @t1, frame.l31
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33274,7 +33266,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L466:
-				// @loc pt_shading.hydro:2590
+				// @loc pt_shading.hydro:2589
 				addr_stack @t1, frame.l32
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33305,7 +33297,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L467:
-				// @loc pt_shading.hydro:2591
+				// @loc pt_shading.hydro:2590
 				addr_stack @t1, frame.l33
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33336,7 +33328,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L468:
-				// @loc pt_shading.hydro:2592
+				// @loc pt_shading.hydro:2591
 				addr_stack @t1, frame.l31
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33369,7 +33361,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L469:
-				// @loc pt_shading.hydro:2593
+				// @loc pt_shading.hydro:2592
 				addr_stack @t1, frame.l32
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33402,7 +33394,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L470:
-				// @loc pt_shading.hydro:2594
+				// @loc pt_shading.hydro:2593
 				addr_stack @t1, frame.l33
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33435,7 +33427,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L471:
-				// @loc pt_shading.hydro:2595
+				// @loc pt_shading.hydro:2594
 				addr_stack @t1, frame.l31
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -33447,23 +33439,23 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@r_s1 + @r_s0 * 4], xmm0
 				end
-				// @loc pt_shading.hydro:2596
+				// @loc pt_shading.hydro:2595
 				t0 := r_s0
 				t0 += 1
 				t1 := t0
 				t0 = mem64[stack + frame.l32]
 				mem32[r_s1 + t1 * 4] = t0
-				// @loc pt_shading.hydro:2597
+				// @loc pt_shading.hydro:2596
 				t0 := r_s0
 				t0 += 2
 				t1 := t0
 				t0 = mem64[stack + frame.l33]
 				mem32[r_s1 + t1 * 4] = t0
-				// @loc pt_shading.hydro:2598
+				// @loc pt_shading.hydro:2597
 				r_s2:32 += 1
 				goto .L456
 				.L457:
-				// @loc pt_shading.hydro:2600
+				// @loc pt_shading.hydro:2599
 				t0 = mem64[stack + frame.l16]
 				t0:32 += 1
 				mem64[stack + frame.l16] = t0
@@ -33474,30 +33466,30 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _bloom_stages jobp *PtFxJob pt_shading.hydro 2604 1 1 0 8 7
-	// @hydro-local _bloom_stages ctxp *PtFxCtx pt_shading.hydro 2604 1 2 0 8 7
-	// @hydro-local _bloom_stages y0 u32 pt_shading.hydro 2604 1 3 0 4 7
-	// @hydro-local _bloom_stages y1 u32 pt_shading.hydro 2604 1 4 0 4 7
-	// @hydro-local _bloom_stages x0 u32 pt_shading.hydro 2604 1 0 0 4 7
-	// @hydro-local _bloom_stages x1 u32 pt_shading.hydro 2604 0 0 8 4 3
-	// @hydro-local _bloom_stages nw u32 pt_shading.hydro 2605 0 0 16 4 2
-	// @hydro-local _bloom_stages r1 u32 pt_shading.hydro 2606 0 0 24 4 2
-	// @hydro-local _bloom_stages r2 u32 pt_shading.hydro 2607 0 0 32 4 2
-	// @hydro-local _bloom_stages r3 u32 pt_shading.hydro 2608 0 0 40 4 2
-	// @hydro-local _bloom_stages xpack u64 pt_shading.hydro 2611 1 0 0 8 6
-	// @hydro-local _bloom_stages ctxs const*u8 pt_shading.hydro 2622 0 0 48 8 2
-	// @hydro-local _bloom_stages ar f64 pt_shading.hydro 2623 0 0 56 8 2
-	// @hydro-local _bloom_stages ag f64 pt_shading.hydro 2624 0 0 64 8 2
-	// @hydro-local _bloom_stages ab f64 pt_shading.hydro 2625 0 0 72 8 2
-	// @hydro-local _bloom_stages br f64 pt_shading.hydro 2626 0 0 80 8 2
-	// @hydro-local _bloom_stages bg f64 pt_shading.hydro 2627 0 0 88 8 2
-	// @hydro-local _bloom_stages bb f64 pt_shading.hydro 2628 0 0 96 8 2
-	// @hydro-local _bloom_stages k u32 pt_shading.hydro 2629 1 2 0 4 6
-	// @hydro-local _bloom_stages cp const*PtFxCtx pt_shading.hydro 2631 1 0 0 8 6
-	// @hydro-local _bloom_stages scale_r f64 pt_shading.hydro 2640 0 0 104 8 2
-	// @hydro-local _bloom_stages scale_g f64 pt_shading.hydro 2641 0 0 112 8 2
-	// @hydro-local _bloom_stages scale_b f64 pt_shading.hydro 2642 0 0 120 8 2
-	// @loc pt_shading.hydro:2604
+	// @hydro-local _bloom_stages jobp *PtFxJob pt_shading.hydro 2603 1 1 0 8 7
+	// @hydro-local _bloom_stages ctxp *PtFxCtx pt_shading.hydro 2603 1 2 0 8 7
+	// @hydro-local _bloom_stages y0 u32 pt_shading.hydro 2603 1 3 0 4 7
+	// @hydro-local _bloom_stages y1 u32 pt_shading.hydro 2603 1 4 0 4 7
+	// @hydro-local _bloom_stages x0 u32 pt_shading.hydro 2603 1 0 0 4 7
+	// @hydro-local _bloom_stages x1 u32 pt_shading.hydro 2603 0 0 8 4 3
+	// @hydro-local _bloom_stages nw u32 pt_shading.hydro 2604 0 0 16 4 2
+	// @hydro-local _bloom_stages r1 u32 pt_shading.hydro 2605 0 0 24 4 2
+	// @hydro-local _bloom_stages r2 u32 pt_shading.hydro 2606 0 0 32 4 2
+	// @hydro-local _bloom_stages r3 u32 pt_shading.hydro 2607 0 0 40 4 2
+	// @hydro-local _bloom_stages xpack u64 pt_shading.hydro 2610 1 0 0 8 6
+	// @hydro-local _bloom_stages ctxs const*u8 pt_shading.hydro 2621 0 0 48 8 2
+	// @hydro-local _bloom_stages ar f64 pt_shading.hydro 2622 0 0 56 8 2
+	// @hydro-local _bloom_stages ag f64 pt_shading.hydro 2623 0 0 64 8 2
+	// @hydro-local _bloom_stages ab f64 pt_shading.hydro 2624 0 0 72 8 2
+	// @hydro-local _bloom_stages br f64 pt_shading.hydro 2625 0 0 80 8 2
+	// @hydro-local _bloom_stages bg f64 pt_shading.hydro 2626 0 0 88 8 2
+	// @hydro-local _bloom_stages bb f64 pt_shading.hydro 2627 0 0 96 8 2
+	// @hydro-local _bloom_stages k u32 pt_shading.hydro 2628 1 2 0 4 6
+	// @hydro-local _bloom_stages cp const*PtFxCtx pt_shading.hydro 2630 1 0 0 8 6
+	// @hydro-local _bloom_stages scale_r f64 pt_shading.hydro 2639 0 0 104 8 2
+	// @hydro-local _bloom_stages scale_g f64 pt_shading.hydro 2640 0 0 112 8 2
+	// @hydro-local _bloom_stages scale_b f64 pt_shading.hydro 2641 0 0 120 8 2
+	// @loc pt_shading.hydro:2603
 	align 4
 	_bloom_stages:
 		do
@@ -33525,19 +33517,19 @@ contract _hydro_cb_149
 				r_s2 := a1
 				r_s3:32 := a2:32
 				r_s4:32 := a3:32
-				// @loc pt_shading.hydro:2605
+				// @loc pt_shading.hydro:2604
 				t0 = mem32[r_s1 + 12]
 				mem64[stack + frame.l6] = t0
-				// @loc pt_shading.hydro:2606
+				// @loc pt_shading.hydro:2605
 				t0 = mem32[r_s1 + 96]
 				mem64[stack + frame.l7] = t0
-				// @loc pt_shading.hydro:2607
+				// @loc pt_shading.hydro:2606
 				t0 = mem32[r_s1 + 100]
 				mem64[stack + frame.l8] = t0
-				// @loc pt_shading.hydro:2608
+				// @loc pt_shading.hydro:2607
 				t0 = mem32[r_s1 + 104]
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:2609
+				// @loc pt_shading.hydro:2608
 				a0 := r_s1
 				a1 = mem64[stack + frame.l7]
 				a2 := r_s3
@@ -33551,10 +33543,10 @@ contract _hydro_cb_149
 					mov x4, @t0
 				end
 				invoke _bloom_extract_h1_stage
-				// @loc pt_shading.hydro:2610
+				// @loc pt_shading.hydro:2609
 				a0 := r_s1
 				invoke _fx_barrier
-				// @loc pt_shading.hydro:2611
+				// @loc pt_shading.hydro:2610
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l5]
@@ -33563,56 +33555,56 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				r_s0 := t0
-				// @loc pt_shading.hydro:2612
+				// @loc pt_shading.hydro:2611
 				a0 := r_s1
 				a1 = mem64[stack + frame.l7]
 				a2 := r_s0
 				a3 = 0
 				invoke _bloom_v_stage
-				// @loc pt_shading.hydro:2613
+				// @loc pt_shading.hydro:2612
 				a0 := r_s1
 				invoke _fx_barrier
-				// @loc pt_shading.hydro:2614
+				// @loc pt_shading.hydro:2613
 				a0 := r_s1
 				a1 = mem64[stack + frame.l8]
 				a2 := r_s3
 				a3 := r_s4
 				invoke _bloom_h_stage
-				// @loc pt_shading.hydro:2615
+				// @loc pt_shading.hydro:2614
 				a0 := r_s1
 				invoke _fx_barrier
-				// @loc pt_shading.hydro:2616
+				// @loc pt_shading.hydro:2615
 				a0 := r_s1
 				a1 = mem64[stack + frame.l8]
 				a2 := r_s0
 				a3 = 0
 				invoke _bloom_v_stage
-				// @loc pt_shading.hydro:2617
+				// @loc pt_shading.hydro:2616
 				a0 := r_s1
 				invoke _fx_barrier
-				// @loc pt_shading.hydro:2618
+				// @loc pt_shading.hydro:2617
 				a0 := r_s1
 				a1 = mem64[stack + frame.l9]
 				a2 := r_s3
 				a3 := r_s4
 				invoke _bloom_h_stage
-				// @loc pt_shading.hydro:2619
+				// @loc pt_shading.hydro:2618
 				a0 := r_s1
 				invoke _fx_barrier
-				// @loc pt_shading.hydro:2620
+				// @loc pt_shading.hydro:2619
 				a0 := r_s1
 				a1 = mem64[stack + frame.l9]
 				a2 := r_s0
 				t0 := r_s2
 				a3 := t0
 				invoke _bloom_v_stage
-				// @loc pt_shading.hydro:2621
+				// @loc pt_shading.hydro:2620
 				a0 := r_s1
 				invoke _fx_barrier
-				// @loc pt_shading.hydro:2622
+				// @loc pt_shading.hydro:2621
 				t0 = mem64[r_s1 + 40]
 				mem64[stack + frame.l11] = t0
-				// @loc pt_shading.hydro:2623
+				// @loc pt_shading.hydro:2622
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -33624,7 +33616,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2624
+				// @loc pt_shading.hydro:2623
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -33636,7 +33628,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2625
+				// @loc pt_shading.hydro:2624
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -33648,7 +33640,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2626
+				// @loc pt_shading.hydro:2625
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -33660,7 +33652,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2627
+				// @loc pt_shading.hydro:2626
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -33672,7 +33664,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2628
+				// @loc pt_shading.hydro:2627
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -33684,15 +33676,15 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2629
+				// @loc pt_shading.hydro:2628
 				r_s2 = 0
-				// @loc pt_shading.hydro:2630
+				// @loc pt_shading.hydro:2629
 				.L473:
 				t0 = mem64[stack + frame.l6]
 				if r_s2 >=u t0 then
 					goto .L474
 				end
-				// @loc pt_shading.hydro:2631
+				// @loc pt_shading.hydro:2630
 				t0 = mem64[stack + frame.l11]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -33701,7 +33693,7 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc pt_shading.hydro:2632
+				// @loc pt_shading.hydro:2631
 				t0 = mem64[r_s0 + 16]
 				t1 := t0
 				t0 = mem64[stack + frame.l12]
@@ -33717,7 +33709,7 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l12] = t0
-				// @loc pt_shading.hydro:2633
+				// @loc pt_shading.hydro:2632
 				t0 = mem64[r_s0 + 24]
 				t1 := t0
 				t0 = mem64[stack + frame.l13]
@@ -33733,7 +33725,7 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l13] = t0
-				// @loc pt_shading.hydro:2634
+				// @loc pt_shading.hydro:2633
 				t0 = mem64[r_s0 + 32]
 				t1 := t0
 				t0 = mem64[stack + frame.l14]
@@ -33749,7 +33741,7 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l14] = t0
-				// @loc pt_shading.hydro:2635
+				// @loc pt_shading.hydro:2634
 				t0 = mem64[r_s0 + 40]
 				t1 := t0
 				t0 = mem64[stack + frame.l15]
@@ -33765,7 +33757,7 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l15] = t0
-				// @loc pt_shading.hydro:2636
+				// @loc pt_shading.hydro:2635
 				t0 = mem64[r_s0 + 48]
 				t1 := t0
 				t0 = mem64[stack + frame.l16]
@@ -33781,7 +33773,7 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l16] = t0
-				// @loc pt_shading.hydro:2637
+				// @loc pt_shading.hydro:2636
 				t0 = mem64[r_s0 + 56]
 				t1 := t0
 				t0 = mem64[stack + frame.l17]
@@ -33797,11 +33789,11 @@ contract _hydro_cb_149
 					movq @t0, xmm0
 				end
 				mem64[stack + frame.l17] = t0
-				// @loc pt_shading.hydro:2638
+				// @loc pt_shading.hydro:2637
 				r_s2:32 += 1
 				goto .L473
 				.L474:
-				// @loc pt_shading.hydro:2640
+				// @loc pt_shading.hydro:2639
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -33814,7 +33806,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2641
+				// @loc pt_shading.hydro:2640
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -33827,7 +33819,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2642
+				// @loc pt_shading.hydro:2641
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -33840,7 +33832,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2643
+				// @loc pt_shading.hydro:2642
 				addr_stack @t1, frame.l12
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -33898,7 +33890,7 @@ contract _hydro_cb_149
 				if t0 == 0 then
 					goto .L475
 				end
-				// @loc pt_shading.hydro:2644
+				// @loc pt_shading.hydro:2643
 				addr_stack @t1, frame.l12
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -33923,7 +33915,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L475:
-				// @loc pt_shading.hydro:2646
+				// @loc pt_shading.hydro:2645
 				addr_stack @t1, frame.l13
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -33981,7 +33973,7 @@ contract _hydro_cb_149
 				if t0 == 0 then
 					goto .L477
 				end
-				// @loc pt_shading.hydro:2647
+				// @loc pt_shading.hydro:2646
 				addr_stack @t1, frame.l13
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -34006,7 +33998,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L477:
-				// @loc pt_shading.hydro:2649
+				// @loc pt_shading.hydro:2648
 				addr_stack @t1, frame.l14
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -34064,7 +34056,7 @@ contract _hydro_cb_149
 				if t0 == 0 then
 					goto .L479
 				end
-				// @loc pt_shading.hydro:2650
+				// @loc pt_shading.hydro:2649
 				addr_stack @t1, frame.l14
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -34089,7 +34081,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L479:
-				// @loc pt_shading.hydro:2652
+				// @loc pt_shading.hydro:2651
 				a0 := r_s1
 				a1 := r_s3
 				a2 := r_s4
@@ -34144,18 +34136,18 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _bloom_worker jobp *PtFxJob pt_shading.hydro 2655 1 0 0 8 7
-	// @hydro-local _bloom_worker ctxp *PtFxCtx pt_shading.hydro 2655 1 3 0 8 7
-	// @hydro-local _bloom_worker w u32 pt_shading.hydro 2656 1 4 0 4 6
-	// @hydro-local _bloom_worker h u32 pt_shading.hydro 2657 0 0 8 4 2
-	// @hydro-local _bloom_worker nw u32 pt_shading.hydro 2658 1 2 0 4 6
-	// @hydro-local _bloom_worker wid u64 pt_shading.hydro 2659 1 1 0 8 6
-	// @hydro-local _bloom_worker nu u64 pt_shading.hydro 2660 1 2 0 8 6
-	// @hydro-local _bloom_worker y0 u32 pt_shading.hydro 2661 0 0 16 4 2
-	// @hydro-local _bloom_worker y1 u32 pt_shading.hydro 2662 0 0 24 4 2
-	// @hydro-local _bloom_worker x0 u32 pt_shading.hydro 2663 0 0 32 4 2
-	// @hydro-local _bloom_worker x1 u32 pt_shading.hydro 2664 1 1 0 4 6
-	// @loc pt_shading.hydro:2655
+	// @hydro-local _bloom_worker jobp *PtFxJob pt_shading.hydro 2654 1 0 0 8 7
+	// @hydro-local _bloom_worker ctxp *PtFxCtx pt_shading.hydro 2654 1 3 0 8 7
+	// @hydro-local _bloom_worker w u32 pt_shading.hydro 2655 1 4 0 4 6
+	// @hydro-local _bloom_worker h u32 pt_shading.hydro 2656 0 0 8 4 2
+	// @hydro-local _bloom_worker nw u32 pt_shading.hydro 2657 1 2 0 4 6
+	// @hydro-local _bloom_worker wid u64 pt_shading.hydro 2658 1 1 0 8 6
+	// @hydro-local _bloom_worker nu u64 pt_shading.hydro 2659 1 2 0 8 6
+	// @hydro-local _bloom_worker y0 u32 pt_shading.hydro 2660 0 0 16 4 2
+	// @hydro-local _bloom_worker y1 u32 pt_shading.hydro 2661 0 0 24 4 2
+	// @hydro-local _bloom_worker x0 u32 pt_shading.hydro 2662 0 0 32 4 2
+	// @hydro-local _bloom_worker x1 u32 pt_shading.hydro 2663 1 1 0 4 6
+	// @loc pt_shading.hydro:2654
 	align 4
 	_bloom_worker:
 		do
@@ -34166,22 +34158,22 @@ contract _hydro_cb_149
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l7: u64, l8: u64, l9: u64), outargs 48, align 16
 				r_s0 := a0
 				r_s3 := a1
-				// @loc pt_shading.hydro:2656
+				// @loc pt_shading.hydro:2655
 				t0 = mem32[r_s0 + 4]
 				r_s4 := t0
-				// @loc pt_shading.hydro:2657
+				// @loc pt_shading.hydro:2656
 				t0 = mem32[r_s0 + 8]
 				mem64[stack + frame.l3] = t0
-				// @loc pt_shading.hydro:2658
+				// @loc pt_shading.hydro:2657
 				t0 = mem32[r_s0 + 12]
 				r_s2 := t0
-				// @loc pt_shading.hydro:2659
+				// @loc pt_shading.hydro:2658
 				t0 = mem64[r_s3 + 8]
 				r_s1 := t0
-				// @loc pt_shading.hydro:2660
+				// @loc pt_shading.hydro:2659
 				t0 := r_s2
 				r_s2 := t0
-				// @loc pt_shading.hydro:2661
+				// @loc pt_shading.hydro:2660
 				t0 = mem64[stack + frame.l3]
 				t1 := t0
 				t0 := r_s1
@@ -34201,7 +34193,7 @@ contract _hydro_cb_149
 				end
 				t0:32 := t0:32
 				mem64[stack + frame.l7] = t0
-				// @loc pt_shading.hydro:2662
+				// @loc pt_shading.hydro:2661
 				t0 := r_s1
 				t0 += 1
 				mem64[stack + frame.e0] = t0
@@ -34224,7 +34216,7 @@ contract _hydro_cb_149
 				end
 				t0:32 := t0:32
 				mem64[stack + frame.l8] = t0
-				// @loc pt_shading.hydro:2663
+				// @loc pt_shading.hydro:2662
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s1
@@ -34244,7 +34236,7 @@ contract _hydro_cb_149
 				end
 				t0:32 := t0:32
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:2664
+				// @loc pt_shading.hydro:2663
 				t0 := r_s1
 				t0 += 1
 				mem64[stack + frame.e0] = t0
@@ -34267,7 +34259,7 @@ contract _hydro_cb_149
 				end
 				t0:32 := t0:32
 				r_s1 := t0
-				// @loc pt_shading.hydro:2665
+				// @loc pt_shading.hydro:2664
 				a0 := r_s0
 				a1 := r_s3
 				a2 = mem64[stack + frame.l7]
@@ -34294,28 +34286,28 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local hdr_bloom_apply hdr_rgb *f32 pt_shading.hydro 2673 0 0 24 8 3
-	// @hydro-local hdr_bloom_apply w u32 pt_shading.hydro 2674 1 1 0 4 7
-	// @hydro-local hdr_bloom_apply h u32 pt_shading.hydro 2675 1 0 0 4 7
-	// @hydro-local hdr_bloom_apply strength f64 pt_shading.hydro 2676 0 0 32 8 3
-	// @hydro-local hdr_bloom_apply threshold f64 pt_shading.hydro 2677 0 0 40 8 3
-	// @hydro-local hdr_bloom_apply s f64 pt_shading.hydro 2685 0 0 48 8 2
-	// @hydro-local hdr_bloom_apply thr f64 pt_shading.hydro 2686 0 0 56 8 2
-	// @hydro-local hdr_bloom_apply n64 u64 pt_shading.hydro 2690 1 2 0 8 6
-	// @hydro-local hdr_bloom_apply bytes64 u64 pt_shading.hydro 2694 1 4 0 8 6
-	// @hydro-local hdr_bloom_apply buf_a *u8 pt_shading.hydro 2695 0 0 64 8 2
-	// @hydro-local hdr_bloom_apply _fa i64 pt_shading.hydro 2700 0 0 72 8 2
-	// @hydro-local hdr_bloom_apply buf_b *u8 pt_shading.hydro 2702 0 0 80 8 2
-	// @hydro-local hdr_bloom_apply _fb i64 pt_shading.hydro 2707 0 0 88 8 2
-	// @hydro-local hdr_bloom_apply minwh u32 pt_shading.hydro 2709 1 2 0 4 6
-	// @hydro-local hdr_bloom_apply base_r u32 pt_shading.hydro 2711 1 2 0 4 6
-	// @hydro-local hdr_bloom_apply r1 u32 pt_shading.hydro 2713 0 0 96 4 2
-	// @hydro-local hdr_bloom_apply r2 u32 pt_shading.hydro 2714 1 3 0 4 6
-	// @hydro-local hdr_bloom_apply r3 u32 pt_shading.hydro 2716 0 0 104 4 2
-	// @hydro-local hdr_bloom_apply lim u32 pt_shading.hydro 2718 1 2 0 4 6
-	// @hydro-local hdr_bloom_apply lim_w u32 pt_shading.hydro 2720 0 0 112 4 2
-	// @hydro-local hdr_bloom_apply job PtFxJob pt_shading.hydro 2723 0 0 120 160 2
-	// @loc pt_shading.hydro:2672
+	// @hydro-local hdr_bloom_apply hdr_rgb *f32 pt_shading.hydro 2672 0 0 24 8 3
+	// @hydro-local hdr_bloom_apply w u32 pt_shading.hydro 2673 1 1 0 4 7
+	// @hydro-local hdr_bloom_apply h u32 pt_shading.hydro 2674 1 0 0 4 7
+	// @hydro-local hdr_bloom_apply strength f64 pt_shading.hydro 2675 0 0 32 8 3
+	// @hydro-local hdr_bloom_apply threshold f64 pt_shading.hydro 2676 0 0 40 8 3
+	// @hydro-local hdr_bloom_apply s f64 pt_shading.hydro 2684 0 0 48 8 2
+	// @hydro-local hdr_bloom_apply thr f64 pt_shading.hydro 2685 0 0 56 8 2
+	// @hydro-local hdr_bloom_apply n64 u64 pt_shading.hydro 2689 1 2 0 8 6
+	// @hydro-local hdr_bloom_apply bytes64 u64 pt_shading.hydro 2693 1 4 0 8 6
+	// @hydro-local hdr_bloom_apply buf_a *u8 pt_shading.hydro 2694 0 0 64 8 2
+	// @hydro-local hdr_bloom_apply _fa i64 pt_shading.hydro 2699 0 0 72 8 2
+	// @hydro-local hdr_bloom_apply buf_b *u8 pt_shading.hydro 2701 0 0 80 8 2
+	// @hydro-local hdr_bloom_apply _fb i64 pt_shading.hydro 2706 0 0 88 8 2
+	// @hydro-local hdr_bloom_apply minwh u32 pt_shading.hydro 2708 1 2 0 4 6
+	// @hydro-local hdr_bloom_apply base_r u32 pt_shading.hydro 2710 1 2 0 4 6
+	// @hydro-local hdr_bloom_apply r1 u32 pt_shading.hydro 2712 0 0 96 4 2
+	// @hydro-local hdr_bloom_apply r2 u32 pt_shading.hydro 2713 1 3 0 4 6
+	// @hydro-local hdr_bloom_apply r3 u32 pt_shading.hydro 2715 0 0 104 4 2
+	// @hydro-local hdr_bloom_apply lim u32 pt_shading.hydro 2717 1 2 0 4 6
+	// @hydro-local hdr_bloom_apply lim_w u32 pt_shading.hydro 2719 0 0 112 4 2
+	// @hydro-local hdr_bloom_apply job PtFxJob pt_shading.hydro 2722 0 0 120 160 2
+	// @loc pt_shading.hydro:2671
 	align 4
 	hdr_bloom_apply:
 		do
@@ -34336,7 +34328,7 @@ contract _hydro_cb_149
 				r_s1:32 := a1:32
 				r_s0:32 := a2:32
 				mem64[stack + frame.l3] = a3
-				// @loc pt_shading.hydro:2679
+				// @loc pt_shading.hydro:2678
 				t0 = mem64[stack + frame.l0]
 				if t0 == 0 then
 					goto .L484
@@ -34348,12 +34340,12 @@ contract _hydro_cb_149
 					goto .L483
 				end
 				.L484:
-				// @loc pt_shading.hydro:2680
+				// @loc pt_shading.hydro:2679
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L482
 				.L483:
-				// @loc pt_shading.hydro:2682
+				// @loc pt_shading.hydro:2681
 				a0 = mem64[stack + frame.l3]
 				invoke _f64_bits
 				t0 := r0
@@ -34392,11 +34384,11 @@ contract _hydro_cb_149
 					jb .L485
 				end
 				.L486:
-				// @loc pt_shading.hydro:2683
+				// @loc pt_shading.hydro:2682
 				r0 = 0
 				goto .L482
 				.L485:
-				// @loc pt_shading.hydro:2685
+				// @loc pt_shading.hydro:2684
 				a0 = mem64[stack + frame.l3]
 				a1 = 0
 				movi @a2, 4607182418800017408
@@ -34414,7 +34406,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2686
+				// @loc pt_shading.hydro:2685
 				addr_stack @t1, frame.l4
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -34427,7 +34419,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2687
+				// @loc pt_shading.hydro:2686
 				a0 = mem64[stack + frame.l6]
 				invoke _f64_bits
 				t0 := r0
@@ -34466,7 +34458,7 @@ contract _hydro_cb_149
 					jbe .L489
 				end
 				.L490:
-				// @loc pt_shading.hydro:2688
+				// @loc pt_shading.hydro:2687
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -34479,7 +34471,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L489:
-				// @loc pt_shading.hydro:2690
+				// @loc pt_shading.hydro:2689
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -34487,45 +34479,45 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
 				r_s2 := t0
-				// @loc pt_shading.hydro:2691
+				// @loc pt_shading.hydro:2690
 				movi @t0, 768614336404564650
 				if r_s2 >u t0 then
-					// @loc pt_shading.hydro:2692
+					// @loc pt_shading.hydro:2691
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L482
 				end
-				// @loc pt_shading.hydro:2694
+				// @loc pt_shading.hydro:2693
 				t0 := r_s2
 				t1 = 12
 				t0 *= t1
 				r_s4 := t0
-				// @loc pt_shading.hydro:2695
+				// @loc pt_shading.hydro:2694
 				t0 := r_s4
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:2696
+				// @loc pt_shading.hydro:2695
 				if t0 == 0 then
-					// @loc pt_shading.hydro:2697
+					// @loc pt_shading.hydro:2696
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L482
 				end
-				// @loc pt_shading.hydro:2702
+				// @loc pt_shading.hydro:2701
 				t0 := r_s4
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				mem64[stack + frame.l11] = t0
-				// @loc pt_shading.hydro:2703
+				// @loc pt_shading.hydro:2702
 				if t0 == 0 then
-					// @loc pt_shading.hydro:2704
+					// @loc pt_shading.hydro:2703
 					movi @t0, 18446744073709551615
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc pt_shading.hydro:2700
+					// @loc pt_shading.hydro:2699
 					a0 = mem64[stack + frame.l9]
 					t0 := r_s4
 					a1 := t0
@@ -34535,107 +34527,107 @@ contract _hydro_cb_149
 					r0 = mem64[stack + frame.dr0]
 					goto .L482
 				end
-				// @loc pt_shading.hydro:2709
+				// @loc pt_shading.hydro:2708
 				r_s2 := r_s1
-				// @loc pt_shading.hydro:2710
+				// @loc pt_shading.hydro:2709
 				if r_s0 <u r_s2 then
 					r_s2 := r_s0
 				end
-				// @loc pt_shading.hydro:2711
+				// @loc pt_shading.hydro:2710
 				t0 := r_s2
 				t0 >>= 6
 				r_s2 := t0
-				// @loc pt_shading.hydro:2712
+				// @loc pt_shading.hydro:2711
 				if r_s2 <u 1 then
 					r_s2 = 1
 				end
-				// @loc pt_shading.hydro:2713
+				// @loc pt_shading.hydro:2712
 				t0 := r_s2
 				mem64[stack + frame.l15] = t0
-				// @loc pt_shading.hydro:2714
+				// @loc pt_shading.hydro:2713
 				t0 := r_s2
 				t1 = 3
 				t0:32 *= t1:32
 				r_s3 := t0
-				// @loc pt_shading.hydro:2715
+				// @loc pt_shading.hydro:2714
 				t0 = mem64[stack + frame.l15]
 				if r_s3 <=u t0 then
 					t0 = mem64[stack + frame.l15]
 					t0:32 += 1
 					r_s3 := t0
 				end
-				// @loc pt_shading.hydro:2716
+				// @loc pt_shading.hydro:2715
 				t0 := r_s2
 				t1 = 7
 				t0:32 *= t1:32
 				mem64[stack + frame.l17] = t0
-				// @loc pt_shading.hydro:2717
+				// @loc pt_shading.hydro:2716
 				if t0 <=u r_s3 then
 					t0 := r_s3
 					t0:32 += 1
 					mem64[stack + frame.l17] = t0
 				end
-				// @loc pt_shading.hydro:2718
+				// @loc pt_shading.hydro:2717
 				t0 := r_s0
 				t0 >>= 2
 				r_s2 := t0
-				// @loc pt_shading.hydro:2719
+				// @loc pt_shading.hydro:2718
 				if r_s2 <u 1 then
 					r_s2 = 1
 				end
-				// @loc pt_shading.hydro:2720
+				// @loc pt_shading.hydro:2719
 				t0 := r_s1
 				t0 >>= 2
 				mem64[stack + frame.l19] = t0
-				// @loc pt_shading.hydro:2721
+				// @loc pt_shading.hydro:2720
 				if t0 <u 1 then
 					t0 = 1
 					mem64[stack + frame.l19] = t0
 				end
-				// @loc pt_shading.hydro:2722
+				// @loc pt_shading.hydro:2721
 				t0 = mem64[stack + frame.l19]
 				if r_s2 >u t0 then
 					r_s2 = mem64[stack + frame.l19]
 				end
+				// @loc pt_shading.hydro:2722
 				// @loc pt_shading.hydro:2723
-				// @loc pt_shading.hydro:2724
 				addr_stack @t0, frame.l20
 				t1 := t0
 				t0 = 1
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2725
+				// @loc pt_shading.hydro:2724
 				addr_stack @t0, frame.l20
 				t0 += 4
 				t1 := t0
 				t0 := r_s1
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2726
+				// @loc pt_shading.hydro:2725
 				addr_stack @t0, frame.l20
 				t0 += 8
 				t1 := t0
 				t0 := r_s0
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2727
+				// @loc pt_shading.hydro:2726
 				addr_stack @t0, frame.l20
 				t0 += 48
 				t1 := t0
 				t0 = mem64[stack + frame.l0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:2728
+				// @loc pt_shading.hydro:2727
 				addr_stack @t0, frame.l20
 				t0 += 64
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l9]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:2729
+				// @loc pt_shading.hydro:2728
 				addr_stack @t0, frame.l20
 				t0 += 72
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l11]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:2730
+				// @loc pt_shading.hydro:2729
 				addr_stack @t0, frame.l20
 				t0 += 88
 				mem64[stack + frame.e0] = t0
@@ -34651,7 +34643,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2731
+				// @loc pt_shading.hydro:2730
 				addr_stack @t0, frame.l20
 				t0 += 92
 				mem64[stack + frame.e0] = t0
@@ -34667,25 +34659,25 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2732
+				// @loc pt_shading.hydro:2731
 				addr_stack @t0, frame.l20
 				t0 += 96
 				t1 := t0
 				t0 = mem64[stack + frame.l15]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2733
+				// @loc pt_shading.hydro:2732
 				addr_stack @t0, frame.l20
 				t0 += 100
 				t1 := t0
 				t0 := r_s3
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2734
+				// @loc pt_shading.hydro:2733
 				addr_stack @t0, frame.l20
 				t0 += 104
 				t1 := t0
 				t0 = mem64[stack + frame.l17]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2735
+				// @loc pt_shading.hydro:2734
 				addr_stack @t0, frame.l20
 				t0 += 12
 				mem64[stack + frame.e0] = t0
@@ -34696,21 +34688,21 @@ contract _hydro_cb_149
 				t0:32 := r0:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:2736
+				// @loc pt_shading.hydro:2735
 				addr_stack @t0, frame.l20
 				a0 := t0
 				invoke _fx_dispatch
-				// @loc pt_shading.hydro:2737
+				// @loc pt_shading.hydro:2736
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc pt_shading.hydro:2707
+				// @loc pt_shading.hydro:2706
 				a0 = mem64[stack + frame.l11]
 				t0 := r_s4
 				a1 := t0
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l12] = t0
-				// @loc pt_shading.hydro:2700
+				// @loc pt_shading.hydro:2699
 				a0 = mem64[stack + frame.l9]
 				t0 := r_s4
 				a1 := t0
@@ -34719,14 +34711,14 @@ contract _hydro_cb_149
 				mem64[stack + frame.l10] = t0
 				r0 = mem64[stack + frame.dr0]
 				goto .L482
-				// @loc pt_shading.hydro:2707
+				// @loc pt_shading.hydro:2706
 				a0 = mem64[stack + frame.l11]
 				t0 := r_s4
 				a1 := t0
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l12] = t0
-				// @loc pt_shading.hydro:2700
+				// @loc pt_shading.hydro:2699
 				a0 = mem64[stack + frame.l9]
 				t0 := r_s4
 				a1 := t0
@@ -34738,14 +34730,14 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _lens_worker jobp *PtFxJob pt_shading.hydro 2740 1 0 0 8 7
-	// @hydro-local _lens_worker ctxp const*PtFxCtx pt_shading.hydro 2740 1 1 0 8 7
-	// @hydro-local _lens_worker h u32 pt_shading.hydro 2741 1 2 0 4 6
-	// @hydro-local _lens_worker nw u32 pt_shading.hydro 2742 1 3 0 4 6
-	// @hydro-local _lens_worker wid u64 pt_shading.hydro 2743 1 4 0 8 6
-	// @hydro-local _lens_worker y0 u64 pt_shading.hydro 2744 0 0 8 8 2
-	// @hydro-local _lens_worker y1 u64 pt_shading.hydro 2745 1 2 0 8 6
-	// @loc pt_shading.hydro:2740
+	// @hydro-local _lens_worker jobp *PtFxJob pt_shading.hydro 2739 1 0 0 8 7
+	// @hydro-local _lens_worker ctxp const*PtFxCtx pt_shading.hydro 2739 1 1 0 8 7
+	// @hydro-local _lens_worker h u32 pt_shading.hydro 2740 1 2 0 4 6
+	// @hydro-local _lens_worker nw u32 pt_shading.hydro 2741 1 3 0 4 6
+	// @hydro-local _lens_worker wid u64 pt_shading.hydro 2742 1 4 0 8 6
+	// @hydro-local _lens_worker y0 u64 pt_shading.hydro 2743 0 0 8 8 2
+	// @hydro-local _lens_worker y1 u64 pt_shading.hydro 2744 1 2 0 8 6
+	// @loc pt_shading.hydro:2739
 	align 4
 	_lens_worker:
 		do
@@ -34756,16 +34748,16 @@ contract _hydro_cb_149
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64), align 16
 				r_s0 := a0
 				r_s1 := a1
-				// @loc pt_shading.hydro:2741
+				// @loc pt_shading.hydro:2740
 				t0 = mem32[r_s0 + 8]
 				r_s2 := t0
-				// @loc pt_shading.hydro:2742
+				// @loc pt_shading.hydro:2741
 				t0 = mem32[r_s0 + 12]
 				r_s3 := t0
-				// @loc pt_shading.hydro:2743
+				// @loc pt_shading.hydro:2742
 				t0 = mem64[r_s1 + 8]
 				r_s4 := t0
-				// @loc pt_shading.hydro:2744
+				// @loc pt_shading.hydro:2743
 				t0 := r_s2
 				t1 := t0
 				t0 := r_s4
@@ -34787,7 +34779,7 @@ contract _hydro_cb_149
 					end
 				end
 				mem64[stack + frame.l5] = t0
-				// @loc pt_shading.hydro:2745
+				// @loc pt_shading.hydro:2744
 				t0 := r_s4
 				t0 += 1
 				mem64[stack + frame.e0] = t0
@@ -34812,7 +34804,7 @@ contract _hydro_cb_149
 					end
 				end
 				r_s2 := t0
-				// @loc pt_shading.hydro:2746
+				// @loc pt_shading.hydro:2745
 				a0 := r_s0
 				a1 := r_s1
 				a2 = mem64[stack + frame.l5]
@@ -34823,12 +34815,12 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _bilinear_f32 src_ch const*f32 pt_shading.hydro 2749 1 0 0 8 7
-	// @hydro-local _bilinear_f32 dims u64 pt_shading.hydro 2749 1 1 0 8 7
-	// @hydro-local _bilinear_f32 sx f32 pt_shading.hydro 2749 1 3 0 4 7
-	// @hydro-local _bilinear_f32 sy f32 pt_shading.hydro 2749 1 4 0 4 7
-	// @hydro-local _bilinear_f32 out f32 pt_shading.hydro 2750 1 2 0 4 6
-	// @loc pt_shading.hydro:2749
+	// @hydro-local _bilinear_f32 src_ch const*f32 pt_shading.hydro 2748 1 0 0 8 7
+	// @hydro-local _bilinear_f32 dims u64 pt_shading.hydro 2748 1 1 0 8 7
+	// @hydro-local _bilinear_f32 sx f32 pt_shading.hydro 2748 1 3 0 4 7
+	// @hydro-local _bilinear_f32 sy f32 pt_shading.hydro 2748 1 4 0 4 7
+	// @hydro-local _bilinear_f32 out f32 pt_shading.hydro 2749 1 2 0 4 6
+	// @loc pt_shading.hydro:2748
 	align 4
 	_bilinear_f32:
 		do
@@ -34841,10 +34833,10 @@ contract _hydro_cb_149
 				r_s1 := a1
 				r_s3 := a2
 				r_s4 := a3
-				// @loc pt_shading.hydro:2750
+				// @loc pt_shading.hydro:2749
 				t0 = 0
 				r_s2 := t0
-				// @loc pt_shading.hydro:2751
+				// @loc pt_shading.hydro:2750
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -34989,73 +34981,73 @@ contract _hydro_cb_149
 
 				t0 := r0
 				r_s2 := t0
-				// @loc pt_shading.hydro:2883
+				// @loc pt_shading.hydro:2882
 				r0 := r_s2
 				.L493:
 			end
 			ret
 		end
 
-	// @hydro-local _lens_rows jobp *PtFxJob pt_shading.hydro 2886 1 0 0 8 7
-	// @hydro-local _lens_rows ctxp const*PtFxCtx pt_shading.hydro 2886 0 0 8 8 3
-	// @hydro-local _lens_rows y0 u64 pt_shading.hydro 2886 1 3 0 8 7
-	// @hydro-local _lens_rows y1 u64 pt_shading.hydro 2886 0 0 16 8 3
-	// @hydro-local _lens_rows w u32 pt_shading.hydro 2887 1 1 0 4 6
-	// @hydro-local _lens_rows h u32 pt_shading.hydro 2888 1 2 0 4 6
-	// @hydro-local _lens_rows src const*f32 pt_shading.hydro 2889 0 0 24 8 2
-	// @hydro-local _lens_rows hdr *f32 pt_shading.hydro 2890 1 4 0 8 6
-	// @hydro-local _lens_rows wu u64 pt_shading.hydro 2891 0 0 32 8 2
-	// @hydro-local _lens_rows wf f32 pt_shading.hydro 2892 0 0 40 4 2
-	// @hydro-local _lens_rows hf f32 pt_shading.hydro 2893 0 0 48 4 2
-	// @hydro-local _lens_rows cx f32 pt_shading.hydro 2894 0 0 56 4 2
-	// @hydro-local _lens_rows cy f32 pt_shading.hydro 2895 0 0 64 4 2
-	// @hydro-local _lens_rows invw2 f32 pt_shading.hydro 2896 0 0 72 4 2
-	// @hydro-local _lens_rows invh2 f32 pt_shading.hydro 2897 0 0 80 4 2
-	// @hydro-local _lens_rows st f32 pt_shading.hydro 2898 0 0 88 4 2
-	// @hydro-local _lens_rows tanf f32 pt_shading.hydro 2899 0 0 96 4 2
-	// @hydro-local _lens_rows sr_f f32 pt_shading.hydro 2900 0 0 104 4 2
-	// @hydro-local _lens_rows sb_f f32 pt_shading.hydro 2901 0 0 112 4 2
-	// @hydro-local _lens_rows grain_amp f32 pt_shading.hydro 2902 0 0 120 4 2
-	// @hydro-local _lens_rows seed0 u64 pt_shading.hydro 2903 0 0 128 8 2
-	// @hydro-local _lens_rows seed1 i64 pt_shading.hydro 2904 0 0 136 8 2
-	// @hydro-local _lens_rows seed2 i64 pt_shading.hydro 2905 0 0 144 8 2
-	// @hydro-local _lens_rows hz u64 pt_shading.hydro 2906 0 0 152 8 2
-	// @hydro-local _lens_rows dims u64 pt_shading.hydro 2907 0 0 160 8 2
-	// @hydro-local _lens_rows srcb const*f32 pt_shading.hydro 2908 0 0 168 8 2
-	// @hydro-local _lens_rows maxf f32 pt_shading.hydro 2909 0 0 176 4 2
-	// @hydro-local _lens_rows lr f32 pt_shading.hydro 2910 0 0 184 4 2
-	// @hydro-local _lens_rows lg f32 pt_shading.hydro 2911 0 0 192 4 2
-	// @hydro-local _lens_rows lb f32 pt_shading.hydro 2912 0 0 200 4 2
-	// @hydro-local _lens_rows y u64 pt_shading.hydro 2913 0 0 208 8 2
-	// @hydro-local _lens_rows yf f32 pt_shading.hydro 2915 0 0 216 4 2
-	// @hydro-local _lens_rows ny f32 pt_shading.hydro 2916 0 0 224 4 2
-	// @hydro-local _lens_rows dy f32 pt_shading.hydro 2917 0 0 232 4 2
-	// @hydro-local _lens_rows diry f32 pt_shading.hydro 2918 0 0 240 4 2
-	// @hydro-local _lens_rows syr f32 pt_shading.hydro 2919 0 0 248 4 2
-	// @hydro-local _lens_rows syb f32 pt_shading.hydro 2920 0 0 256 4 2
-	// @hydro-local _lens_rows hy u64 pt_shading.hydro 2921 0 0 264 8 2
-	// @hydro-local _lens_rows hx u64 pt_shading.hydro 2922 1 3 0 8 6
-	// @hydro-local _lens_rows yrow u64 pt_shading.hydro 2923 0 0 272 8 2
-	// @hydro-local _lens_rows x u64 pt_shading.hydro 2924 1 1 0 8 6
-	// @hydro-local _lens_rows xf f32 pt_shading.hydro 2926 0 0 280 4 2
-	// @hydro-local _lens_rows nx f32 pt_shading.hydro 2927 0 0 288 4 2
-	// @hydro-local _lens_rows dx f32 pt_shading.hydro 2928 0 0 296 4 2
-	// @hydro-local _lens_rows dirx f32 pt_shading.hydro 2929 0 0 304 4 2
-	// @hydro-local _lens_rows r2 f32 pt_shading.hydro 2930 0 0 312 4 2
-	// @hydro-local _lens_rows t1 f32 pt_shading.hydro 2931 0 0 320 4 2
-	// @hydro-local _lens_rows cos4 f32 pt_shading.hydro 2932 0 0 328 4 2
-	// @hydro-local _lens_rows vig f32 pt_shading.hydro 2933 0 0 336 4 2
-	// @hydro-local _lens_rows sx f32 pt_shading.hydro 2936 0 0 344 4 2
-	// @hydro-local _lens_rows r f32 pt_shading.hydro 2937 0 0 352 4 2
-	// @hydro-local _lens_rows bx f32 pt_shading.hydro 2939 0 0 360 4 2
-	// @hydro-local _lens_rows b f32 pt_shading.hydro 2940 0 0 368 4 2
-	// @hydro-local _lens_rows idx u64 pt_shading.hydro 2941 1 2 0 8 6
-	// @hydro-local _lens_rows g f32 pt_shading.hydro 2942 0 0 376 4 2
-	// @hydro-local _lens_rows hh u64 pt_shading.hydro 2949 1 0 0 8 6
-	// @hydro-local _lens_rows h1f f32 pt_shading.hydro 2955 0 0 384 4 2
-	// @hydro-local _lens_rows lum f32 pt_shading.hydro 2956 0 0 392 4 2
-	// @hydro-local _lens_rows gr f32 pt_shading.hydro 2959 0 0 400 4 2
-	// @loc pt_shading.hydro:2886
+	// @hydro-local _lens_rows jobp *PtFxJob pt_shading.hydro 2885 1 0 0 8 7
+	// @hydro-local _lens_rows ctxp const*PtFxCtx pt_shading.hydro 2885 0 0 8 8 3
+	// @hydro-local _lens_rows y0 u64 pt_shading.hydro 2885 1 3 0 8 7
+	// @hydro-local _lens_rows y1 u64 pt_shading.hydro 2885 0 0 16 8 3
+	// @hydro-local _lens_rows w u32 pt_shading.hydro 2886 1 1 0 4 6
+	// @hydro-local _lens_rows h u32 pt_shading.hydro 2887 1 2 0 4 6
+	// @hydro-local _lens_rows src const*f32 pt_shading.hydro 2888 0 0 24 8 2
+	// @hydro-local _lens_rows hdr *f32 pt_shading.hydro 2889 1 4 0 8 6
+	// @hydro-local _lens_rows wu u64 pt_shading.hydro 2890 0 0 32 8 2
+	// @hydro-local _lens_rows wf f32 pt_shading.hydro 2891 0 0 40 4 2
+	// @hydro-local _lens_rows hf f32 pt_shading.hydro 2892 0 0 48 4 2
+	// @hydro-local _lens_rows cx f32 pt_shading.hydro 2893 0 0 56 4 2
+	// @hydro-local _lens_rows cy f32 pt_shading.hydro 2894 0 0 64 4 2
+	// @hydro-local _lens_rows invw2 f32 pt_shading.hydro 2895 0 0 72 4 2
+	// @hydro-local _lens_rows invh2 f32 pt_shading.hydro 2896 0 0 80 4 2
+	// @hydro-local _lens_rows st f32 pt_shading.hydro 2897 0 0 88 4 2
+	// @hydro-local _lens_rows tanf f32 pt_shading.hydro 2898 0 0 96 4 2
+	// @hydro-local _lens_rows sr_f f32 pt_shading.hydro 2899 0 0 104 4 2
+	// @hydro-local _lens_rows sb_f f32 pt_shading.hydro 2900 0 0 112 4 2
+	// @hydro-local _lens_rows grain_amp f32 pt_shading.hydro 2901 0 0 120 4 2
+	// @hydro-local _lens_rows seed0 u64 pt_shading.hydro 2902 0 0 128 8 2
+	// @hydro-local _lens_rows seed1 i64 pt_shading.hydro 2903 0 0 136 8 2
+	// @hydro-local _lens_rows seed2 i64 pt_shading.hydro 2904 0 0 144 8 2
+	// @hydro-local _lens_rows hz u64 pt_shading.hydro 2905 0 0 152 8 2
+	// @hydro-local _lens_rows dims u64 pt_shading.hydro 2906 0 0 160 8 2
+	// @hydro-local _lens_rows srcb const*f32 pt_shading.hydro 2907 0 0 168 8 2
+	// @hydro-local _lens_rows maxf f32 pt_shading.hydro 2908 0 0 176 4 2
+	// @hydro-local _lens_rows lr f32 pt_shading.hydro 2909 0 0 184 4 2
+	// @hydro-local _lens_rows lg f32 pt_shading.hydro 2910 0 0 192 4 2
+	// @hydro-local _lens_rows lb f32 pt_shading.hydro 2911 0 0 200 4 2
+	// @hydro-local _lens_rows y u64 pt_shading.hydro 2912 0 0 208 8 2
+	// @hydro-local _lens_rows yf f32 pt_shading.hydro 2914 0 0 216 4 2
+	// @hydro-local _lens_rows ny f32 pt_shading.hydro 2915 0 0 224 4 2
+	// @hydro-local _lens_rows dy f32 pt_shading.hydro 2916 0 0 232 4 2
+	// @hydro-local _lens_rows diry f32 pt_shading.hydro 2917 0 0 240 4 2
+	// @hydro-local _lens_rows syr f32 pt_shading.hydro 2918 0 0 248 4 2
+	// @hydro-local _lens_rows syb f32 pt_shading.hydro 2919 0 0 256 4 2
+	// @hydro-local _lens_rows hy u64 pt_shading.hydro 2920 0 0 264 8 2
+	// @hydro-local _lens_rows hx u64 pt_shading.hydro 2921 1 3 0 8 6
+	// @hydro-local _lens_rows yrow u64 pt_shading.hydro 2922 0 0 272 8 2
+	// @hydro-local _lens_rows x u64 pt_shading.hydro 2923 1 1 0 8 6
+	// @hydro-local _lens_rows xf f32 pt_shading.hydro 2925 0 0 280 4 2
+	// @hydro-local _lens_rows nx f32 pt_shading.hydro 2926 0 0 288 4 2
+	// @hydro-local _lens_rows dx f32 pt_shading.hydro 2927 0 0 296 4 2
+	// @hydro-local _lens_rows dirx f32 pt_shading.hydro 2928 0 0 304 4 2
+	// @hydro-local _lens_rows r2 f32 pt_shading.hydro 2929 0 0 312 4 2
+	// @hydro-local _lens_rows t1 f32 pt_shading.hydro 2930 0 0 320 4 2
+	// @hydro-local _lens_rows cos4 f32 pt_shading.hydro 2931 0 0 328 4 2
+	// @hydro-local _lens_rows vig f32 pt_shading.hydro 2932 0 0 336 4 2
+	// @hydro-local _lens_rows sx f32 pt_shading.hydro 2935 0 0 344 4 2
+	// @hydro-local _lens_rows r f32 pt_shading.hydro 2936 0 0 352 4 2
+	// @hydro-local _lens_rows bx f32 pt_shading.hydro 2938 0 0 360 4 2
+	// @hydro-local _lens_rows b f32 pt_shading.hydro 2939 0 0 368 4 2
+	// @hydro-local _lens_rows idx u64 pt_shading.hydro 2940 1 2 0 8 6
+	// @hydro-local _lens_rows g f32 pt_shading.hydro 2941 0 0 376 4 2
+	// @hydro-local _lens_rows hh u64 pt_shading.hydro 2948 1 0 0 8 6
+	// @hydro-local _lens_rows h1f f32 pt_shading.hydro 2954 0 0 384 4 2
+	// @hydro-local _lens_rows lum f32 pt_shading.hydro 2955 0 0 392 4 2
+	// @hydro-local _lens_rows gr f32 pt_shading.hydro 2958 0 0 400 4 2
+	// @loc pt_shading.hydro:2885
 	align 4
 	_lens_rows:
 		do
@@ -35068,22 +35060,22 @@ contract _hydro_cb_149
 				mem64[stack + frame.l1] = a1
 				r_s3 := a2
 				mem64[stack + frame.l3] = a3
-				// @loc pt_shading.hydro:2887
+				// @loc pt_shading.hydro:2886
 				t0 = mem32[r_s0 + 4]
 				r_s1 := t0
-				// @loc pt_shading.hydro:2888
+				// @loc pt_shading.hydro:2887
 				t0 = mem32[r_s0 + 8]
 				r_s2 := t0
-				// @loc pt_shading.hydro:2889
+				// @loc pt_shading.hydro:2888
 				t0 = mem64[r_s0 + 80]
 				mem64[stack + frame.l6] = t0
-				// @loc pt_shading.hydro:2890
+				// @loc pt_shading.hydro:2889
 				t0 = mem64[r_s0 + 48]
 				r_s4 := t0
-				// @loc pt_shading.hydro:2891
+				// @loc pt_shading.hydro:2890
 				t0 := r_s1
 				mem64[stack + frame.l8] = t0
-				// @loc pt_shading.hydro:2892
+				// @loc pt_shading.hydro:2891
 				t0 := r_s1
 				if_arch aarch64
 					scvtf s0, @t0
@@ -35103,7 +35095,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2893
+				// @loc pt_shading.hydro:2892
 				t0 := r_s2
 				if_arch aarch64
 					scvtf s0, @t0
@@ -35123,7 +35115,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2894
+				// @loc pt_shading.hydro:2893
 				addr_stack @t1, frame.l9
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35158,7 +35150,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2895
+				// @loc pt_shading.hydro:2894
 				addr_stack @t1, frame.l10
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35193,7 +35185,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2896
+				// @loc pt_shading.hydro:2895
 				movi @t0, 1073741824
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35217,7 +35209,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2897
+				// @loc pt_shading.hydro:2896
 				movi @t0, 1073741824
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35241,7 +35233,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2898
+				// @loc pt_shading.hydro:2897
 				t0 = mem32[r_s0 + 112]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35254,7 +35246,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2899
+				// @loc pt_shading.hydro:2898
 				t0 = mem32[r_s0 + 116]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35267,7 +35259,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2900
+				// @loc pt_shading.hydro:2899
 				t0 = mem32[r_s0 + 120]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35280,7 +35272,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2901
+				// @loc pt_shading.hydro:2900
 				t0 = mem32[r_s0 + 124]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35293,7 +35285,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2902
+				// @loc pt_shading.hydro:2901
 				t0 = mem32[r_s0 + 128]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35306,20 +35298,20 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2903
+				// @loc pt_shading.hydro:2902
 				t0 = mem64[r_s0 + 136]
 				mem64[stack + frame.l20] = t0
-				// @loc pt_shading.hydro:2904
+				// @loc pt_shading.hydro:2903
 				t0 = mem64[r_s0 + 144]
 				mem64[stack + frame.l21] = t0
-				// @loc pt_shading.hydro:2905
+				// @loc pt_shading.hydro:2904
 				t0 = mem64[r_s0 + 152]
 				mem64[stack + frame.l22] = t0
-				// @loc pt_shading.hydro:2906
+				// @loc pt_shading.hydro:2905
 				movi @t1, 1609587929392839161
 				t0 *= t1
 				mem64[stack + frame.l23] = t0
-				// @loc pt_shading.hydro:2907
+				// @loc pt_shading.hydro:2906
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -35328,11 +35320,11 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[stack + frame.l24] = t0
-				// @loc pt_shading.hydro:2908
+				// @loc pt_shading.hydro:2907
 				t0 = mem64[stack + frame.l6]
 				t0 += 8
 				mem64[stack + frame.l25] = t0
-				// @loc pt_shading.hydro:2909
+				// @loc pt_shading.hydro:2908
 				movi @a0, 2139095039
 				invoke _f32_from_bits
 				t0 := r0
@@ -35347,7 +35339,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2910
+				// @loc pt_shading.hydro:2909
 				movi @t0, 1046066128
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35360,7 +35352,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2911
+				// @loc pt_shading.hydro:2910
 				movi @t0, 1060575065
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35373,7 +35365,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2912
+				// @loc pt_shading.hydro:2911
 				movi @t0, 1033100696
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35386,17 +35378,17 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2913
+				// @loc pt_shading.hydro:2912
 				t0 := r_s3
 				mem64[stack + frame.l30] = t0
-				// @loc pt_shading.hydro:2914
+				// @loc pt_shading.hydro:2913
 				.L495:
 				t0 = mem64[stack + frame.l30]
 				t1 = mem64[stack + frame.l3]
 				if t0 >=u t1 then
 					goto .L496
 				end
-				// @loc pt_shading.hydro:2915
+				// @loc pt_shading.hydro:2914
 				t0 = mem64[stack + frame.l30]
 				if_arch aarch64
 					ucvtf s0, @t0
@@ -35427,7 +35419,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2916
+				// @loc pt_shading.hydro:2915
 				addr_stack @t1, frame.l31
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35473,7 +35465,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2917
+				// @loc pt_shading.hydro:2916
 				addr_stack @t1, frame.l31
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35497,7 +35489,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2918
+				// @loc pt_shading.hydro:2917
 				addr_stack @t1, frame.l32
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35521,7 +35513,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2919
+				// @loc pt_shading.hydro:2918
 				addr_stack @t1, frame.l33
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35556,7 +35548,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2920
+				// @loc pt_shading.hydro:2919
 				addr_stack @t1, frame.l33
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35591,7 +35583,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2921
+				// @loc pt_shading.hydro:2920
 				t0 = mem64[stack + frame.l30]
 				t1 := t0
 				t0 = mem64[stack + frame.l21]
@@ -35599,25 +35591,25 @@ contract _hydro_cb_149
 				movi @t1, 14029467366897019727
 				t0 *= t1
 				mem64[stack + frame.l37] = t0
-				// @loc pt_shading.hydro:2922
+				// @loc pt_shading.hydro:2921
 				t0 = mem64[stack + frame.l20]
 				movi @t1, 11400714819323198485
 				t0 *= t1
 				r_s3 := t0
-				// @loc pt_shading.hydro:2923
+				// @loc pt_shading.hydro:2922
 				t0 = mem64[stack + frame.l30]
 				t1 = mem64[stack + frame.l8]
 				t0 *= t1
 				mem64[stack + frame.l39] = t0
-				// @loc pt_shading.hydro:2924
+				// @loc pt_shading.hydro:2923
 				r_s1 = 0
-				// @loc pt_shading.hydro:2925
+				// @loc pt_shading.hydro:2924
 				.L499:
 				t0 = mem64[stack + frame.l8]
 				if r_s1 >=u t0 then
 					goto .L500
 				end
-				// @loc pt_shading.hydro:2926
+				// @loc pt_shading.hydro:2925
 				t0 := r_s1
 				if_arch aarch64
 					ucvtf s0, @t0
@@ -35648,7 +35640,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2927
+				// @loc pt_shading.hydro:2926
 				addr_stack @t1, frame.l41
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35694,7 +35686,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2928
+				// @loc pt_shading.hydro:2927
 				addr_stack @t1, frame.l41
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35718,7 +35710,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2929
+				// @loc pt_shading.hydro:2928
 				addr_stack @t1, frame.l42
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35742,7 +35734,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2930
+				// @loc pt_shading.hydro:2929
 				addr_stack @t1, frame.l44
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35793,7 +35785,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2931
+				// @loc pt_shading.hydro:2930
 				movi @t0, 1065353216
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35817,7 +35809,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2932
+				// @loc pt_shading.hydro:2931
 				addr_stack @t1, frame.l46
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35853,7 +35845,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2933
+				// @loc pt_shading.hydro:2932
 				movi @t0, 1065353216
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -35900,7 +35892,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2934
+				// @loc pt_shading.hydro:2933
 				addr_stack @t1, frame.l48
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35951,7 +35943,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L503:
-				// @loc pt_shading.hydro:2936
+				// @loc pt_shading.hydro:2935
 				addr_stack @t1, frame.l43
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -35986,7 +35978,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2937
+				// @loc pt_shading.hydro:2936
 				a0 = mem64[stack + frame.l6]
 				a1 = mem64[stack + frame.l24]
 				a2 = mem64[stack + frame.l49]
@@ -36004,7 +35996,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2939
+				// @loc pt_shading.hydro:2938
 				addr_stack @t1, frame.l43
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36039,7 +36031,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2940
+				// @loc pt_shading.hydro:2939
 				a0 = mem64[stack + frame.l25]
 				a1 = mem64[stack + frame.l24]
 				a2 = mem64[stack + frame.l51]
@@ -36057,13 +36049,13 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2941
+				// @loc pt_shading.hydro:2940
 				t0 = mem64[stack + frame.l39]
 				t0 += r_s1
 				t1 = 3
 				t0 *= t1
 				r_s2 := t0
-				// @loc pt_shading.hydro:2942
+				// @loc pt_shading.hydro:2941
 				t0 := r_s2
 				t0 += 1
 				t1 = mem64[stack + frame.l6]
@@ -36078,7 +36070,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2943
+				// @loc pt_shading.hydro:2942
 				addr_stack @t1, frame.l50
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36129,7 +36121,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L505:
-				// @loc pt_shading.hydro:2944
+				// @loc pt_shading.hydro:2943
 				addr_stack @t1, frame.l54
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36180,7 +36172,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L507:
-				// @loc pt_shading.hydro:2945
+				// @loc pt_shading.hydro:2944
 				addr_stack @t1, frame.l52
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36231,7 +36223,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L509:
-				// @loc pt_shading.hydro:2946
+				// @loc pt_shading.hydro:2945
 				addr_stack @t1, frame.l50
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36250,13 +36242,37 @@ contract _hydro_cb_149
 					mulss xmm0, xmm1
 				end
 				addr_stack @t1, frame.l50
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc pt_shading.hydro:2946
+				addr_stack @t1, frame.l54
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l48
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				addr_stack @t1, frame.l54
 				if_arch aarch64
 					str s0, [@t1]
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
 				// @loc pt_shading.hydro:2947
-				addr_stack @t1, frame.l54
+				addr_stack @t1, frame.l52
 				if_arch aarch64
 					ldr s0, [@t1]
 				elseif_arch x86
@@ -36273,62 +36289,38 @@ contract _hydro_cb_149
 				elseif_arch x86
 					mulss xmm0, xmm1
 				end
-				addr_stack @t1, frame.l54
+				addr_stack @t1, frame.l52
 				if_arch aarch64
 					str s0, [@t1]
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
 				// @loc pt_shading.hydro:2948
-				addr_stack @t1, frame.l52
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.l48
-				if_arch aarch64
-					ldr s1, [@t1]
-				elseif_arch x86
-					movss xmm1, [@t1]
-				end
-				if_arch aarch64
-					fmul s0, s0, s1
-				elseif_arch x86
-					mulss xmm0, xmm1
-				end
-				addr_stack @t1, frame.l52
-				if_arch aarch64
-					str s0, [@t1]
-				elseif_arch x86
-					movss [@t1], xmm0
-				end
-				// @loc pt_shading.hydro:2949
 				t0 := r_s3
 				t1 = mem64[stack + frame.l37]
 				t0 ~= t1
 				t1 = mem64[stack + frame.l23]
 				t0 ~= t1
 				r_s0 := t0
-				// @loc pt_shading.hydro:2950
+				// @loc pt_shading.hydro:2949
 				t0 := r_s0
 				t0 >>= 30
 				r_s0 ~= t0
-				// @loc pt_shading.hydro:2951
+				// @loc pt_shading.hydro:2950
 				movi @t0, 13787848793156543929
 				r_s0 *= t0
-				// @loc pt_shading.hydro:2952
+				// @loc pt_shading.hydro:2951
 				t0 := r_s0
 				t0 >>= 27
 				r_s0 ~= t0
-				// @loc pt_shading.hydro:2953
+				// @loc pt_shading.hydro:2952
 				movi @t0, 10723151780598845931
 				r_s0 *= t0
-				// @loc pt_shading.hydro:2954
+				// @loc pt_shading.hydro:2953
 				t0 := r_s0
 				t0 >>= 31
 				r_s0 ~= t0
-				// @loc pt_shading.hydro:2955
+				// @loc pt_shading.hydro:2954
 				t0 := r_s0
 				t0 >>= 11
 				if_arch aarch64
@@ -36376,7 +36368,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2956
+				// @loc pt_shading.hydro:2955
 				addr_stack @t1, frame.l27
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36454,7 +36446,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2957
+				// @loc pt_shading.hydro:2956
 				addr_stack @t1, frame.l57
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36485,7 +36477,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L513:
-				// @loc pt_shading.hydro:2958
+				// @loc pt_shading.hydro:2957
 				addr_stack @t1, frame.l57
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36518,7 +36510,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L514:
-				// @loc pt_shading.hydro:2959
+				// @loc pt_shading.hydro:2958
 				addr_stack @t1, frame.l56
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36591,7 +36583,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2960
+				// @loc pt_shading.hydro:2959
 				addr_stack @t1, frame.l50
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36610,13 +36602,37 @@ contract _hydro_cb_149
 					addss xmm0, xmm1
 				end
 				addr_stack @t1, frame.l50
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc pt_shading.hydro:2960
+				addr_stack @t1, frame.l54
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l58
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fadd s0, s0, s1
+				elseif_arch x86
+					addss xmm0, xmm1
+				end
+				addr_stack @t1, frame.l54
 				if_arch aarch64
 					str s0, [@t1]
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
 				// @loc pt_shading.hydro:2961
-				addr_stack @t1, frame.l54
+				addr_stack @t1, frame.l52
 				if_arch aarch64
 					ldr s0, [@t1]
 				elseif_arch x86
@@ -36633,37 +36649,13 @@ contract _hydro_cb_149
 				elseif_arch x86
 					addss xmm0, xmm1
 				end
-				addr_stack @t1, frame.l54
+				addr_stack @t1, frame.l52
 				if_arch aarch64
 					str s0, [@t1]
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
 				// @loc pt_shading.hydro:2962
-				addr_stack @t1, frame.l52
-				if_arch aarch64
-					ldr s0, [@t1]
-				elseif_arch x86
-					movss xmm0, [@t1]
-				end
-				addr_stack @t1, frame.l58
-				if_arch aarch64
-					ldr s1, [@t1]
-				elseif_arch x86
-					movss xmm1, [@t1]
-				end
-				if_arch aarch64
-					fadd s0, s0, s1
-				elseif_arch x86
-					addss xmm0, xmm1
-				end
-				addr_stack @t1, frame.l52
-				if_arch aarch64
-					str s0, [@t1]
-				elseif_arch x86
-					movss [@t1], xmm0
-				end
-				// @loc pt_shading.hydro:2963
 				addr_stack @t1, frame.l50
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36694,7 +36686,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L515:
-				// @loc pt_shading.hydro:2964
+				// @loc pt_shading.hydro:2963
 				addr_stack @t1, frame.l54
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36725,7 +36717,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L516:
-				// @loc pt_shading.hydro:2965
+				// @loc pt_shading.hydro:2964
 				addr_stack @t1, frame.l52
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36756,7 +36748,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L517:
-				// @loc pt_shading.hydro:2966
+				// @loc pt_shading.hydro:2965
 				addr_stack @t1, frame.l50
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36789,7 +36781,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L518:
-				// @loc pt_shading.hydro:2967
+				// @loc pt_shading.hydro:2966
 				addr_stack @t1, frame.l54
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36822,7 +36814,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L519:
-				// @loc pt_shading.hydro:2968
+				// @loc pt_shading.hydro:2967
 				addr_stack @t1, frame.l52
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36855,7 +36847,7 @@ contract _hydro_cb_149
 					movss [@t1], xmm0
 				end
 				.L520:
-				// @loc pt_shading.hydro:2969
+				// @loc pt_shading.hydro:2968
 				addr_stack @t1, frame.l50
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -36867,26 +36859,26 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movss [@r_s4 + @r_s2 * 4], xmm0
 				end
-				// @loc pt_shading.hydro:2970
+				// @loc pt_shading.hydro:2969
 				t0 := r_s2
 				t0 += 1
 				t1 := t0
 				t0 = mem64[stack + frame.l54]
 				mem32[r_s4 + t1 * 4] = t0
-				// @loc pt_shading.hydro:2971
+				// @loc pt_shading.hydro:2970
 				t0 := r_s2
 				t0 += 2
 				t1 := t0
 				t0 = mem64[stack + frame.l52]
 				mem32[r_s4 + t1 * 4] = t0
-				// @loc pt_shading.hydro:2972
+				// @loc pt_shading.hydro:2971
 				movi @t0, 11400714819323198485
 				r_s3 += t0
-				// @loc pt_shading.hydro:2973
+				// @loc pt_shading.hydro:2972
 				r_s1 += 1
 				goto .L499
 				.L500:
-				// @loc pt_shading.hydro:2975
+				// @loc pt_shading.hydro:2974
 				t0 = mem64[stack + frame.l30]
 				t0 += 1
 				mem64[stack + frame.l30] = t0
@@ -36897,25 +36889,25 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local hdr_lens_apply hdr_rgb *f32 pt_shading.hydro 2982 1 3 0 8 7
-	// @hydro-local hdr_lens_apply w u32 pt_shading.hydro 2983 1 1 0 4 7
-	// @hydro-local hdr_lens_apply h u32 pt_shading.hydro 2984 1 0 0 4 7
-	// @hydro-local hdr_lens_apply strength f64 pt_shading.hydro 2985 0 0 24 8 3
-	// @hydro-local hdr_lens_apply tan_half_fov f64 pt_shading.hydro 2986 0 0 32 8 3
-	// @hydro-local hdr_lens_apply seed u64 pt_shading.hydro 2987 1 4 0 8 7
-	// @hydro-local hdr_lens_apply st f64 pt_shading.hydro 2995 0 0 40 8 2
-	// @hydro-local hdr_lens_apply tanf f64 pt_shading.hydro 2997 0 0 48 8 2
-	// @hydro-local hdr_lens_apply n64 u64 pt_shading.hydro 3001 1 2 0 8 6
-	// @hydro-local hdr_lens_apply bytes64 u64 pt_shading.hydro 3005 0 0 56 8 2
-	// @hydro-local hdr_lens_apply scratch *u8 pt_shading.hydro 3006 1 2 0 8 6
-	// @hydro-local hdr_lens_apply _f i64 pt_shading.hydro 3011 0 0 64 8 2
-	// @hydro-local hdr_lens_apply _cp *u8 pt_shading.hydro 3013 0 0 72 8 2
-	// @hydro-local hdr_lens_apply ca f64 pt_shading.hydro 3014 0 0 80 8 2
-	// @hydro-local hdr_lens_apply sr64 f64 pt_shading.hydro 3015 0 0 88 8 2
-	// @hydro-local hdr_lens_apply sb64 f64 pt_shading.hydro 3016 0 0 96 8 2
-	// @hydro-local hdr_lens_apply lim u32 pt_shading.hydro 3018 0 0 104 4 2
-	// @hydro-local hdr_lens_apply job PtFxJob pt_shading.hydro 3020 0 0 112 160 2
-	// @loc pt_shading.hydro:2981
+	// @hydro-local hdr_lens_apply hdr_rgb *f32 pt_shading.hydro 2981 1 3 0 8 7
+	// @hydro-local hdr_lens_apply w u32 pt_shading.hydro 2982 1 1 0 4 7
+	// @hydro-local hdr_lens_apply h u32 pt_shading.hydro 2983 1 0 0 4 7
+	// @hydro-local hdr_lens_apply strength f64 pt_shading.hydro 2984 0 0 24 8 3
+	// @hydro-local hdr_lens_apply tan_half_fov f64 pt_shading.hydro 2985 0 0 32 8 3
+	// @hydro-local hdr_lens_apply seed u64 pt_shading.hydro 2986 1 4 0 8 7
+	// @hydro-local hdr_lens_apply st f64 pt_shading.hydro 2994 0 0 40 8 2
+	// @hydro-local hdr_lens_apply tanf f64 pt_shading.hydro 2996 0 0 48 8 2
+	// @hydro-local hdr_lens_apply n64 u64 pt_shading.hydro 3000 1 2 0 8 6
+	// @hydro-local hdr_lens_apply bytes64 u64 pt_shading.hydro 3004 0 0 56 8 2
+	// @hydro-local hdr_lens_apply scratch *u8 pt_shading.hydro 3005 1 2 0 8 6
+	// @hydro-local hdr_lens_apply _f i64 pt_shading.hydro 3010 0 0 64 8 2
+	// @hydro-local hdr_lens_apply _cp *u8 pt_shading.hydro 3012 0 0 72 8 2
+	// @hydro-local hdr_lens_apply ca f64 pt_shading.hydro 3013 0 0 80 8 2
+	// @hydro-local hdr_lens_apply sr64 f64 pt_shading.hydro 3014 0 0 88 8 2
+	// @hydro-local hdr_lens_apply sb64 f64 pt_shading.hydro 3015 0 0 96 8 2
+	// @hydro-local hdr_lens_apply lim u32 pt_shading.hydro 3017 0 0 104 4 2
+	// @hydro-local hdr_lens_apply job PtFxJob pt_shading.hydro 3019 0 0 112 160 2
+	// @loc pt_shading.hydro:2980
 	align 4
 	hdr_lens_apply:
 		do
@@ -36941,7 +36933,7 @@ contract _hydro_cb_149
 				r_s1:32 := a1:32
 				r_s0:32 := a2:32
 				mem64[stack + frame.l3] = a3
-				// @loc pt_shading.hydro:2989
+				// @loc pt_shading.hydro:2988
 				if r_s3 == 0 then
 					goto .L523
 				end
@@ -36952,12 +36944,12 @@ contract _hydro_cb_149
 					goto .L522
 				end
 				.L523:
-				// @loc pt_shading.hydro:2990
+				// @loc pt_shading.hydro:2989
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L521
 				.L522:
-				// @loc pt_shading.hydro:2992
+				// @loc pt_shading.hydro:2991
 				a0 = mem64[stack + frame.l3]
 				invoke _f64_bits
 				t0 := r0
@@ -36996,11 +36988,11 @@ contract _hydro_cb_149
 					jb .L524
 				end
 				.L525:
-				// @loc pt_shading.hydro:2993
+				// @loc pt_shading.hydro:2992
 				r0 = 0
 				goto .L521
 				.L524:
-				// @loc pt_shading.hydro:2995
+				// @loc pt_shading.hydro:2994
 				addr_stack @t1, frame.l3
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -37013,7 +37005,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2996
+				// @loc pt_shading.hydro:2995
 				addr_stack @t1, frame.l6
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -37046,7 +37038,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L527:
-				// @loc pt_shading.hydro:2997
+				// @loc pt_shading.hydro:2996
 				addr_stack @t1, frame.l4
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -37059,7 +37051,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:2998
+				// @loc pt_shading.hydro:2997
 				a0 = mem64[stack + frame.l7]
 				invoke _f64_bits
 				t0 := r0
@@ -37098,7 +37090,7 @@ contract _hydro_cb_149
 					jb .L528
 				end
 				.L529:
-				// @loc pt_shading.hydro:2999
+				// @loc pt_shading.hydro:2998
 				movi @t0, 4601778099247172813
 				if_arch aarch64
 					fmov d0, @t0
@@ -37112,7 +37104,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L528:
-				// @loc pt_shading.hydro:3001
+				// @loc pt_shading.hydro:3000
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -37120,32 +37112,32 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
 				r_s2 := t0
-				// @loc pt_shading.hydro:3002
+				// @loc pt_shading.hydro:3001
 				movi @t0, 768614336404564650
 				if r_s2 >u t0 then
-					// @loc pt_shading.hydro:3003
+					// @loc pt_shading.hydro:3002
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L521
 				end
-				// @loc pt_shading.hydro:3005
+				// @loc pt_shading.hydro:3004
 				t0 := r_s2
 				t1 = 12
 				t0 *= t1
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:3006
+				// @loc pt_shading.hydro:3005
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				r_s2 := t0
-				// @loc pt_shading.hydro:3007
+				// @loc pt_shading.hydro:3006
 				if r_s2 == 0 then
-					// @loc pt_shading.hydro:3008
+					// @loc pt_shading.hydro:3007
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L521
 				end
-				// @loc pt_shading.hydro:3013
+				// @loc pt_shading.hydro:3012
 				a0 := r_s2
 				t0 := r_s3
 				a1 := t0
@@ -37154,7 +37146,7 @@ contract _hydro_cb_149
 				invoke smem.copy
 				t0 := r0
 				mem64[stack + frame.l12] = t0
-				// @loc pt_shading.hydro:3014
+				// @loc pt_shading.hydro:3013
 				movi @t0, 4581421828931458171
 				if_arch aarch64
 					fmov d0, @t0
@@ -37178,7 +37170,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3015
+				// @loc pt_shading.hydro:3014
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -37202,7 +37194,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3016
+				// @loc pt_shading.hydro:3015
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -37226,7 +37218,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3017
+				// @loc pt_shading.hydro:3016
 				addr_stack @t1, frame.l15
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -37259,47 +37251,47 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L531:
-				// @loc pt_shading.hydro:3018
+				// @loc pt_shading.hydro:3017
 				t0 := r_s0
 				t0 >>= 2
 				mem64[stack + frame.l16] = t0
-				// @loc pt_shading.hydro:3019
+				// @loc pt_shading.hydro:3018
 				if t0 <u 1 then
 					t0 = 1
 					mem64[stack + frame.l16] = t0
 				end
+				// @loc pt_shading.hydro:3019
 				// @loc pt_shading.hydro:3020
-				// @loc pt_shading.hydro:3021
 				addr_stack @t0, frame.l17
 				t1 := t0
 				t0 = 2
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3022
+				// @loc pt_shading.hydro:3021
 				addr_stack @t0, frame.l17
 				t0 += 4
 				t1 := t0
 				t0 := r_s1
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3023
+				// @loc pt_shading.hydro:3022
 				addr_stack @t0, frame.l17
 				t0 += 8
 				t1 := t0
 				t0 := r_s0
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3024
+				// @loc pt_shading.hydro:3023
 				addr_stack @t0, frame.l17
 				t0 += 48
 				t1 := t0
 				t0 := r_s3
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3025
+				// @loc pt_shading.hydro:3024
 				addr_stack @t0, frame.l17
 				t0 += 80
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3026
+				// @loc pt_shading.hydro:3025
 				addr_stack @t0, frame.l17
 				t0 += 112
 				mem64[stack + frame.e0] = t0
@@ -37315,7 +37307,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3027
+				// @loc pt_shading.hydro:3026
 				addr_stack @t0, frame.l17
 				t0 += 116
 				mem64[stack + frame.e0] = t0
@@ -37331,7 +37323,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3028
+				// @loc pt_shading.hydro:3027
 				addr_stack @t0, frame.l17
 				t0 += 120
 				mem64[stack + frame.e0] = t0
@@ -37347,7 +37339,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3029
+				// @loc pt_shading.hydro:3028
 				addr_stack @t0, frame.l17
 				t0 += 124
 				mem64[stack + frame.e0] = t0
@@ -37363,7 +37355,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3030
+				// @loc pt_shading.hydro:3029
 				addr_stack @t0, frame.l17
 				t0 += 128
 				mem64[stack + frame.e0] = t0
@@ -37400,7 +37392,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3031
+				// @loc pt_shading.hydro:3030
 				addr_stack @t0, frame.l17
 				t0 += 136
 				mem64[stack + frame.e0] = t0
@@ -37409,7 +37401,7 @@ contract _hydro_cb_149
 				t0 &= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3032
+				// @loc pt_shading.hydro:3031
 				addr_stack @t0, frame.l17
 				t0 += 144
 				mem64[stack + frame.e0] = t0
@@ -37419,7 +37411,7 @@ contract _hydro_cb_149
 				t0 &= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3033
+				// @loc pt_shading.hydro:3032
 				addr_stack @t0, frame.l17
 				t0 += 152
 				mem64[stack + frame.e0] = t0
@@ -37429,7 +37421,7 @@ contract _hydro_cb_149
 				t0 &= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3034
+				// @loc pt_shading.hydro:3033
 				addr_stack @t0, frame.l17
 				t0 += 12
 				mem64[stack + frame.e0] = t0
@@ -37440,14 +37432,14 @@ contract _hydro_cb_149
 				t0:32 := r0:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3035
+				// @loc pt_shading.hydro:3034
 				addr_stack @t0, frame.l17
 				a0 := t0
 				invoke _fx_dispatch
-				// @loc pt_shading.hydro:3036
+				// @loc pt_shading.hydro:3035
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc pt_shading.hydro:3011
+				// @loc pt_shading.hydro:3010
 				a0 := r_s2
 				t0 = mem64[stack + frame.l9]
 				a1 := t0
@@ -37467,23 +37459,23 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local _combined_worker jobp *PtFxJob pt_shading.hydro 3039 1 0 0 8 7
-	// @hydro-local _combined_worker ctxp *PtFxCtx pt_shading.hydro 3039 0 0 8 8 3
-	// @hydro-local _combined_worker w u32 pt_shading.hydro 3040 1 1 0 4 6
-	// @hydro-local _combined_worker h u32 pt_shading.hydro 3041 0 0 16 4 2
-	// @hydro-local _combined_worker nw u32 pt_shading.hydro 3042 1 3 0 4 6
-	// @hydro-local _combined_worker wid u64 pt_shading.hydro 3043 1 2 0 8 6
-	// @hydro-local _combined_worker nu u64 pt_shading.hydro 3044 1 3 0 8 6
-	// @hydro-local _combined_worker y0 u32 pt_shading.hydro 3045 1 4 0 4 6
-	// @hydro-local _combined_worker y1 u32 pt_shading.hydro 3046 0 0 24 4 2
-	// @hydro-local _combined_worker x0 u32 pt_shading.hydro 3047 0 0 32 4 2
-	// @hydro-local _combined_worker x1 u32 pt_shading.hydro 3048 1 2 0 4 6
-	// @hydro-local _combined_worker bytes u64 pt_shading.hydro 3051 1 2 0 8 6
-	// @hydro-local _combined_worker off u64 pt_shading.hydro 3052 1 1 0 8 6
-	// @hydro-local _combined_worker dst_u u64 pt_shading.hydro 3053 1 3 0 8 6
-	// @hydro-local _combined_worker src_u u64 pt_shading.hydro 3054 1 1 0 8 6
-	// @hydro-local _combined_worker _cp *u8 pt_shading.hydro 3055 0 0 40 8 2
-	// @loc pt_shading.hydro:3039
+	// @hydro-local _combined_worker jobp *PtFxJob pt_shading.hydro 3038 1 0 0 8 7
+	// @hydro-local _combined_worker ctxp *PtFxCtx pt_shading.hydro 3038 0 0 8 8 3
+	// @hydro-local _combined_worker w u32 pt_shading.hydro 3039 1 1 0 4 6
+	// @hydro-local _combined_worker h u32 pt_shading.hydro 3040 0 0 16 4 2
+	// @hydro-local _combined_worker nw u32 pt_shading.hydro 3041 1 3 0 4 6
+	// @hydro-local _combined_worker wid u64 pt_shading.hydro 3042 1 2 0 8 6
+	// @hydro-local _combined_worker nu u64 pt_shading.hydro 3043 1 3 0 8 6
+	// @hydro-local _combined_worker y0 u32 pt_shading.hydro 3044 1 4 0 4 6
+	// @hydro-local _combined_worker y1 u32 pt_shading.hydro 3045 0 0 24 4 2
+	// @hydro-local _combined_worker x0 u32 pt_shading.hydro 3046 0 0 32 4 2
+	// @hydro-local _combined_worker x1 u32 pt_shading.hydro 3047 1 2 0 4 6
+	// @hydro-local _combined_worker bytes u64 pt_shading.hydro 3050 1 2 0 8 6
+	// @hydro-local _combined_worker off u64 pt_shading.hydro 3051 1 1 0 8 6
+	// @hydro-local _combined_worker dst_u u64 pt_shading.hydro 3052 1 3 0 8 6
+	// @hydro-local _combined_worker src_u u64 pt_shading.hydro 3053 1 1 0 8 6
+	// @hydro-local _combined_worker _cp *u8 pt_shading.hydro 3054 0 0 40 8 2
+	// @loc pt_shading.hydro:3038
 	align 4
 	_combined_worker:
 		do
@@ -37494,23 +37486,23 @@ contract _hydro_cb_149
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l8: u64, l9: u64, l15: u64), outargs 48, align 16
 				r_s0 := a0
 				mem64[stack + frame.l1] = a1
-				// @loc pt_shading.hydro:3040
+				// @loc pt_shading.hydro:3039
 				t0 = mem32[r_s0 + 4]
 				r_s1 := t0
-				// @loc pt_shading.hydro:3041
+				// @loc pt_shading.hydro:3040
 				t0 = mem32[r_s0 + 8]
 				mem64[stack + frame.l3] = t0
-				// @loc pt_shading.hydro:3042
+				// @loc pt_shading.hydro:3041
 				t0 = mem32[r_s0 + 12]
 				r_s3 := t0
-				// @loc pt_shading.hydro:3043
+				// @loc pt_shading.hydro:3042
 				t0 = mem64[stack + frame.l1]
 				t0 = mem64[t0 + 8]
 				r_s2 := t0
-				// @loc pt_shading.hydro:3044
+				// @loc pt_shading.hydro:3043
 				t0 := r_s3
 				r_s3 := t0
-				// @loc pt_shading.hydro:3045
+				// @loc pt_shading.hydro:3044
 				t0 = mem64[stack + frame.l3]
 				t1 := t0
 				t0 := r_s2
@@ -37530,7 +37522,7 @@ contract _hydro_cb_149
 				end
 				t0:32 := t0:32
 				r_s4 := t0
-				// @loc pt_shading.hydro:3046
+				// @loc pt_shading.hydro:3045
 				t0 := r_s2
 				t0 += 1
 				mem64[stack + frame.e0] = t0
@@ -37553,7 +37545,7 @@ contract _hydro_cb_149
 				end
 				t0:32 := t0:32
 				mem64[stack + frame.l8] = t0
-				// @loc pt_shading.hydro:3047
+				// @loc pt_shading.hydro:3046
 				t0 := r_s1
 				t1 := t0
 				t0 := r_s2
@@ -37573,7 +37565,7 @@ contract _hydro_cb_149
 				end
 				t0:32 := t0:32
 				mem64[stack + frame.l9] = t0
-				// @loc pt_shading.hydro:3048
+				// @loc pt_shading.hydro:3047
 				t0 := r_s2
 				t0 += 1
 				mem64[stack + frame.e0] = t0
@@ -37596,7 +37588,7 @@ contract _hydro_cb_149
 				end
 				t0:32 := t0:32
 				r_s2 := t0
-				// @loc pt_shading.hydro:3049
+				// @loc pt_shading.hydro:3048
 				a0 := r_s0
 				a1 = mem64[stack + frame.l1]
 				a2 := r_s4
@@ -37618,10 +37610,10 @@ contract _hydro_cb_149
 					mov x5, @t0
 				end
 				invoke _bloom_stages
-				// @loc pt_shading.hydro:3050
+				// @loc pt_shading.hydro:3049
 				a0 := r_s0
 				invoke _fx_barrier
-				// @loc pt_shading.hydro:3051
+				// @loc pt_shading.hydro:3050
 				t0 = mem64[stack + frame.l8]
 				t0:32 -= r_s4:32
 				mem64[stack + frame.e0] = t0
@@ -37632,7 +37624,7 @@ contract _hydro_cb_149
 				t1 = 12
 				t0 *= t1
 				r_s2 := t0
-				// @loc pt_shading.hydro:3052
+				// @loc pt_shading.hydro:3051
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -37642,15 +37634,15 @@ contract _hydro_cb_149
 				t1 = 12
 				t0 *= t1
 				r_s1 := t0
-				// @loc pt_shading.hydro:3053
+				// @loc pt_shading.hydro:3052
 				t0 = mem64[r_s0 + 80]
 				t0 += r_s1
 				r_s3 := t0
-				// @loc pt_shading.hydro:3054
+				// @loc pt_shading.hydro:3053
 				t0 = mem64[r_s0 + 48]
 				t0 += r_s1
 				r_s1 := t0
-				// @loc pt_shading.hydro:3055
+				// @loc pt_shading.hydro:3054
 				t0 := r_s3
 				a0 := t0
 				t0 := r_s1
@@ -37660,10 +37652,10 @@ contract _hydro_cb_149
 				invoke smem.copy
 				t0 := r0
 				mem64[stack + frame.l15] = t0
-				// @loc pt_shading.hydro:3056
+				// @loc pt_shading.hydro:3055
 				a0 := r_s0
 				invoke _fx_barrier
-				// @loc pt_shading.hydro:3057
+				// @loc pt_shading.hydro:3056
 				a0 := r_s0
 				a1 = mem64[stack + frame.l1]
 				t0 := r_s4
@@ -37676,39 +37668,39 @@ contract _hydro_cb_149
 			ret
 		end
 
-	// @hydro-local hdr_bloom_lens_apply hdr_rgb *f32 pt_shading.hydro 3061 0 0 24 8 3
-	// @hydro-local hdr_bloom_lens_apply w u32 pt_shading.hydro 3062 1 1 0 4 7
-	// @hydro-local hdr_bloom_lens_apply h u32 pt_shading.hydro 3063 1 0 0 4 7
-	// @hydro-local hdr_bloom_lens_apply bloom_strength f64 pt_shading.hydro 3064 0 0 32 8 3
-	// @hydro-local hdr_bloom_lens_apply bloom_threshold f64 pt_shading.hydro 3065 0 0 40 8 3
-	// @hydro-local hdr_bloom_lens_apply cfg const*PtLensCfg pt_shading.hydro 3066 1 2 0 8 7
-	// @hydro-local hdr_bloom_lens_apply lst f64 pt_shading.hydro 3071 0 0 48 8 2
-	// @hydro-local hdr_bloom_lens_apply ltan f64 pt_shading.hydro 3072 0 0 56 8 2
-	// @hydro-local hdr_bloom_lens_apply lseed u64 pt_shading.hydro 3073 0 0 64 8 2
-	// @hydro-local hdr_bloom_lens_apply s f64 pt_shading.hydro 3080 0 0 72 8 2
-	// @hydro-local hdr_bloom_lens_apply thr f64 pt_shading.hydro 3081 0 0 80 8 2
-	// @hydro-local hdr_bloom_lens_apply st f64 pt_shading.hydro 3085 0 0 88 8 2
-	// @hydro-local hdr_bloom_lens_apply tanf f64 pt_shading.hydro 3087 0 0 96 8 2
-	// @hydro-local hdr_bloom_lens_apply n64 u64 pt_shading.hydro 3091 1 2 0 8 6
-	// @hydro-local hdr_bloom_lens_apply bytes64 u64 pt_shading.hydro 3095 1 2 0 8 6
-	// @hydro-local hdr_bloom_lens_apply buf_a *u8 pt_shading.hydro 3096 0 0 104 8 2
-	// @hydro-local hdr_bloom_lens_apply _fa i64 pt_shading.hydro 3101 0 0 112 8 2
-	// @hydro-local hdr_bloom_lens_apply buf_b *u8 pt_shading.hydro 3103 0 0 120 8 2
-	// @hydro-local hdr_bloom_lens_apply _fb i64 pt_shading.hydro 3108 0 0 128 8 2
-	// @hydro-local hdr_bloom_lens_apply scratch *u8 pt_shading.hydro 3110 0 0 136 8 2
-	// @hydro-local hdr_bloom_lens_apply _fs i64 pt_shading.hydro 3115 0 0 144 8 2
-	// @hydro-local hdr_bloom_lens_apply minwh u32 pt_shading.hydro 3117 1 3 0 4 6
-	// @hydro-local hdr_bloom_lens_apply base_r u32 pt_shading.hydro 3119 1 3 0 4 6
-	// @hydro-local hdr_bloom_lens_apply r1 u32 pt_shading.hydro 3121 0 0 152 4 2
-	// @hydro-local hdr_bloom_lens_apply r2 u32 pt_shading.hydro 3122 1 4 0 4 6
-	// @hydro-local hdr_bloom_lens_apply r3 u32 pt_shading.hydro 3124 0 0 160 4 2
-	// @hydro-local hdr_bloom_lens_apply lim u32 pt_shading.hydro 3126 1 3 0 4 6
-	// @hydro-local hdr_bloom_lens_apply lim_w u32 pt_shading.hydro 3128 0 0 168 4 2
-	// @hydro-local hdr_bloom_lens_apply ca f64 pt_shading.hydro 3131 0 0 176 8 2
-	// @hydro-local hdr_bloom_lens_apply sr64 f64 pt_shading.hydro 3132 0 0 184 8 2
-	// @hydro-local hdr_bloom_lens_apply sb64 f64 pt_shading.hydro 3133 0 0 192 8 2
-	// @hydro-local hdr_bloom_lens_apply job PtFxJob pt_shading.hydro 3135 0 0 200 160 2
-	// @loc pt_shading.hydro:3060
+	// @hydro-local hdr_bloom_lens_apply hdr_rgb *f32 pt_shading.hydro 3060 0 0 24 8 3
+	// @hydro-local hdr_bloom_lens_apply w u32 pt_shading.hydro 3061 1 1 0 4 7
+	// @hydro-local hdr_bloom_lens_apply h u32 pt_shading.hydro 3062 1 0 0 4 7
+	// @hydro-local hdr_bloom_lens_apply bloom_strength f64 pt_shading.hydro 3063 0 0 32 8 3
+	// @hydro-local hdr_bloom_lens_apply bloom_threshold f64 pt_shading.hydro 3064 0 0 40 8 3
+	// @hydro-local hdr_bloom_lens_apply cfg const*PtLensCfg pt_shading.hydro 3065 1 2 0 8 7
+	// @hydro-local hdr_bloom_lens_apply lst f64 pt_shading.hydro 3070 0 0 48 8 2
+	// @hydro-local hdr_bloom_lens_apply ltan f64 pt_shading.hydro 3071 0 0 56 8 2
+	// @hydro-local hdr_bloom_lens_apply lseed u64 pt_shading.hydro 3072 0 0 64 8 2
+	// @hydro-local hdr_bloom_lens_apply s f64 pt_shading.hydro 3079 0 0 72 8 2
+	// @hydro-local hdr_bloom_lens_apply thr f64 pt_shading.hydro 3080 0 0 80 8 2
+	// @hydro-local hdr_bloom_lens_apply st f64 pt_shading.hydro 3084 0 0 88 8 2
+	// @hydro-local hdr_bloom_lens_apply tanf f64 pt_shading.hydro 3086 0 0 96 8 2
+	// @hydro-local hdr_bloom_lens_apply n64 u64 pt_shading.hydro 3090 1 2 0 8 6
+	// @hydro-local hdr_bloom_lens_apply bytes64 u64 pt_shading.hydro 3094 1 2 0 8 6
+	// @hydro-local hdr_bloom_lens_apply buf_a *u8 pt_shading.hydro 3095 0 0 104 8 2
+	// @hydro-local hdr_bloom_lens_apply _fa i64 pt_shading.hydro 3100 0 0 112 8 2
+	// @hydro-local hdr_bloom_lens_apply buf_b *u8 pt_shading.hydro 3102 0 0 120 8 2
+	// @hydro-local hdr_bloom_lens_apply _fb i64 pt_shading.hydro 3107 0 0 128 8 2
+	// @hydro-local hdr_bloom_lens_apply scratch *u8 pt_shading.hydro 3109 0 0 136 8 2
+	// @hydro-local hdr_bloom_lens_apply _fs i64 pt_shading.hydro 3114 0 0 144 8 2
+	// @hydro-local hdr_bloom_lens_apply minwh u32 pt_shading.hydro 3116 1 3 0 4 6
+	// @hydro-local hdr_bloom_lens_apply base_r u32 pt_shading.hydro 3118 1 3 0 4 6
+	// @hydro-local hdr_bloom_lens_apply r1 u32 pt_shading.hydro 3120 0 0 152 4 2
+	// @hydro-local hdr_bloom_lens_apply r2 u32 pt_shading.hydro 3121 1 4 0 4 6
+	// @hydro-local hdr_bloom_lens_apply r3 u32 pt_shading.hydro 3123 0 0 160 4 2
+	// @hydro-local hdr_bloom_lens_apply lim u32 pt_shading.hydro 3125 1 3 0 4 6
+	// @hydro-local hdr_bloom_lens_apply lim_w u32 pt_shading.hydro 3127 0 0 168 4 2
+	// @hydro-local hdr_bloom_lens_apply ca f64 pt_shading.hydro 3130 0 0 176 8 2
+	// @hydro-local hdr_bloom_lens_apply sr64 f64 pt_shading.hydro 3131 0 0 184 8 2
+	// @hydro-local hdr_bloom_lens_apply sb64 f64 pt_shading.hydro 3132 0 0 192 8 2
+	// @hydro-local hdr_bloom_lens_apply job PtFxJob pt_shading.hydro 3134 0 0 200 160 2
+	// @loc pt_shading.hydro:3059
 	align 4
 	hdr_bloom_lens_apply:
 		do
@@ -37734,7 +37726,7 @@ contract _hydro_cb_149
 				r_s1:32 := a1:32
 				r_s0:32 := a2:32
 				mem64[stack + frame.l3] = a3
-				// @loc pt_shading.hydro:3068
+				// @loc pt_shading.hydro:3067
 				t0 = mem64[stack + frame.l0]
 				if t0 == 0 then
 					goto .L535
@@ -37749,12 +37741,12 @@ contract _hydro_cb_149
 					goto .L534
 				end
 				.L535:
-				// @loc pt_shading.hydro:3069
+				// @loc pt_shading.hydro:3068
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L533
 				.L534:
-				// @loc pt_shading.hydro:3071
+				// @loc pt_shading.hydro:3070
 				t0 = mem64[r_s2]
 				if_arch aarch64
 					fmov d0, @t0
@@ -37767,7 +37759,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3072
+				// @loc pt_shading.hydro:3071
 				t0 = mem64[r_s2 + 8]
 				if_arch aarch64
 					fmov d0, @t0
@@ -37780,10 +37772,10 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3073
+				// @loc pt_shading.hydro:3072
 				t0 = mem64[r_s2 + 16]
 				mem64[stack + frame.l8] = t0
-				// @loc pt_shading.hydro:3074
+				// @loc pt_shading.hydro:3073
 				a0 = mem64[stack + frame.l6]
 				invoke _f64_bits
 				t0 := r0
@@ -37822,7 +37814,7 @@ contract _hydro_cb_149
 					jb .L536
 				end
 				.L537:
-				// @loc pt_shading.hydro:3075
+				// @loc pt_shading.hydro:3074
 				a0 = mem64[stack + frame.l0]
 				a1 := r_s1
 				a2 := r_s0
@@ -37838,7 +37830,7 @@ contract _hydro_cb_149
 				invoke hdr_bloom_apply
 				goto .L533
 				.L536:
-				// @loc pt_shading.hydro:3077
+				// @loc pt_shading.hydro:3076
 				a0 = mem64[stack + frame.l3]
 				invoke _f64_bits
 				t0 := r0
@@ -37877,7 +37869,7 @@ contract _hydro_cb_149
 					jb .L539
 				end
 				.L540:
-				// @loc pt_shading.hydro:3078
+				// @loc pt_shading.hydro:3077
 				a0 = mem64[stack + frame.l0]
 				a1 := r_s1
 				a2 := r_s0
@@ -37901,7 +37893,7 @@ contract _hydro_cb_149
 				invoke hdr_lens_apply
 				goto .L533
 				.L539:
-				// @loc pt_shading.hydro:3080
+				// @loc pt_shading.hydro:3079
 				a0 = mem64[stack + frame.l3]
 				a1 = 0
 				movi @a2, 4607182418800017408
@@ -37919,7 +37911,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3081
+				// @loc pt_shading.hydro:3080
 				addr_stack @t1, frame.l4
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -37932,7 +37924,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3082
+				// @loc pt_shading.hydro:3081
 				a0 = mem64[stack + frame.l10]
 				invoke _f64_bits
 				t0 := r0
@@ -37971,7 +37963,7 @@ contract _hydro_cb_149
 					jbe .L543
 				end
 				.L544:
-				// @loc pt_shading.hydro:3083
+				// @loc pt_shading.hydro:3082
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -37984,7 +37976,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L543:
-				// @loc pt_shading.hydro:3085
+				// @loc pt_shading.hydro:3084
 				addr_stack @t1, frame.l6
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -37997,7 +37989,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3086
+				// @loc pt_shading.hydro:3085
 				addr_stack @t1, frame.l11
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -38030,7 +38022,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L546:
-				// @loc pt_shading.hydro:3087
+				// @loc pt_shading.hydro:3086
 				addr_stack @t1, frame.l7
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -38043,7 +38035,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3088
+				// @loc pt_shading.hydro:3087
 				a0 = mem64[stack + frame.l12]
 				invoke _f64_bits
 				t0 := r0
@@ -38082,7 +38074,7 @@ contract _hydro_cb_149
 					jb .L547
 				end
 				.L548:
-				// @loc pt_shading.hydro:3089
+				// @loc pt_shading.hydro:3088
 				movi @t0, 4601778099247172813
 				if_arch aarch64
 					fmov d0, @t0
@@ -38096,7 +38088,7 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L547:
-				// @loc pt_shading.hydro:3091
+				// @loc pt_shading.hydro:3090
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -38104,45 +38096,45 @@ contract _hydro_cb_149
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
 				r_s2 := t0
-				// @loc pt_shading.hydro:3092
+				// @loc pt_shading.hydro:3091
 				movi @t0, 768614336404564650
 				if r_s2 >u t0 then
-					// @loc pt_shading.hydro:3093
+					// @loc pt_shading.hydro:3092
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L533
 				end
-				// @loc pt_shading.hydro:3095
+				// @loc pt_shading.hydro:3094
 				t0 := r_s2
 				t1 = 12
 				t0 *= t1
 				r_s2 := t0
-				// @loc pt_shading.hydro:3096
+				// @loc pt_shading.hydro:3095
 				t0 := r_s2
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				mem64[stack + frame.l15] = t0
-				// @loc pt_shading.hydro:3097
+				// @loc pt_shading.hydro:3096
 				if t0 == 0 then
-					// @loc pt_shading.hydro:3098
+					// @loc pt_shading.hydro:3097
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L533
 				end
-				// @loc pt_shading.hydro:3103
+				// @loc pt_shading.hydro:3102
 				t0 := r_s2
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				mem64[stack + frame.l17] = t0
-				// @loc pt_shading.hydro:3104
+				// @loc pt_shading.hydro:3103
 				if t0 == 0 then
-					// @loc pt_shading.hydro:3105
+					// @loc pt_shading.hydro:3104
 					movi @t0, 18446744073709551615
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc pt_shading.hydro:3101
+					// @loc pt_shading.hydro:3100
 					a0 = mem64[stack + frame.l15]
 					t0 := r_s2
 					a1 := t0
@@ -38152,26 +38144,26 @@ contract _hydro_cb_149
 					r0 = mem64[stack + frame.dr0]
 					goto .L533
 				end
-				// @loc pt_shading.hydro:3110
+				// @loc pt_shading.hydro:3109
 				t0 := r_s2
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
 				mem64[stack + frame.l19] = t0
-				// @loc pt_shading.hydro:3111
+				// @loc pt_shading.hydro:3110
 				if t0 == 0 then
-					// @loc pt_shading.hydro:3112
+					// @loc pt_shading.hydro:3111
 					movi @t0, 18446744073709551615
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc pt_shading.hydro:3108
+					// @loc pt_shading.hydro:3107
 					a0 = mem64[stack + frame.l17]
 					t0 := r_s2
 					a1 := t0
 					invoke vm.free
 					t0 := r0
 					mem64[stack + frame.l18] = t0
-					// @loc pt_shading.hydro:3101
+					// @loc pt_shading.hydro:3100
 					a0 = mem64[stack + frame.l15]
 					t0 := r_s2
 					a1 := t0
@@ -38181,69 +38173,69 @@ contract _hydro_cb_149
 					r0 = mem64[stack + frame.dr0]
 					goto .L533
 				end
-				// @loc pt_shading.hydro:3117
+				// @loc pt_shading.hydro:3116
 				r_s3 := r_s1
-				// @loc pt_shading.hydro:3118
+				// @loc pt_shading.hydro:3117
 				if r_s0 <u r_s3 then
 					r_s3 := r_s0
 				end
-				// @loc pt_shading.hydro:3119
+				// @loc pt_shading.hydro:3118
 				t0 := r_s3
 				t0 >>= 6
 				r_s3 := t0
-				// @loc pt_shading.hydro:3120
+				// @loc pt_shading.hydro:3119
 				if r_s3 <u 1 then
 					r_s3 = 1
 				end
-				// @loc pt_shading.hydro:3121
+				// @loc pt_shading.hydro:3120
 				t0 := r_s3
 				mem64[stack + frame.l23] = t0
-				// @loc pt_shading.hydro:3122
+				// @loc pt_shading.hydro:3121
 				t0 := r_s3
 				t1 = 3
 				t0:32 *= t1:32
 				r_s4 := t0
-				// @loc pt_shading.hydro:3123
+				// @loc pt_shading.hydro:3122
 				t0 = mem64[stack + frame.l23]
 				if r_s4 <=u t0 then
 					t0 = mem64[stack + frame.l23]
 					t0:32 += 1
 					r_s4 := t0
 				end
-				// @loc pt_shading.hydro:3124
+				// @loc pt_shading.hydro:3123
 				t0 := r_s3
 				t1 = 7
 				t0:32 *= t1:32
 				mem64[stack + frame.l25] = t0
-				// @loc pt_shading.hydro:3125
+				// @loc pt_shading.hydro:3124
 				if t0 <=u r_s4 then
 					t0 := r_s4
 					t0:32 += 1
 					mem64[stack + frame.l25] = t0
 				end
-				// @loc pt_shading.hydro:3126
+				// @loc pt_shading.hydro:3125
 				t0 := r_s0
 				t0 >>= 2
 				r_s3 := t0
-				// @loc pt_shading.hydro:3127
+				// @loc pt_shading.hydro:3126
 				if r_s3 <u 1 then
 					r_s3 = 1
 				end
-				// @loc pt_shading.hydro:3128
+				// @loc pt_shading.hydro:3127
 				t0 := r_s1
 				t0 >>= 2
 				mem64[stack + frame.l27] = t0
-				// @loc pt_shading.hydro:3129
+				// @loc pt_shading.hydro:3128
 				if t0 <u 1 then
 					t0 = 1
 					mem64[stack + frame.l27] = t0
 				end
-				// @loc pt_shading.hydro:3130
+				// @loc pt_shading.hydro:3129
 				t0 = mem64[stack + frame.l27]
 				if r_s3 >u t0 then
 					r_s3 = mem64[stack + frame.l27]
 				end
-				// @loc pt_shading.hydro:3131
+				// @loc pt_shading.hydro:3130
 				movi @t0, 4581421828931458171
 				if_arch aarch64
 					fmov d0, @t0
@@ -38267,7 +38259,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3132
+				// @loc pt_shading.hydro:3131
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -38291,7 +38283,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3133
+				// @loc pt_shading.hydro:3132
 				movi @t0, 4607182418800017408
 				if_arch aarch64
 					fmov d0, @t0
@@ -38315,7 +38307,7 @@ contract _hydro_cb_149
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc pt_shading.hydro:3134
+				// @loc pt_shading.hydro:3133
 				addr_stack @t1, frame.l30
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -38348,52 +38340,52 @@ contract _hydro_cb_149
 					movsd [@t1], xmm0
 				end
 				.L550:
+				// @loc pt_shading.hydro:3134
 				// @loc pt_shading.hydro:3135
-				// @loc pt_shading.hydro:3136
 				addr_stack @t0, frame.l31
 				t1 := t0
 				t0 = 3
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3137
+				// @loc pt_shading.hydro:3136
 				addr_stack @t0, frame.l31
 				t0 += 4
 				t1 := t0
 				t0 := r_s1
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3138
+				// @loc pt_shading.hydro:3137
 				addr_stack @t0, frame.l31
 				t0 += 8
 				t1 := t0
 				t0 := r_s0
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3139
+				// @loc pt_shading.hydro:3138
 				addr_stack @t0, frame.l31
 				t0 += 48
 				t1 := t0
 				t0 = mem64[stack + frame.l0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3140
+				// @loc pt_shading.hydro:3139
 				addr_stack @t0, frame.l31
 				t0 += 64
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l15]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3141
+				// @loc pt_shading.hydro:3140
 				addr_stack @t0, frame.l31
 				t0 += 72
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l17]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3142
+				// @loc pt_shading.hydro:3141
 				addr_stack @t0, frame.l31
 				t0 += 80
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l19]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3143
+				// @loc pt_shading.hydro:3142
 				addr_stack @t0, frame.l31
 				t0 += 88
 				mem64[stack + frame.e0] = t0
@@ -38409,7 +38401,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3144
+				// @loc pt_shading.hydro:3143
 				addr_stack @t0, frame.l31
 				t0 += 92
 				mem64[stack + frame.e0] = t0
@@ -38425,25 +38417,25 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3145
+				// @loc pt_shading.hydro:3144
 				addr_stack @t0, frame.l31
 				t0 += 96
 				t1 := t0
 				t0 = mem64[stack + frame.l23]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3146
+				// @loc pt_shading.hydro:3145
 				addr_stack @t0, frame.l31
 				t0 += 100
 				t1 := t0
 				t0 := r_s4
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3147
+				// @loc pt_shading.hydro:3146
 				addr_stack @t0, frame.l31
 				t0 += 104
 				t1 := t0
 				t0 = mem64[stack + frame.l25]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3148
+				// @loc pt_shading.hydro:3147
 				addr_stack @t0, frame.l31
 				t0 += 112
 				mem64[stack + frame.e0] = t0
@@ -38459,7 +38451,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3149
+				// @loc pt_shading.hydro:3148
 				addr_stack @t0, frame.l31
 				t0 += 116
 				mem64[stack + frame.e0] = t0
@@ -38475,7 +38467,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3150
+				// @loc pt_shading.hydro:3149
 				addr_stack @t0, frame.l31
 				t0 += 120
 				mem64[stack + frame.e0] = t0
@@ -38491,7 +38483,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3151
+				// @loc pt_shading.hydro:3150
 				addr_stack @t0, frame.l31
 				t0 += 124
 				mem64[stack + frame.e0] = t0
@@ -38507,7 +38499,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3152
+				// @loc pt_shading.hydro:3151
 				addr_stack @t0, frame.l31
 				t0 += 128
 				mem64[stack + frame.e0] = t0
@@ -38544,7 +38536,7 @@ contract _hydro_cb_149
 				end
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3153
+				// @loc pt_shading.hydro:3152
 				addr_stack @t0, frame.l31
 				t0 += 136
 				mem64[stack + frame.e0] = t0
@@ -38553,7 +38545,7 @@ contract _hydro_cb_149
 				t0 &= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3154
+				// @loc pt_shading.hydro:3153
 				addr_stack @t0, frame.l31
 				t0 += 144
 				mem64[stack + frame.e0] = t0
@@ -38563,7 +38555,7 @@ contract _hydro_cb_149
 				t0 &= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3155
+				// @loc pt_shading.hydro:3154
 				addr_stack @t0, frame.l31
 				t0 += 152
 				mem64[stack + frame.e0] = t0
@@ -38573,7 +38565,7 @@ contract _hydro_cb_149
 				t0 &= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc pt_shading.hydro:3156
+				// @loc pt_shading.hydro:3155
 				addr_stack @t0, frame.l31
 				t0 += 12
 				mem64[stack + frame.e0] = t0
@@ -38584,28 +38576,28 @@ contract _hydro_cb_149
 				t0:32 := r0:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc pt_shading.hydro:3157
+				// @loc pt_shading.hydro:3156
 				addr_stack @t0, frame.l31
 				a0 := t0
 				invoke _fx_dispatch
-				// @loc pt_shading.hydro:3158
+				// @loc pt_shading.hydro:3157
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc pt_shading.hydro:3115
+				// @loc pt_shading.hydro:3114
 				a0 = mem64[stack + frame.l19]
 				t0 := r_s2
 				a1 := t0
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l20] = t0
-				// @loc pt_shading.hydro:3108
+				// @loc pt_shading.hydro:3107
 				a0 = mem64[stack + frame.l17]
 				t0 := r_s2
 				a1 := t0
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l18] = t0
-				// @loc pt_shading.hydro:3101
+				// @loc pt_shading.hydro:3100
 				a0 = mem64[stack + frame.l15]
 				t0 := r_s2
 				a1 := t0
@@ -38614,21 +38606,21 @@ contract _hydro_cb_149
 				mem64[stack + frame.l16] = t0
 				r0 = mem64[stack + frame.dr0]
 				goto .L533
-				// @loc pt_shading.hydro:3115
+				// @loc pt_shading.hydro:3114
 				a0 = mem64[stack + frame.l19]
 				t0 := r_s2
 				a1 := t0
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l20] = t0
-				// @loc pt_shading.hydro:3108
+				// @loc pt_shading.hydro:3107
 				a0 = mem64[stack + frame.l17]
 				t0 := r_s2
 				a1 := t0
 				invoke vm.free
 				t0 := r0
 				mem64[stack + frame.l18] = t0
-				// @loc pt_shading.hydro:3101
+				// @loc pt_shading.hydro:3100
 				a0 = mem64[stack + frame.l15]
 				t0 := r_s2
 				a1 := t0
@@ -38644,8 +38636,8 @@ contract _hydro_cb_149
 
 	// @hydro-provenance v1
 	// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-	// @hydro-input kind=asm path=pt_fast.asm ver=1.0.0 blake3=0efd2a063163b78768bb6d16903a05959da47c35e962438b5a28fe963ffae796
-	// @hydro-input kind=hydro path=pt_shading.hydro ver=1.0.0 blake3=7007a7d76b3e953e6c8e2659d0d02c0eb67ae278a9e695693ebeb41f20587a92
+	// @hydro-input kind=asm path=pt_fast.asm ver=1.0.0 blake3=c416d4f921c09f31dcdacfdeba6917d8d5d3bb96397fa43620b19008a4f02008
+	// @hydro-input kind=hydro path=pt_shading.hydro ver=1.0.0 blake3=a47c0b4ffbb443e3d37fdc7a2a805a18be733dddedb66a356ca65696a5318d8c
 	// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 	// @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=608c5233af7a15885bf147a7730c5dd30b9a0789d99f6e869b136f9c3cc18d9f
 	// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=68906101a9837d13835a955c0d5c460b5a3500f70147502cb0dc6879bec129ad
@@ -38653,6 +38645,6 @@ contract _hydro_cb_149
 	// @hydro-input kind=asm path=std/math/noise.asm ver=1.0.0 blake3=8fd1f0bdbd09f1f567f7fc73d45e27dd92b6c60e8fe2900c35fd49cc97a88528
 	// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 	// @hydro-input kind=asm path=std/os/sync_linux.asm ver=1.0.0 blake3=dbde987dd7d403c5aab8568f24e53321c5f71b364e2d398393fc6f546fc3f217
-	// @hydro-input kind=asm path=std/os/thread_linux.asm ver=1.0.0 blake3=221f16b6c391189836eda94c29f520c76f148ba1548050538df68d05f8a5b631
+	// @hydro-input kind=asm path=std/os/thread_linux.asm ver=1.0.0 blake3=3b686e8bbb822a259c1f5bf2a66a53ae73dd48c36f522443b54a62b23d29d2f3
 	// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
 	// @hydro-provenance-end
