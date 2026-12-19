@@ -40,6 +40,14 @@ contract _verify_gpu_tex
 	stack_net 0
 end
 
+contract _test_multi_mat_tri_tags
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
 contract run_tests
 	inputs    none
 	outputs   abi.ret0
@@ -290,6 +298,241 @@ _verify_gpu_tex:
 					end
 				end
 			end
+		end
+		ret
+	end
+
+// _test_multi_mat_tri_tags(arg0=*EditMesh, arg1=*mesh_arr, arg2=*ByteBuf) -> ret0=0 ok | !=0 err
+// Verifies Issue #3: EditMesh.tri_tags multi-material bucketing -> MEX_SEC_MATS + MDESC + import_mexb round-trip.
+align 4
+_test_multi_mat_tri_tags:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sec: u8[48], mexb_len: u64, c0: u64, c1: u64, c2: u64, rc: u64), align 16
+			let ma @ abi.s0, arr @ abi.s1, bbp @ abi.s2, ptr @ abi.s3, idx @ abi.s4
+			ma = a0
+			arr = a1
+			bbp = a2
+			t0 = 0
+			mem64[stack + frame.rc] = t0
+
+			// Assign interleaved material tags [0, 2, 1, 0, 2, 1, 0, 2, 1, 0, 2, 1] to the 12 box triangles
+			ptr = mem64[ma + abi0.EditMesh.tri_tags]
+			if ptr == 0 then
+				t0 = 199
+				mem64[stack + frame.rc] = t0
+			else
+				idx = 0
+				a3 = 0
+				while idx <u 12 do
+					if a3 == 0 then
+						t0 = 0
+						a3 = 1
+					elseif a3 == 1 then
+						t0 = 2
+						a3 = 2
+					else
+						t0 = 1
+						a3 = 0
+					end
+					t1 = idx
+					t1 <<= 1
+					mem16[ptr + t1] = t0
+					idx += 1
+				end
+			end
+
+			// Export .mexb
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				a0 = bbp
+				addr @a1, g_mexb_buf
+				movi @a2, 65536
+				invoke bb.init
+				a0 = arr
+				a1 = 1
+				a2 = bbp
+				invoke cmex.export_mexb
+				if r0 ~= 0 then
+					t0 = 200
+					mem64[stack + frame.rc] = t0
+				else
+					a0 = bbp
+					invoke bb.len
+					mem64[stack + frame.mexb_len] = r0
+					if r0 == 0 then
+						t0 = 201
+						mem64[stack + frame.rc] = t0
+					end
+				end
+			end
+
+			// Validate .mexb
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @a0, g_mexb_buf
+				a1 = mem64[stack + frame.mexb_len]
+				addr @a2, g_scratch
+				movi @a3, 262144
+				invoke mex_core.mex_validate_mexb
+				t0 = sext32(r0)
+				if t0 ~= mex_core.MEX_OK then
+					t0 = 202
+					mem64[stack + frame.rc] = t0
+				end
+			end
+
+			// Verify MEX_SEC_MATS reports material_count == 3
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @a0, g_mexb_buf
+				a1 = mem64[stack + frame.mexb_len]
+				a2 = mex_core.MEX_SEC_MATS
+				addr_stack @a3, frame.sec
+				invoke mex_core.mex_find_section
+				t0 = sext32(r0)
+				if t0 ~= mex_core.MEX_OK then
+					t0 = 203
+					mem64[stack + frame.rc] = t0
+				else
+					addr @ptr, g_mexb_buf
+					t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+					ptr += t0
+					t0 = mem32[ptr + mex_mat.MexMatSectionHeader.material_count]
+					if t0 ~= 3 then
+						t0 = 204
+						mem64[stack + frame.rc] = t0
+					end
+				end
+			end
+
+			// Verify MEX_SEC_MDESC meshlets carry material IDs 0, 1, and 2 (bitmask == 7)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @a0, g_mexb_buf
+				a1 = mem64[stack + frame.mexb_len]
+				a2 = mex_core.MEX_SEC_MDESC
+				addr_stack @a3, frame.sec
+				invoke mex_core.mex_find_section
+				t0 = sext32(r0)
+				if t0 ~= mex_core.MEX_OK then
+					t0 = 205
+					mem64[stack + frame.rc] = t0
+				else
+					addr @ptr, g_mexb_buf
+					t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+					ptr += t0
+					a2 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_count]
+					idx = 0
+					a3 = 0 // mat_mask
+					while idx <u a2 do
+						t0 = mem32[ptr + mex_core.MexMeshletDesc.chunk_and_mat]
+						t0 >>= 16
+						t0 &= 0xFFFF
+						if t0 == 0 then
+							a3 |= 1
+						elseif t0 == 1 then
+							a3 |= 2
+						elseif t0 == 2 then
+							a3 |= 4
+						else
+							t1 = 206
+							mem64[stack + frame.rc] = t1
+						end
+						ptr += mex_core.MexMeshletDesc.SIZE
+						idx += 1
+					end
+					t0 = mem64[stack + frame.rc]
+					if t0 == 0 then
+						if a3 ~= 7 then
+							t0 = 207
+							mem64[stack + frame.rc] = t0
+						end
+					end
+				end
+			end
+
+			// Re-import via cmex.import_mexb & verify tri_count == 12, tri_tags != 0, counts (4, 4, 4)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @ptr, g_rt_mexb
+				a0 = ptr
+				a1 = abi0.EditMesh.SIZE
+				invoke mem.zero
+				addr @a0, g_mexb_buf
+				a1 = mem64[stack + frame.mexb_len]
+				a2 = ptr
+				invoke cmex.import_mexb
+				if r0 ~= 0 then
+					t0 = 208
+					mem64[stack + frame.rc] = t0
+				else
+					t0 = mem32[ptr + abi0.EditMesh.tri_count]
+					if t0 ~= 12 then
+						t0 = 209
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = mem64[ptr + abi0.EditMesh.tri_tags]
+						if a0 == 0 then
+							t0 = 210
+							mem64[stack + frame.rc] = t0
+						else
+							t0 = 0
+							mem64[stack + frame.c0] = t0
+							mem64[stack + frame.c1] = t0
+							mem64[stack + frame.c2] = t0
+							idx = 0
+							while idx <u 12 do
+								t1 = idx
+								t1 <<= 1
+								t0 = mem16[a0 + t1]
+								if t0 == 0 then
+									t1 = mem64[stack + frame.c0]
+									t1 += 1
+									mem64[stack + frame.c0] = t1
+								elseif t0 == 1 then
+									t1 = mem64[stack + frame.c1]
+									t1 += 1
+									mem64[stack + frame.c1] = t1
+								elseif t0 == 2 then
+									t1 = mem64[stack + frame.c2]
+									t1 += 1
+									mem64[stack + frame.c2] = t1
+								else
+									t1 = 211
+									mem64[stack + frame.rc] = t1
+								end
+								idx += 1
+							end
+							t0 = mem64[stack + frame.rc]
+							if t0 == 0 then
+								t0 = mem64[stack + frame.c0]
+								if t0 ~= 4 then
+									t0 = 212
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem64[stack + frame.c1]
+								if t0 ~= 4 then
+									t0 = 213
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem64[stack + frame.c2]
+								if t0 ~= 4 then
+									t0 = 214
+									mem64[stack + frame.rc] = t0
+								end
+							end
+						end
+					end
+					a0 = ptr
+					invoke em.free
+				end
+			end
+
+			r0 = mem64[stack + frame.rc]
 		end
 		ret
 	end
@@ -1485,6 +1728,20 @@ run_tests:
 				mem32[ma + abi0.EditMesh.flags] = t0:32
 			end
 
+			// ================================================================
+			// Test 8 — Multi-Material tri_tags Bucketing & Round-Trip (Issue #3)
+			// ================================================================
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				a0 = ma
+				a1 = arr
+				a2 = bbp
+				invoke _test_multi_mat_tri_tags
+				if r0 ~= 0 then
+					mem64[stack + frame.rc] = r0
+				end
+			end
+
 			a0 = ma
 			invoke em.free
 
@@ -1534,7 +1791,7 @@ s_model_path:      byte "assets/model.mexb", 0
 s_blend_mask_path: byte "assets/blend_mask.tex", 0
 s_bone_root:       byte "root", 0
 s_bone_tip:        byte "tip", 0
-s_pass:            byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC4/BC5/BC7/ASTC_4X4, Multi-Layer Blend)\n"
+s_pass:            byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC4/BC5/BC7/ASTC_4X4, Multi-Layer Blend, Multi-Mat tri_tags)\n"
 s_pass_end:
 
 emit crc32c.rodata

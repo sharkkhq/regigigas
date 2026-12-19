@@ -873,11 +873,11 @@ _bytes_eq:
 		ret
 	end
 
-// @hydro-local _write_all_fd fd i64 bench_zone_core.hydro 217 1 3 0 8 7
-// @hydro-local _write_all_fd p const*u8 bench_zone_core.hydro 217 1 4 0 8 7
-// @hydro-local _write_all_fd len u64 bench_zone_core.hydro 217 1 2 0 8 7
+// @hydro-local _write_all_fd fd i64 bench_zone_core.hydro 217 0 0 16 8 3
+// @hydro-local _write_all_fd p const*u8 bench_zone_core.hydro 217 1 2 0 8 7
+// @hydro-local _write_all_fd len u64 bench_zone_core.hydro 217 1 1 0 8 7
 // @hydro-local _write_all_fd off u64 bench_zone_core.hydro 218 1 0 0 8 6
-// @hydro-local _write_all_fd n isize bench_zone_core.hydro 220 1 1 0 8 6
+// @hydro-local _write_all_fd n isize bench_zone_core.hydro 220 0 0 24 8 2
 // @loc bench_zone_core.hydro:217
 align 4
 _write_all_fd:
@@ -885,39 +885,39 @@ _write_all_fd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64), align 16
-			r_s3 := a0
-			r_s4 := a1
-			r_s2 := a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l0: u64, l4: u64), align 16
+			mem64[stack + frame.l0] = a0
+			r_s2 := a1
+			r_s1 := a2
 			// @loc bench_zone_core.hydro:218
 			r_s0 = 0
 			// @loc bench_zone_core.hydro:219
 			.L10:
-			if r_s0 >=u r_s2 then
+			if r_s0 >=u r_s1 then
 				goto .L11
 			end
 			// @loc bench_zone_core.hydro:220
-			t0 := r_s3
+			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
+			t0 := r_s2
 			t0 += r_s0
 			mem64[stack + frame.e1] = t0
-			t0 := r_s2
+			t0 := r_s1
 			t0 -= r_s0
 			a2 := t0
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke lfs.write
 			t0 := r0
-			r_s1 := t0
+			mem64[stack + frame.l4] = t0
 			// @loc bench_zone_core.hydro:221
-			if r_s1 <=s 0 then
+			if t0 <=s 0 then
 				// @loc bench_zone_core.hydro:222
 				goto .L11
 			end
 			// @loc bench_zone_core.hydro:224
-			t0 := r_s1
+			t0 = mem64[stack + frame.l4]
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
@@ -991,7 +991,7 @@ _print_nl:
 		frame save abi.lr, locals(l0: u64), align 16
 			// @loc bench_zone_core.hydro:237
 			t0 = 10
-			mem64[stack + frame.l0] = t0
+			mem8[stack + frame.l0] = t0
 			// @loc bench_zone_core.hydro:238
 			a0 = 1
 			addr_stack @t0, frame.l0
@@ -1004,8 +1004,8 @@ _print_nl:
 	end
 
 // @hydro-local _print_u64 v u64 bench_zone_core.hydro 241 1 1 0 8 7
-// @hydro-local _print_u64 buf [32]u8 bench_zone_core.hydro 242 0 0 0 32 2
-// @hydro-local _print_u64 rev [32]u8 bench_zone_core.hydro 243 0 0 32 32 2
+// @hydro-local _print_u64 buf [32]u8 bench_zone_core.hydro 242 0 0 8 32 2
+// @hydro-local _print_u64 rev [32]u8 bench_zone_core.hydro 243 0 0 40 32 2
 // @hydro-local _print_u64 n u64 bench_zone_core.hydro 244 1 0 0 8 6
 // @hydro-local _print_u64 x u64 bench_zone_core.hydro 245 1 1 0 8 6
 // @hydro-local _print_u64 d u64 bench_zone_core.hydro 252 1 2 0 8 6
@@ -1018,7 +1018,7 @@ _print_u64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l1: u8[32], l2: u8[32], e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l1: u8[32], l2: u8[32]), align 16
 			r_s1 := a0
 			// @loc bench_zone_core.hydro:242
 			// @loc bench_zone_core.hydro:243
@@ -1141,7 +1141,7 @@ _print_u64:
 // @hydro-local _print_fixed2 v100 u64 bench_zone_core.hydro 266 1 0 0 8 7
 // @hydro-local _print_fixed2 ip u64 bench_zone_core.hydro 267 1 1 0 8 6
 // @hydro-local _print_fixed2 fp u64 bench_zone_core.hydro 268 1 0 0 8 6
-// @hydro-local _print_fixed2 dot_buf [3]u8 bench_zone_core.hydro 270 0 0 0 3 2
+// @hydro-local _print_fixed2 dot_buf [3]u8 bench_zone_core.hydro 270 0 0 8 3 2
 // @loc bench_zone_core.hydro:266
 align 4
 _print_fixed2:
@@ -1150,7 +1150,7 @@ _print_fixed2:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l3: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l3: u64), align 16
 			r_s0 := a0
 			// @loc bench_zone_core.hydro:267
 			t0 := r_s0
@@ -1273,7 +1273,7 @@ _print_fixed2:
 // @hydro-local _print_fixed4 v10000 u64 bench_zone_core.hydro 278 1 0 0 8 7
 // @hydro-local _print_fixed4 ip u64 bench_zone_core.hydro 279 1 1 0 8 6
 // @hydro-local _print_fixed4 fp u64 bench_zone_core.hydro 280 1 0 0 8 6
-// @hydro-local _print_fixed4 buf [5]u8 bench_zone_core.hydro 282 0 0 0 5 2
+// @hydro-local _print_fixed4 buf [5]u8 bench_zone_core.hydro 282 0 0 8 5 2
 // @loc bench_zone_core.hydro:278
 align 4
 _print_fixed4:
@@ -1282,7 +1282,7 @@ _print_fixed4:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l3: u64, e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l3: u64), align 16
 			r_s0 := a0
 			// @loc bench_zone_core.hydro:279
 			t0 := r_s0
@@ -1671,8 +1671,7 @@ _sqrt_f64:
 		end
 		// @loc bench_zone_core.hydro:318
 		t0 := r_s8
-		t0 += 1
-		t0:32 := t0:32
+		t0:32 += 1
 		r_s8 := t0
 		goto .L27
 		.L28:
@@ -1687,14 +1686,14 @@ _sqrt_f64:
 		ret
 	end
 
-// @hydro-local _ln_f64 x f64 bench_zone_core.hydro 323 0 0 0 8 3
+// @hydro-local _ln_f64 x f64 bench_zone_core.hydro 323 0 0 8 8 3
 // @hydro-local _ln_f64 m f64 bench_zone_core.hydro 327 3 2 0 8 6
-// @hydro-local _ln_f64 k i64 bench_zone_core.hydro 328 2 3 0 8 6
+// @hydro-local _ln_f64 k i64 bench_zone_core.hydro 328 0 0 16 8 2
 // @hydro-local _ln_f64 y f64 bench_zone_core.hydro 338 3 5 0 8 6
-// @hydro-local _ln_f64 y2 f64 bench_zone_core.hydro 339 0 0 8 8 2
+// @hydro-local _ln_f64 y2 f64 bench_zone_core.hydro 339 0 0 24 8 2
 // @hydro-local _ln_f64 term f64 bench_zone_core.hydro 340 3 3 0 8 6
 // @hydro-local _ln_f64 sum f64 bench_zone_core.hydro 341 3 4 0 8 6
-// @hydro-local _ln_f64 n u32 bench_zone_core.hydro 342 2 2 0 4 6
+// @hydro-local _ln_f64 n u32 bench_zone_core.hydro 342 2 3 0 4 6
 // @loc bench_zone_core.hydro:323
 align 4
 _ln_f64:
@@ -1702,8 +1701,8 @@ _ln_f64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(l0: u64, l4: u64, e0: u64), align 16
+		let r_s8 @ abi.arg3
+		frame locals(e0: u64, l0: u64, l2: u64, l4: u64), align 16
 			mem64[stack + frame.l0] = a0
 			// @loc bench_zone_core.hydro:324
 			addr_stack @t1, frame.l0
@@ -1745,7 +1744,8 @@ _ln_f64:
 				movsd xmm2, xmm0
 			end
 			// @loc bench_zone_core.hydro:328
-			r_s8 = 0
+			t0 = 0
+			mem64[stack + frame.l2] = t0
 			// @loc bench_zone_core.hydro:329
 			.L31:
 			movi @t0, 4611686018427387904
@@ -1784,9 +1784,9 @@ _ln_f64:
 				movsd xmm2, xmm0
 			end
 			// @loc bench_zone_core.hydro:331
-			t0 := r_s8
+			t0 = mem64[stack + frame.l2]
 			t0 += 1
-			r_s8 := t0
+			mem64[stack + frame.l2] = t0
 			goto .L31
 			.L32:
 			// @loc bench_zone_core.hydro:333
@@ -1827,9 +1827,9 @@ _ln_f64:
 				movsd xmm2, xmm0
 			end
 			// @loc bench_zone_core.hydro:335
-			t0 := r_s8
+			t0 = mem64[stack + frame.l2]
 			t0 -= 1
-			r_s8 := t0
+			mem64[stack + frame.l2] = t0
 			goto .L33
 			.L34:
 			// @loc bench_zone_core.hydro:338
@@ -1932,10 +1932,10 @@ _ln_f64:
 				movsd xmm4, xmm0
 			end
 			// @loc bench_zone_core.hydro:342
-			r_s7 = 3
+			r_s8 = 3
 			// @loc bench_zone_core.hydro:343
 			.L35:
-			if r_s7 >u 21 then
+			if r_s8 >u 21 then
 				goto .L36
 			end
 			// @loc bench_zone_core.hydro:344
@@ -1961,7 +1961,7 @@ _ln_f64:
 				movsd xmm3, xmm0
 			end
 			// @loc bench_zone_core.hydro:345
-			t0 := r_s7
+			t0 := r_s8
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -2001,10 +2001,9 @@ _ln_f64:
 				movsd xmm4, xmm0
 			end
 			// @loc bench_zone_core.hydro:346
-			t0 := r_s7
-			t0 += 2
-			t0:32 := t0:32
-			r_s7 := t0
+			t0 := r_s8
+			t0:32 += 2
+			r_s8 := t0
 			goto .L35
 			.L36:
 			// @loc bench_zone_core.hydro:348
@@ -2025,7 +2024,7 @@ _ln_f64:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			t0 := r_s8
+			t0 = mem64[stack + frame.l2]
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -2613,8 +2612,7 @@ _atan_pos_f64:
 			r_s2 := t0
 			// @loc bench_zone_core.hydro:387
 			t0 := r_s0
-			t0 += 2
-			t0:32 := t0:32
+			t0:32 += 2
 			r_s0 := t0
 			goto .L43
 			.L44:
@@ -2914,21 +2912,21 @@ _clamp_u8_f64:
 		ret
 	end
 
-// @hydro-local read_proc_status_kib key const*u8 bench_zone_core.hydro 420 0 0 0 8 3
-// @hydro-local read_proc_status_kib p_path [24]u8 bench_zone_core.hydro 421 0 0 8 24 2
+// @hydro-local read_proc_status_kib key const*u8 bench_zone_core.hydro 420 0 0 24 8 3
+// @hydro-local read_proc_status_kib p_path [24]u8 bench_zone_core.hydro 421 0 0 96 24 2
 // @hydro-local read_proc_status_kib klen u64 bench_zone_core.hydro 442 0 0 32 8 2
 // @hydro-local read_proc_status_kib buf *u8 bench_zone_core.hydro 443 1 1 0 8 6
-// @hydro-local read_proc_status_kib fd i64 bench_zone_core.hydro 447 1 0 0 8 6
-// @hydro-local read_proc_status_kib _fb0 i64 bench_zone_core.hydro 449 0 0 40 8 2
-// @hydro-local read_proc_status_kib n isize bench_zone_core.hydro 452 1 2 0 8 6
-// @hydro-local read_proc_status_kib _cl i64 bench_zone_core.hydro 453 0 0 48 8 2
-// @hydro-local read_proc_status_kib _fb1 i64 bench_zone_core.hydro 455 0 0 56 8 2
+// @hydro-local read_proc_status_kib fd i64 bench_zone_core.hydro 447 0 0 40 8 2
+// @hydro-local read_proc_status_kib _fb0 i64 bench_zone_core.hydro 449 0 0 48 8 2
+// @hydro-local read_proc_status_kib n isize bench_zone_core.hydro 452 0 0 56 8 2
+// @hydro-local read_proc_status_kib _cl i64 bench_zone_core.hydro 453 0 0 64 8 2
+// @hydro-local read_proc_status_kib _fb1 i64 bench_zone_core.hydro 455 0 0 72 8 2
 // @hydro-local read_proc_status_kib len u64 bench_zone_core.hydro 458 1 3 0 8 6
 // @hydro-local read_proc_status_kib i u64 bench_zone_core.hydro 459 1 4 0 8 6
 // @hydro-local read_proc_status_kib j u64 bench_zone_core.hydro 462 1 0 0 8 6
 // @hydro-local read_proc_status_kib val u64 bench_zone_core.hydro 466 1 2 0 8 6
-// @hydro-local read_proc_status_kib _fb2 i64 bench_zone_core.hydro 471 1 0 0 8 6
-// @hydro-local read_proc_status_kib _fb3 i64 bench_zone_core.hydro 476 0 0 64 8 2
+// @hydro-local read_proc_status_kib _fb2 i64 bench_zone_core.hydro 471 0 0 80 8 2
+// @hydro-local read_proc_status_kib _fb3 i64 bench_zone_core.hydro 476 0 0 88 8 2
 // @loc bench_zone_core.hydro:420
 align 4
 read_proc_status_kib:
@@ -2937,7 +2935,7 @@ read_proc_status_kib:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u8[24], l2: u64, l5: u64, l7: u64, l8: u64, l14: u64, e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l13: u64, l14: u64, l1: u8[24]), align 16
 			mem64[stack + frame.l0] = a0
 			// @loc bench_zone_core.hydro:421
 			// @loc bench_zone_core.hydro:423
@@ -3127,9 +3125,9 @@ read_proc_status_kib:
 			a0 := t0
 			invoke lfs.open_ro
 			t0 := r0
-			r_s0 := t0
+			mem64[stack + frame.l4] = t0
 			// @loc bench_zone_core.hydro:448
-			if r_s0 <s 0 then
+			if t0 <s 0 then
 				// @loc bench_zone_core.hydro:449
 				a0 := r_s1
 				a1 = 4096
@@ -3141,19 +3139,20 @@ read_proc_status_kib:
 				goto .L51
 			end
 			// @loc bench_zone_core.hydro:452
-			a0 := r_s0
+			a0 = mem64[stack + frame.l4]
 			a1 := r_s1
 			a2 = 4095
 			invoke lfs.read
 			t0 := r0
-			r_s2 := t0
+			mem64[stack + frame.l6] = t0
 			// @loc bench_zone_core.hydro:453
-			a0 := r_s0
+			a0 = mem64[stack + frame.l4]
 			invoke lfs.close
 			t0 := r0
 			mem64[stack + frame.l7] = t0
 			// @loc bench_zone_core.hydro:454
-			if r_s2 <=s 0 then
+			t0 = mem64[stack + frame.l6]
+			if t0 <=s 0 then
 				// @loc bench_zone_core.hydro:455
 				a0 := r_s1
 				a1 = 4096
@@ -3165,7 +3164,7 @@ read_proc_status_kib:
 				goto .L51
 			end
 			// @loc bench_zone_core.hydro:458
-			t0 := r_s2
+			t0 = mem64[stack + frame.l6]
 			r_s3 := t0
 			// @loc bench_zone_core.hydro:459
 			r_s4 = 0
@@ -3272,7 +3271,7 @@ read_proc_status_kib:
 				a1 = 4096
 				invoke vm.free
 				t0 := r0
-				r_s0 := t0
+				mem64[stack + frame.l13] = t0
 				// @loc bench_zone_core.hydro:472
 				r0 := r_s2
 				goto .L51
@@ -3314,19 +3313,19 @@ read_vm_hwm_kib:
 	end
 
 // @hydro-local _read_whole_file path const*u8 bench_zone_core.hydro 488 1 0 0 8 7
-// @hydro-local _read_whole_file out_len *u64 bench_zone_core.hydro 488 0 0 0 8 3
-// @hydro-local _read_whole_file out_cap *u64 bench_zone_core.hydro 488 0 0 8 8 3
-// @hydro-local _read_whole_file fd i64 bench_zone_core.hydro 491 1 3 0 8 6
-// @hydro-local _read_whole_file sz i64 bench_zone_core.hydro 495 1 1 0 8 6
-// @hydro-local _read_whole_file _c0 i64 bench_zone_core.hydro 497 0 0 16 8 2
-// @hydro-local _read_whole_file cap u64 bench_zone_core.hydro 500 0 0 24 8 2
-// @hydro-local _read_whole_file buf *u8 bench_zone_core.hydro 501 1 4 0 8 6
-// @hydro-local _read_whole_file _c1 i64 bench_zone_core.hydro 503 0 0 32 8 2
+// @hydro-local _read_whole_file out_len *u64 bench_zone_core.hydro 488 1 4 0 8 7
+// @hydro-local _read_whole_file out_cap *u64 bench_zone_core.hydro 488 0 0 24 8 3
+// @hydro-local _read_whole_file fd i64 bench_zone_core.hydro 491 0 0 32 8 2
+// @hydro-local _read_whole_file sz i64 bench_zone_core.hydro 495 0 0 40 8 2
+// @hydro-local _read_whole_file _c0 i64 bench_zone_core.hydro 497 0 0 48 8 2
+// @hydro-local _read_whole_file cap u64 bench_zone_core.hydro 500 1 3 0 8 6
+// @hydro-local _read_whole_file buf *u8 bench_zone_core.hydro 501 1 2 0 8 6
+// @hydro-local _read_whole_file _c1 i64 bench_zone_core.hydro 503 0 0 56 8 2
 // @hydro-local _read_whole_file off u64 bench_zone_core.hydro 506 1 0 0 8 6
-// @hydro-local _read_whole_file target u64 bench_zone_core.hydro 507 1 2 0 8 6
-// @hydro-local _read_whole_file r isize bench_zone_core.hydro 509 1 1 0 8 6
-// @hydro-local _read_whole_file _c2 i64 bench_zone_core.hydro 515 0 0 40 8 2
-// @hydro-local _read_whole_file _f i64 bench_zone_core.hydro 517 0 0 48 8 2
+// @hydro-local _read_whole_file target u64 bench_zone_core.hydro 507 1 1 0 8 6
+// @hydro-local _read_whole_file r isize bench_zone_core.hydro 509 0 0 64 8 2
+// @hydro-local _read_whole_file _c2 i64 bench_zone_core.hydro 515 0 0 72 8 2
+// @hydro-local _read_whole_file _f i64 bench_zone_core.hydro 517 0 0 80 8 2
 // @loc bench_zone_core.hydro:488
 align 4
 _read_whole_file:
@@ -3335,15 +3334,13 @@ _read_whole_file:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l5: u64, l6: u64, l8: u64, l12: u64, l13: u64, e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l8: u64, l11: u64, l12: u64, l13: u64), align 16
 			r_s0 := a0
-			mem64[stack + frame.l1] = a1
+			r_s4 := a1
 			mem64[stack + frame.l2] = a2
 			// @loc bench_zone_core.hydro:489
-			t0 = mem64[stack + frame.l1]
-			t1 := t0
 			t0 = 0
-			mem64[t1] = t0
+			mem64[r_s4] = t0
 			// @loc bench_zone_core.hydro:490
 			t0 = mem64[stack + frame.l2]
 			t1 := t0
@@ -3353,22 +3350,22 @@ _read_whole_file:
 			a0 := r_s0
 			invoke lfs.open_ro
 			t0 := r0
-			r_s3 := t0
+			mem64[stack + frame.l3] = t0
 			// @loc bench_zone_core.hydro:492
-			if r_s3 <s 0 then
+			if t0 <s 0 then
 				// @loc bench_zone_core.hydro:493
 				r0 = 0
 				goto .L60
 			end
 			// @loc bench_zone_core.hydro:495
-			a0 := r_s3
+			a0 = mem64[stack + frame.l3]
 			invoke lfs.handle_size
 			t0 := r0
-			r_s1 := t0
+			mem64[stack + frame.l4] = t0
 			// @loc bench_zone_core.hydro:496
-			if r_s1 <=s 0 then
+			if t0 <=s 0 then
 				// @loc bench_zone_core.hydro:497
-				a0 := r_s3
+				a0 = mem64[stack + frame.l3]
 				invoke lfs.close
 				t0 := r0
 				mem64[stack + frame.l5] = t0
@@ -3377,7 +3374,7 @@ _read_whole_file:
 				goto .L60
 			end
 			// @loc bench_zone_core.hydro:500
-			t0 := r_s1
+			t0 = mem64[stack + frame.l4]
 			t0 += 1
 			mem64[stack + frame.e0] = t0
 			t0 = 4095
@@ -3392,16 +3389,17 @@ _read_whole_file:
 			t0 = mem64[stack + frame.e2]
 			t0 &= t1
 			.L61:
-			mem64[stack + frame.l6] = t0
+			r_s3 := t0
 			// @loc bench_zone_core.hydro:501
+			t0 := r_s3
 			a0 := t0
 			invoke vm.alloc_rw
 			t0 := r0
-			r_s4 := t0
+			r_s2 := t0
 			// @loc bench_zone_core.hydro:502
-			if r_s4 == 0 then
+			if r_s2 == 0 then
 				// @loc bench_zone_core.hydro:503
-				a0 := r_s3
+				a0 = mem64[stack + frame.l3]
 				invoke lfs.close
 				t0 := r0
 				mem64[stack + frame.l8] = t0
@@ -3412,34 +3410,34 @@ _read_whole_file:
 			// @loc bench_zone_core.hydro:506
 			r_s0 = 0
 			// @loc bench_zone_core.hydro:507
-			t0 := r_s1
-			r_s2 := t0
+			t0 = mem64[stack + frame.l4]
+			r_s1 := t0
 			// @loc bench_zone_core.hydro:508
 			.L62:
-			if r_s0 >=u r_s2 then
+			if r_s0 >=u r_s1 then
 				goto .L63
 			end
 			// @loc bench_zone_core.hydro:509
-			t0 := r_s3
+			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
+			t0 := r_s2
 			t0 += r_s0
 			mem64[stack + frame.e1] = t0
-			t0 := r_s2
+			t0 := r_s1
 			t0 -= r_s0
 			a2 := t0
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke lfs.read
 			t0 := r0
-			r_s1 := t0
+			mem64[stack + frame.l11] = t0
 			// @loc bench_zone_core.hydro:510
-			if r_s1 <=s 0 then
+			if t0 <=s 0 then
 				// @loc bench_zone_core.hydro:511
 				goto .L63
 			end
 			// @loc bench_zone_core.hydro:513
-			t0 := r_s1
+			t0 = mem64[stack + frame.l11]
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
@@ -3447,15 +3445,15 @@ _read_whole_file:
 			goto .L62
 			.L63:
 			// @loc bench_zone_core.hydro:515
-			a0 := r_s3
+			a0 = mem64[stack + frame.l3]
 			invoke lfs.close
 			t0 := r0
 			mem64[stack + frame.l12] = t0
 			// @loc bench_zone_core.hydro:516
-			if r_s0 ~= r_s2 then
+			if r_s0 ~= r_s1 then
 				// @loc bench_zone_core.hydro:517
-				a0 := r_s4
-				t0 = mem64[stack + frame.l6]
+				a0 := r_s2
+				t0 := r_s3
 				a1 := t0
 				invoke vm.free
 				t0 := r0
@@ -3465,17 +3463,15 @@ _read_whole_file:
 				goto .L60
 			end
 			// @loc bench_zone_core.hydro:520
-			t0 = mem64[stack + frame.l1]
-			t1 := t0
-			t0 := r_s2
-			mem64[t1] = t0
+			t0 := r_s1
+			mem64[r_s4] = t0
 			// @loc bench_zone_core.hydro:521
 			t0 = mem64[stack + frame.l2]
 			t1 := t0
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s3
 			mem64[t1] = t0
 			// @loc bench_zone_core.hydro:522
-			r0 := r_s4
+			r0 := r_s2
 			.L60:
 		end
 		ret
@@ -3496,8 +3492,8 @@ _rgba_mip_chain_bytes:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			r_s5:32 := r_s5:32
-			r_s6:32 := r_s6:32
+			r_s5:32 := a0:32
+			r_s6:32 := a1:32
 			// @loc bench_zone_core.hydro:531
 			r_s8 := r_s5
 			// @loc bench_zone_core.hydro:532
@@ -3551,8 +3547,7 @@ _rgba_mip_chain_bytes:
 			end
 			// @loc bench_zone_core.hydro:544
 			t0 := r_s6
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s6 := t0
 			goto .L65
 			.L66:
@@ -3563,16 +3558,16 @@ _rgba_mip_chain_bytes:
 		ret
 	end
 
-// @hydro-local _bcn_mip_chain_bytes w u32 bench_zone_core.hydro 550 0 0 0 4 3
-// @hydro-local _bcn_mip_chain_bytes h u32 bench_zone_core.hydro 550 0 0 8 4 3
-// @hydro-local _bcn_mip_chain_bytes fmt u16 bench_zone_core.hydro 550 0 0 16 2 3
+// @hydro-local _bcn_mip_chain_bytes w u32 bench_zone_core.hydro 550 1 4 0 4 7
+// @hydro-local _bcn_mip_chain_bytes h u32 bench_zone_core.hydro 550 0 0 0 4 3
+// @hydro-local _bcn_mip_chain_bytes fmt u16 bench_zone_core.hydro 550 0 0 8 2 3
 // @hydro-local _bcn_mip_chain_bytes cw u32 bench_zone_core.hydro 551 1 0 0 4 6
 // @hydro-local _bcn_mip_chain_bytes ch u32 bench_zone_core.hydro 552 1 1 0 4 6
 // @hydro-local _bcn_mip_chain_bytes tot u64 bench_zone_core.hydro 553 1 3 0 8 6
 // @hydro-local _bcn_mip_chain_bytes m u8 bench_zone_core.hydro 554 1 2 0 1 6
 // @hydro-local _bcn_mip_chain_bytes mq tex.TexMipQuery bench_zone_core.hydro 556 0 0 24 16 2
 // @hydro-local _bcn_mip_chain_bytes ml tex.TexMipLayout bench_zone_core.hydro 563 0 0 40 24 2
-// @hydro-local _bcn_mip_chain_bytes rc i64 bench_zone_core.hydro 564 1 4 0 8 6
+// @hydro-local _bcn_mip_chain_bytes rc i64 bench_zone_core.hydro 564 0 0 16 8 2
 // @loc bench_zone_core.hydro:550
 align 4
 _bcn_mip_chain_bytes:
@@ -3581,18 +3576,15 @@ _bcn_mip_chain_bytes:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l1: u64, l2: u64, l7: u8[16], l8: u8[24]), align 16
-			t0 := a0
-			t0:32 := t0:32
-			mem64[stack + frame.l0] = t0
-			t0 := a1
-			t0:32 := t0:32
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l9: u64, l7: u8[16], l8: u8[24]), align 16
+			r_s4:32 := a0:32
+			t0:32 := a1:32
 			mem64[stack + frame.l1] = t0
 			t0 := a2
 			t0 = zext16(t0)
 			mem64[stack + frame.l2] = t0
 			// @loc bench_zone_core.hydro:551
-			r_s0 = mem64[stack + frame.l0]
+			r_s0 := r_s4
 			// @loc bench_zone_core.hydro:552
 			r_s1 = mem64[stack + frame.l1]
 			// @loc bench_zone_core.hydro:553
@@ -3626,7 +3618,7 @@ _bcn_mip_chain_bytes:
 			addr_stack @t0, frame.l7
 			t0 += 4
 			t1 := t0
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s4
 			mem32[t1] = t0
 			// @loc bench_zone_core.hydro:561
 			addr_stack @t0, frame.l7
@@ -3648,9 +3640,9 @@ _bcn_mip_chain_bytes:
 			a1 := t0
 			invoke tex.mip_layout
 			t0 := r0
-			r_s4 := t0
+			mem64[stack + frame.l9] = t0
 			// @loc bench_zone_core.hydro:565
-			if r_s4 == 0 then
+			if t0 == 0 then
 				// @loc bench_zone_core.hydro:566
 				addr_stack @t0, frame.l8
 				t0 = mem32[t0 + 20]
@@ -3701,28 +3693,28 @@ _bcn_mip_chain_bytes:
 
 // @hydro-local _height_to_normal_rgba rgba *u8 bench_zone_core.hydro 581 1 4 0 8 7
 // @hydro-local _height_to_normal_rgba w u32 bench_zone_core.hydro 581 1 1 0 4 7
-// @hydro-local _height_to_normal_rgba h u32 bench_zone_core.hydro 581 0 0 0 4 3
-// @hydro-local _height_to_normal_rgba n_px u64 bench_zone_core.hydro 582 0 0 8 8 2
+// @hydro-local _height_to_normal_rgba h u32 bench_zone_core.hydro 581 0 0 24 4 3
+// @hydro-local _height_to_normal_rgba n_px u64 bench_zone_core.hydro 582 0 0 32 8 2
 // @hydro-local _height_to_normal_rgba hbuf *u8 bench_zone_core.hydro 583 1 3 0 8 6
 // @hydro-local _height_to_normal_rgba i u64 bench_zone_core.hydro 587 1 0 0 8 6
-// @hydro-local _height_to_normal_rgba y u32 bench_zone_core.hydro 592 0 0 16 4 2
-// @hydro-local _height_to_normal_rgba ym u32 bench_zone_core.hydro 594 0 0 24 4 2
-// @hydro-local _height_to_normal_rgba yp u32 bench_zone_core.hydro 596 0 0 32 4 2
+// @hydro-local _height_to_normal_rgba y u32 bench_zone_core.hydro 592 0 0 40 4 2
+// @hydro-local _height_to_normal_rgba ym u32 bench_zone_core.hydro 594 0 0 48 4 2
+// @hydro-local _height_to_normal_rgba yp u32 bench_zone_core.hydro 596 0 0 56 4 2
 // @hydro-local _height_to_normal_rgba x u32 bench_zone_core.hydro 598 1 0 0 4 6
 // @hydro-local _height_to_normal_rgba xm u32 bench_zone_core.hydro 600 1 2 0 4 6
-// @hydro-local _height_to_normal_rgba xp u32 bench_zone_core.hydro 602 0 0 40 4 2
-// @hydro-local _height_to_normal_rgba hl f64 bench_zone_core.hydro 605 0 0 48 8 2
-// @hydro-local _height_to_normal_rgba hr f64 bench_zone_core.hydro 606 0 0 56 8 2
-// @hydro-local _height_to_normal_rgba hu f64 bench_zone_core.hydro 607 0 0 64 8 2
-// @hydro-local _height_to_normal_rgba hd f64 bench_zone_core.hydro 608 0 0 72 8 2
-// @hydro-local _height_to_normal_rgba dx f64 bench_zone_core.hydro 610 0 0 80 8 2
-// @hydro-local _height_to_normal_rgba dy f64 bench_zone_core.hydro 611 0 0 88 8 2
-// @hydro-local _height_to_normal_rgba nx f64 bench_zone_core.hydro 612 0 0 96 8 2
-// @hydro-local _height_to_normal_rgba ny f64 bench_zone_core.hydro 613 0 0 104 8 2
-// @hydro-local _height_to_normal_rgba nz f64 bench_zone_core.hydro 614 0 0 112 8 2
-// @hydro-local _height_to_normal_rgba inv_len f64 bench_zone_core.hydro 615 0 0 120 8 2
+// @hydro-local _height_to_normal_rgba xp u32 bench_zone_core.hydro 602 0 0 64 4 2
+// @hydro-local _height_to_normal_rgba hl f64 bench_zone_core.hydro 605 0 0 72 8 2
+// @hydro-local _height_to_normal_rgba hr f64 bench_zone_core.hydro 606 0 0 80 8 2
+// @hydro-local _height_to_normal_rgba hu f64 bench_zone_core.hydro 607 0 0 88 8 2
+// @hydro-local _height_to_normal_rgba hd f64 bench_zone_core.hydro 608 0 0 96 8 2
+// @hydro-local _height_to_normal_rgba dx f64 bench_zone_core.hydro 610 0 0 104 8 2
+// @hydro-local _height_to_normal_rgba dy f64 bench_zone_core.hydro 611 0 0 112 8 2
+// @hydro-local _height_to_normal_rgba nx f64 bench_zone_core.hydro 612 0 0 120 8 2
+// @hydro-local _height_to_normal_rgba ny f64 bench_zone_core.hydro 613 0 0 128 8 2
+// @hydro-local _height_to_normal_rgba nz f64 bench_zone_core.hydro 614 0 0 136 8 2
+// @hydro-local _height_to_normal_rgba inv_len f64 bench_zone_core.hydro 615 0 0 144 8 2
 // @hydro-local _height_to_normal_rgba off u64 bench_zone_core.hydro 620 1 2 0 8 6
-// @hydro-local _height_to_normal_rgba _fr i64 bench_zone_core.hydro 629 0 0 128 8 2
+// @hydro-local _height_to_normal_rgba _fr i64 bench_zone_core.hydro 629 0 0 152 8 2
 // @loc bench_zone_core.hydro:581
 align 4
 _height_to_normal_rgba:
@@ -3731,12 +3723,10 @@ _height_to_normal_rgba:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, e0: u64, e1: u64, e2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64), align 16
 			r_s4 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
-			t0 := a2
-			t0:32 := t0:32
+			r_s1:32 := a1:32
+			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			// @loc bench_zone_core.hydro:582
 			t0 := r_s1
@@ -3803,19 +3793,16 @@ _height_to_normal_rgba:
 			// @loc bench_zone_core.hydro:595
 			if t0 >u 0 then
 				t0 = mem64[stack + frame.l7]
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				mem64[stack + frame.l7] = t0
 			else
 				t0 = mem64[stack + frame.l2]
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				mem64[stack + frame.l7] = t0
 			end
 			// @loc bench_zone_core.hydro:596
 			t0 = mem64[stack + frame.l6]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l8] = t0
 			// @loc bench_zone_core.hydro:597
 			t1 = mem64[stack + frame.l2]
@@ -3835,19 +3822,16 @@ _height_to_normal_rgba:
 			// @loc bench_zone_core.hydro:601
 			if r_s2 >u 0 then
 				t0 := r_s2
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s2 := t0
 			else
 				t0 := r_s1
-				t0 -= 1
-				t0:32 := t0:32
+				t0:32 -= 1
 				r_s2 := t0
 			end
 			// @loc bench_zone_core.hydro:602
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l11] = t0
 			// @loc bench_zone_core.hydro:603
 			if t0 >=u r_s1 then
@@ -4759,15 +4743,13 @@ _height_to_normal_rgba:
 			mem8[t1] = t0
 			// @loc bench_zone_core.hydro:625
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s0 := t0
 			goto .L77
 			.L78:
 			// @loc bench_zone_core.hydro:627
 			t0 = mem64[stack + frame.l6]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l6] = t0
 			goto .L75
 			.L76:
@@ -4786,29 +4768,29 @@ _height_to_normal_rgba:
 	end
 
 // @hydro-local _decode_png_file_alloc path const*u8 bench_zone_core.hydro 635 1 0 0 8 7
-// @hydro-local _decode_png_file_alloc out_rgba **u8 bench_zone_core.hydro 636 0 0 0 8 3
-// @hydro-local _decode_png_file_alloc out_rgba_cap *u64 bench_zone_core.hydro 637 0 0 8 8 3
-// @hydro-local _decode_png_file_alloc out_info *png.PngInfo bench_zone_core.hydro 638 0 0 16 8 3
+// @hydro-local _decode_png_file_alloc out_rgba **u8 bench_zone_core.hydro 636 0 0 24 8 3
+// @hydro-local _decode_png_file_alloc out_rgba_cap *u64 bench_zone_core.hydro 637 0 0 32 8 3
+// @hydro-local _decode_png_file_alloc out_info *png.PngInfo bench_zone_core.hydro 638 0 0 40 8 3
 // @hydro-local _decode_png_file_alloc out_file_bytes *u64 bench_zone_core.hydro 639 1 1 0 8 7
-// @hydro-local _decode_png_file_alloc flen u64 bench_zone_core.hydro 645 0 0 24 8 2
-// @hydro-local _decode_png_file_alloc fcap u64 bench_zone_core.hydro 646 0 0 32 8 2
+// @hydro-local _decode_png_file_alloc flen u64 bench_zone_core.hydro 645 0 0 48 8 2
+// @hydro-local _decode_png_file_alloc fcap u64 bench_zone_core.hydro 646 0 0 56 8 2
 // @hydro-local _decode_png_file_alloc fbuf *u8 bench_zone_core.hydro 647 1 0 0 8 6
-// @hydro-local _decode_png_file_alloc _f0 i64 bench_zone_core.hydro 650 0 0 40 8 2
+// @hydro-local _decode_png_file_alloc _f0 i64 bench_zone_core.hydro 650 0 0 64 8 2
 // @hydro-local _decode_png_file_alloc iw u32 bench_zone_core.hydro 657 1 3 0 4 6
 // @hydro-local _decode_png_file_alloc ih u32 bench_zone_core.hydro 661 1 4 0 4 6
-// @hydro-local _decode_png_file_alloc _f1 i64 bench_zone_core.hydro 666 0 0 48 8 2
+// @hydro-local _decode_png_file_alloc _f1 i64 bench_zone_core.hydro 666 0 0 72 8 2
 // @hydro-local _decode_png_file_alloc rcap u64 bench_zone_core.hydro 670 1 1 0 8 6
 // @hydro-local _decode_png_file_alloc rbuf *u8 bench_zone_core.hydro 671 1 2 0 8 6
-// @hydro-local _decode_png_file_alloc _f2 i64 bench_zone_core.hydro 673 0 0 56 8 2
+// @hydro-local _decode_png_file_alloc _f2 i64 bench_zone_core.hydro 673 0 0 80 8 2
 // @hydro-local _decode_png_file_alloc scap u64 bench_zone_core.hydro 678 1 3 0 8 6
 // @hydro-local _decode_png_file_alloc sbuf *u8 bench_zone_core.hydro 679 1 4 0 8 6
-// @hydro-local _decode_png_file_alloc _f3 i64 bench_zone_core.hydro 681 0 0 64 8 2
-// @hydro-local _decode_png_file_alloc _f4 i64 bench_zone_core.hydro 682 0 0 72 8 2
-// @hydro-local _decode_png_file_alloc ps png.PngScratch bench_zone_core.hydro 686 0 0 80 16 2
-// @hydro-local _decode_png_file_alloc ok bool bench_zone_core.hydro 689 0 0 96 1 2
-// @hydro-local _decode_png_file_alloc _f5 i64 bench_zone_core.hydro 690 0 0 104 8 2
-// @hydro-local _decode_png_file_alloc _f6 i64 bench_zone_core.hydro 691 0 0 112 8 2
-// @hydro-local _decode_png_file_alloc _f7 i64 bench_zone_core.hydro 693 0 0 120 8 2
+// @hydro-local _decode_png_file_alloc _f3 i64 bench_zone_core.hydro 681 0 0 88 8 2
+// @hydro-local _decode_png_file_alloc _f4 i64 bench_zone_core.hydro 682 0 0 96 8 2
+// @hydro-local _decode_png_file_alloc ps png.PngScratch bench_zone_core.hydro 686 0 0 136 16 2
+// @hydro-local _decode_png_file_alloc ok bool bench_zone_core.hydro 689 0 0 104 1 2
+// @hydro-local _decode_png_file_alloc _f5 i64 bench_zone_core.hydro 690 0 0 112 8 2
+// @hydro-local _decode_png_file_alloc _f6 i64 bench_zone_core.hydro 691 0 0 120 8 2
+// @hydro-local _decode_png_file_alloc _f7 i64 bench_zone_core.hydro 693 0 0 128 8 2
 // @loc bench_zone_core.hydro:634
 align 4
 _decode_png_file_alloc:
@@ -4824,7 +4806,7 @@ _decode_png_file_alloc:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l5: u64, l6: u64, l8: u64, l11: u64, l14: u64, l17: u64, l18: u64, l19: u8[16], l20: u64, l21: u64, l22: u64, l23: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l5: u64, l6: u64, l8: u64, l11: u64, l14: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64, l23: u64, l19: u8[16]), outargs 48, align 16
 			r_s1 := t0
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
@@ -4890,28 +4872,25 @@ _decode_png_file_alloc:
 			mem64[stack + frame.e0] = t0
 			t0 += 16
 			t0 = mem8[t0]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			mem64[stack + frame.e1] = t0
 			t0 += 17
 			t0 = mem8[t0]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			mem64[stack + frame.e1] = t0
 			t0 += 18
 			t0 = mem8[t0]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			mem64[stack + frame.e1] = t0
@@ -4919,35 +4898,32 @@ _decode_png_file_alloc:
 			t0 = mem8[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			r_s3 := t0
 			// @loc bench_zone_core.hydro:661
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 += 20
 			t0 = mem8[t0]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			mem64[stack + frame.e1] = t0
 			t0 += 21
 			t0 = mem8[t0]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			mem64[stack + frame.e1] = t0
 			t0 += 22
 			t0 = mem8[t0]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			mem64[stack + frame.e1] = t0
@@ -4955,7 +4931,7 @@ _decode_png_file_alloc:
 			t0 = mem8[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			r_s4 := t0
 			// @loc bench_zone_core.hydro:665
 			if r_s3 == 0 then
@@ -5170,55 +5146,55 @@ _decode_png_file_alloc:
 	end
 
 // @hydro-local _parse_manifest manifest_path const*u8 bench_zone_core.hydro 709 1 0 0 8 7
-// @hydro-local _parse_manifest out *ManifestData bench_zone_core.hydro 709 0 0 0 8 3
-// @hydro-local _parse_manifest _z *u8 bench_zone_core.hydro 710 0 0 8 8 2
-// @hydro-local _parse_manifest mlen u64 bench_zone_core.hydro 711 0 0 16 8 2
-// @hydro-local _parse_manifest mcap u64 bench_zone_core.hydro 712 0 0 24 8 2
+// @hydro-local _parse_manifest out *ManifestData bench_zone_core.hydro 709 0 0 32 8 3
+// @hydro-local _parse_manifest _z *u8 bench_zone_core.hydro 710 0 0 40 8 2
+// @hydro-local _parse_manifest mlen u64 bench_zone_core.hydro 711 0 0 48 8 2
+// @hydro-local _parse_manifest mcap u64 bench_zone_core.hydro 712 0 0 56 8 2
 // @hydro-local _parse_manifest mbuf *u8 bench_zone_core.hydro 713 1 1 0 8 6
-// @hydro-local _parse_manifest rcnt u32 bench_zone_core.hydro 719 0 0 32 4 2
-// @hydro-local _parse_manifest tcnt u32 bench_zone_core.hydro 720 0 0 40 4 2
+// @hydro-local _parse_manifest rcnt u32 bench_zone_core.hydro 719 0 0 64 4 2
+// @hydro-local _parse_manifest tcnt u32 bench_zone_core.hydro 720 0 0 72 4 2
 // @hydro-local _parse_manifest pos u64 bench_zone_core.hydro 721 1 3 0 8 6
 // @hydro-local _parse_manifest ls u64 bench_zone_core.hydro 723 1 2 0 8 6
 // @hydro-local _parse_manifest le u64 bench_zone_core.hydro 727 1 0 0 8 6
 // @hydro-local _parse_manifest b0 u8 bench_zone_core.hydro 735 1 0 0 1 6
-// @hydro-local _parse_manifest _fm i64 bench_zone_core.hydro 745 0 0 48 8 2
-// @hydro-local _parse_manifest rcap_b u64 bench_zone_core.hydro 749 0 0 56 8 2
-// @hydro-local _parse_manifest tcap_b u64 bench_zone_core.hydro 750 0 0 64 8 2
-// @hydro-local _parse_manifest ucap_b u64 bench_zone_core.hydro 751 0 0 72 8 2
-// @hydro-local _parse_manifest rooms *u8 bench_zone_core.hydro 753 0 0 80 8 2
-// @hydro-local _parse_manifest trefs *u8 bench_zone_core.hydro 754 0 0 88 8 2
-// @hydro-local _parse_manifest uniqs *u8 bench_zone_core.hydro 755 0 0 96 8 2
-// @hydro-local _parse_manifest _f1 i64 bench_zone_core.hydro 757 0 0 104 8 2
-// @hydro-local _parse_manifest _f2 i64 bench_zone_core.hydro 758 0 0 112 8 2
-// @hydro-local _parse_manifest _f3 i64 bench_zone_core.hydro 759 0 0 120 8 2
-// @hydro-local _parse_manifest _f4 i64 bench_zone_core.hydro 760 0 0 128 8 2
-// @hydro-local _parse_manifest ri u32 bench_zone_core.hydro 765 0 0 136 4 2
-// @hydro-local _parse_manifest ti u32 bench_zone_core.hydro 766 0 0 144 4 2
-// @hydro-local _parse_manifest ui u32 bench_zone_core.hydro 767 0 0 152 4 2
+// @hydro-local _parse_manifest _fm i64 bench_zone_core.hydro 745 0 0 80 8 2
+// @hydro-local _parse_manifest rcap_b u64 bench_zone_core.hydro 749 0 0 88 8 2
+// @hydro-local _parse_manifest tcap_b u64 bench_zone_core.hydro 750 0 0 96 8 2
+// @hydro-local _parse_manifest ucap_b u64 bench_zone_core.hydro 751 0 0 104 8 2
+// @hydro-local _parse_manifest rooms *u8 bench_zone_core.hydro 753 0 0 112 8 2
+// @hydro-local _parse_manifest trefs *u8 bench_zone_core.hydro 754 0 0 120 8 2
+// @hydro-local _parse_manifest uniqs *u8 bench_zone_core.hydro 755 0 0 128 8 2
+// @hydro-local _parse_manifest _f1 i64 bench_zone_core.hydro 757 0 0 136 8 2
+// @hydro-local _parse_manifest _f2 i64 bench_zone_core.hydro 758 0 0 144 8 2
+// @hydro-local _parse_manifest _f3 i64 bench_zone_core.hydro 759 0 0 152 8 2
+// @hydro-local _parse_manifest _f4 i64 bench_zone_core.hydro 760 0 0 160 8 2
+// @hydro-local _parse_manifest ri u32 bench_zone_core.hydro 765 0 0 168 4 2
+// @hydro-local _parse_manifest ti u32 bench_zone_core.hydro 766 0 0 176 4 2
+// @hydro-local _parse_manifest ui u32 bench_zone_core.hydro 767 0 0 184 4 2
 // @hydro-local _parse_manifest ls u64 bench_zone_core.hydro 770 1 0 0 8 6
 // @hydro-local _parse_manifest le u64 bench_zone_core.hydro 774 1 2 0 8 6
-// @hydro-local _parse_manifest tok_off [4]u64 bench_zone_core.hydro 786 0 0 160 32 2
-// @hydro-local _parse_manifest tok_len [4]u64 bench_zone_core.hydro 787 0 0 192 32 2
+// @hydro-local _parse_manifest tok_off [4]u64 bench_zone_core.hydro 786 0 0 216 32 2
+// @hydro-local _parse_manifest tok_len [4]u64 bench_zone_core.hydro 787 0 0 248 32 2
 // @hydro-local _parse_manifest ntok u32 bench_zone_core.hydro 788 1 4 0 4 6
 // @hydro-local _parse_manifest p u64 bench_zone_core.hydro 789 1 0 0 8 6
-// @hydro-local _parse_manifest ts u64 bench_zone_core.hydro 795 0 0 224 8 2
+// @hydro-local _parse_manifest ts u64 bench_zone_core.hydro 795 0 0 192 8 2
 // @hydro-local _parse_manifest b0 u8 bench_zone_core.hydro 804 1 0 0 1 6
-// @hydro-local _parse_manifest rrec RoomRec bench_zone_core.hydro 806 0 0 232 96 2
+// @hydro-local _parse_manifest rrec RoomRec bench_zone_core.hydro 806 0 0 280 96 2
 // @hydro-local _parse_manifest _zr *u8 bench_zone_core.hydro 807 1 2 0 8 6
 // @hydro-local _parse_manifest _cr *u8 bench_zone_core.hydro 812 1 2 0 8 6
-// @hydro-local _parse_manifest kind u32 bench_zone_core.hydro 815 0 0 328 4 2
+// @hydro-local _parse_manifest kind u32 bench_zone_core.hydro 815 0 0 200 4 2
 // @hydro-local _parse_manifest kb u8 bench_zone_core.hydro 816 1 0 0 1 6
-// @hydro-local _parse_manifest matched_room u32 bench_zone_core.hydro 824 0 0 336 4 2
+// @hydro-local _parse_manifest matched_room u32 bench_zone_core.hydro 824 0 0 208 4 2
 // @hydro-local _parse_manifest rj u32 bench_zone_core.hydro 825 1 0 0 4 6
 // @hydro-local _parse_manifest rr const*RoomRec bench_zone_core.hydro 827 1 4 0 8 6
 // @hydro-local _parse_manifest plen u64 bench_zone_core.hydro 830 1 2 0 8 6
 // @hydro-local _parse_manifest found_u u32 bench_zone_core.hydro 842 1 4 0 4 6
 // @hydro-local _parse_manifest uj u32 bench_zone_core.hydro 843 1 0 0 4 6
 // @hydro-local _parse_manifest ur const*UniqTexRec bench_zone_core.hydro 845 1 2 0 8 6
-// @hydro-local _parse_manifest urec UniqTexRec bench_zone_core.hydro 853 0 0 344 80 2
+// @hydro-local _parse_manifest urec UniqTexRec bench_zone_core.hydro 853 0 0 376 80 2
 // @hydro-local _parse_manifest _zu *u8 bench_zone_core.hydro 854 1 0 0 8 6
 // @hydro-local _parse_manifest _cu *u8 bench_zone_core.hydro 858 1 0 0 8 6
-// @hydro-local _parse_manifest trec TexRefRec bench_zone_core.hydro 863 0 0 424 48 2
+// @hydro-local _parse_manifest trec TexRefRec bench_zone_core.hydro 863 0 0 456 48 2
 // @hydro-local _parse_manifest _zt *u8 bench_zone_core.hydro 864 1 0 0 8 6
 // @hydro-local _parse_manifest _ct *u8 bench_zone_core.hydro 872 1 0 0 8 6
 // @loc bench_zone_core.hydro:709
@@ -5229,7 +5205,7 @@ _parse_manifest:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l28: u8[32], l29: u8[32], l32: u64, l34: u8[96], l37: u64, l39: u64, l46: u8[80], l49: u8[48], e0: u64, e1: u64, e2: u64, e3: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l32: u64, l37: u64, l39: u64, l28: u8[32], l29: u8[32], l34: u8[96], l46: u8[80], l49: u8[48]), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc bench_zone_core.hydro:710
@@ -5341,16 +5317,14 @@ _parse_manifest:
 				if r_s0 == 114 then
 					// @loc bench_zone_core.hydro:737
 					t0 = mem64[stack + frame.l6]
-					t0 += 1
-					t0:32 := t0:32
+					t0:32 += 1
 					mem64[stack + frame.l6] = t0
 				else
 					// @loc bench_zone_core.hydro:738
 					if r_s0 == 116 then
 						// @loc bench_zone_core.hydro:739
 						t0 = mem64[stack + frame.l7]
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						mem64[stack + frame.l7] = t0
 					end
 				end
@@ -5655,8 +5629,7 @@ _parse_manifest:
 			mem64[t1 + r_s4 * 8] = t0
 			// @loc bench_zone_core.hydro:801
 			t0 := r_s4
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s4 := t0
 			goto .L112
 			.L113:
@@ -5744,8 +5717,7 @@ _parse_manifest:
 			r_s2 := t0
 			// @loc bench_zone_core.hydro:813
 			t0 = mem64[stack + frame.l23]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l23] = t0
 			goto .L119
 			.L118:
@@ -5877,8 +5849,7 @@ _parse_manifest:
 			end
 			// @loc bench_zone_core.hydro:838
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s0 := t0
 			goto .L121
 			.L122:
@@ -5942,8 +5913,7 @@ _parse_manifest:
 			end
 			// @loc bench_zone_core.hydro:850
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s0 := t0
 			goto .L124
 			.L125:
@@ -6003,8 +5973,7 @@ _parse_manifest:
 				r_s4 = mem64[stack + frame.l25]
 				// @loc bench_zone_core.hydro:860
 				t0 = mem64[stack + frame.l25]
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				mem64[stack + frame.l25] = t0
 			end
 			// @loc bench_zone_core.hydro:863
@@ -6086,8 +6055,7 @@ _parse_manifest:
 			r_s0 := t0
 			// @loc bench_zone_core.hydro:873
 			t0 = mem64[stack + frame.l24]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l24] = t0
 			.L120:
 			.L119:
@@ -6211,58 +6179,58 @@ _copy_cstr:
 
 // @hydro-local _check_normal_one path const*u8 bench_zone_core.hydro 903 1 0 0 8 7
 // @hydro-local _check_normal_one label const*u8 bench_zone_core.hydro 903 1 1 0 8 7
-// @hydro-local _check_normal_one rgba *u8 bench_zone_core.hydro 904 0 0 0 8 2
-// @hydro-local _check_normal_one rcap u64 bench_zone_core.hydro 905 0 0 8 8 2
-// @hydro-local _check_normal_one info png.PngInfo bench_zone_core.hydro 906 0 0 16 12 2
-// @hydro-local _check_normal_one fbytes u64 bench_zone_core.hydro 907 0 0 32 8 2
-// @hydro-local _check_normal_one rc i64 bench_zone_core.hydro 908 1 0 0 8 6
-// @hydro-local _check_normal_one w u32 bench_zone_core.hydro 912 0 0 40 4 2
-// @hydro-local _check_normal_one h u32 bench_zone_core.hydro 913 0 0 48 4 2
-// @hydro-local _check_normal_one _hn i64 bench_zone_core.hydro 915 0 0 56 8 2
+// @hydro-local _check_normal_one rgba *u8 bench_zone_core.hydro 904 0 0 24 8 2
+// @hydro-local _check_normal_one rcap u64 bench_zone_core.hydro 905 0 0 32 8 2
+// @hydro-local _check_normal_one info png.PngInfo bench_zone_core.hydro 906 0 0 600 12 2
+// @hydro-local _check_normal_one fbytes u64 bench_zone_core.hydro 907 0 0 40 8 2
+// @hydro-local _check_normal_one rc i64 bench_zone_core.hydro 908 0 0 48 8 2
+// @hydro-local _check_normal_one w u32 bench_zone_core.hydro 912 0 0 56 4 2
+// @hydro-local _check_normal_one h u32 bench_zone_core.hydro 913 0 0 64 4 2
+// @hydro-local _check_normal_one _hn i64 bench_zone_core.hydro 915 0 0 72 8 2
 // @hydro-local _check_normal_one buf_sem *u8 bench_zone_core.hydro 928 1 1 0 8 6
 // @hydro-local _check_normal_one buf_nav *u8 bench_zone_core.hydro 929 1 3 0 8 6
-// @hydro-local _check_normal_one nxt_sem *u8 bench_zone_core.hydro 930 0 0 64 8 2
-// @hydro-local _check_normal_one nxt_nav *u8 bench_zone_core.hydro 931 0 0 72 8 2
-// @hydro-local _check_normal_one _f0 i64 bench_zone_core.hydro 933 0 0 80 8 2
-// @hydro-local _check_normal_one _f1 i64 bench_zone_core.hydro 934 0 0 88 8 2
-// @hydro-local _check_normal_one _f2 i64 bench_zone_core.hydro 935 0 0 96 8 2
-// @hydro-local _check_normal_one _f3 i64 bench_zone_core.hydro 936 0 0 104 8 2
-// @hydro-local _check_normal_one _f4 i64 bench_zone_core.hydro 937 0 0 112 8 2
-// @hydro-local _check_normal_one _c0 *u8 bench_zone_core.hydro 940 0 0 120 8 2
-// @hydro-local _check_normal_one _c1 *u8 bench_zone_core.hydro 941 0 0 128 8 2
+// @hydro-local _check_normal_one nxt_sem *u8 bench_zone_core.hydro 930 0 0 80 8 2
+// @hydro-local _check_normal_one nxt_nav *u8 bench_zone_core.hydro 931 0 0 88 8 2
+// @hydro-local _check_normal_one _f0 i64 bench_zone_core.hydro 933 0 0 96 8 2
+// @hydro-local _check_normal_one _f1 i64 bench_zone_core.hydro 934 0 0 104 8 2
+// @hydro-local _check_normal_one _f2 i64 bench_zone_core.hydro 935 0 0 112 8 2
+// @hydro-local _check_normal_one _f3 i64 bench_zone_core.hydro 936 0 0 120 8 2
+// @hydro-local _check_normal_one _f4 i64 bench_zone_core.hydro 937 0 0 128 8 2
+// @hydro-local _check_normal_one _c0 *u8 bench_zone_core.hydro 940 0 0 136 8 2
+// @hydro-local _check_normal_one _c1 *u8 bench_zone_core.hydro 941 0 0 144 8 2
 // @hydro-local _check_normal_one cw u32 bench_zone_core.hydro 943 1 4 0 4 6
-// @hydro-local _check_normal_one ch u32 bench_zone_core.hydro 944 0 0 136 4 2
-// @hydro-local _check_normal_one m u32 bench_zone_core.hydro 945 0 0 144 4 2
-// @hydro-local _check_normal_one np u64 bench_zone_core.hydro 947 0 0 152 8 2
-// @hydro-local _check_normal_one sum_s f64 bench_zone_core.hydro 948 0 0 160 8 2
-// @hydro-local _check_normal_one sum_n f64 bench_zone_core.hydro 949 0 0 168 8 2
-// @hydro-local _check_normal_one min_n f64 bench_zone_core.hydro 950 0 0 176 8 2
+// @hydro-local _check_normal_one ch u32 bench_zone_core.hydro 944 0 0 152 4 2
+// @hydro-local _check_normal_one m u32 bench_zone_core.hydro 945 0 0 160 4 2
+// @hydro-local _check_normal_one np u64 bench_zone_core.hydro 947 0 0 168 8 2
+// @hydro-local _check_normal_one sum_s f64 bench_zone_core.hydro 948 0 0 176 8 2
+// @hydro-local _check_normal_one sum_n f64 bench_zone_core.hydro 949 0 0 184 8 2
+// @hydro-local _check_normal_one min_n f64 bench_zone_core.hydro 950 0 0 192 8 2
 // @hydro-local _check_normal_one i u64 bench_zone_core.hydro 951 1 2 0 8 6
 // @hydro-local _check_normal_one off u64 bench_zone_core.hydro 953 1 0 0 8 6
-// @hydro-local _check_normal_one sx f64 bench_zone_core.hydro 954 0 0 184 8 2
-// @hydro-local _check_normal_one sy f64 bench_zone_core.hydro 955 0 0 192 8 2
-// @hydro-local _check_normal_one sz f64 bench_zone_core.hydro 956 0 0 200 8 2
-// @hydro-local _check_normal_one nx f64 bench_zone_core.hydro 959 0 0 208 8 2
-// @hydro-local _check_normal_one ny f64 bench_zone_core.hydro 960 0 0 216 8 2
-// @hydro-local _check_normal_one nz f64 bench_zone_core.hydro 961 0 0 224 8 2
-// @hydro-local _check_normal_one nl f64 bench_zone_core.hydro 962 0 0 232 8 2
-// @hydro-local _check_normal_one avg_s f64 bench_zone_core.hydro 967 0 0 240 8 2
-// @hydro-local _check_normal_one avg_n f64 bench_zone_core.hydro 968 0 0 248 8 2
-// @hydro-local _check_normal_one _ds i64 bench_zone_core.hydro 984 1 0 0 8 6
-// @hydro-local _check_normal_one _dn i64 bench_zone_core.hydro 985 1 0 0 8 6
+// @hydro-local _check_normal_one sx f64 bench_zone_core.hydro 954 0 0 200 8 2
+// @hydro-local _check_normal_one sy f64 bench_zone_core.hydro 955 0 0 208 8 2
+// @hydro-local _check_normal_one sz f64 bench_zone_core.hydro 956 0 0 216 8 2
+// @hydro-local _check_normal_one nx f64 bench_zone_core.hydro 959 0 0 224 8 2
+// @hydro-local _check_normal_one ny f64 bench_zone_core.hydro 960 0 0 232 8 2
+// @hydro-local _check_normal_one nz f64 bench_zone_core.hydro 961 0 0 240 8 2
+// @hydro-local _check_normal_one nl f64 bench_zone_core.hydro 962 0 0 248 8 2
+// @hydro-local _check_normal_one avg_s f64 bench_zone_core.hydro 967 0 0 256 8 2
+// @hydro-local _check_normal_one avg_n f64 bench_zone_core.hydro 968 0 0 264 8 2
+// @hydro-local _check_normal_one _ds i64 bench_zone_core.hydro 984 0 0 272 8 2
+// @hydro-local _check_normal_one _dn i64 bench_zone_core.hydro 985 0 0 280 8 2
 // @hydro-local _check_normal_one nb usize bench_zone_core.hydro 990 1 0 0 8 6
 // @hydro-local _check_normal_one _cs *u8 bench_zone_core.hydro 991 1 2 0 8 6
 // @hydro-local _check_normal_one _cn *u8 bench_zone_core.hydro 992 1 0 0 8 6
-// @hydro-local _check_normal_one tcap u64 bench_zone_core.hydro 998 0 0 256 8 2
-// @hydro-local _check_normal_one tbuf *u8 bench_zone_core.hydro 999 0 0 264 8 2
-// @hydro-local _check_normal_one tbb bb.ByteBuf bench_zone_core.hydro 1001 0 0 272 32 2
+// @hydro-local _check_normal_one tcap u64 bench_zone_core.hydro 998 0 0 288 8 2
+// @hydro-local _check_normal_one tbuf *u8 bench_zone_core.hydro 999 0 0 296 8 2
+// @hydro-local _check_normal_one tbb bb.ByteBuf bench_zone_core.hydro 1001 0 0 616 32 2
 // @hydro-local _check_normal_one _bi bool bench_zone_core.hydro 1002 0 0 304 1 2
-// @hydro-local _check_normal_one cfg ctex.TexExportCfg bench_zone_core.hydro 1003 0 0 312 16 2
-// @hydro-local _check_normal_one _zc *u8 bench_zone_core.hydro 1004 0 0 328 8 2
-// @hydro-local _check_normal_one erc i64 bench_zone_core.hydro 1010 1 0 0 8 6
-// @hydro-local _check_normal_one ow u32 bench_zone_core.hydro 1012 0 0 336 4 2
-// @hydro-local _check_normal_one oh u32 bench_zone_core.hydro 1013 0 0 344 4 2
-// @hydro-local _check_normal_one drc i64 bench_zone_core.hydro 1014 1 0 0 8 6
+// @hydro-local _check_normal_one cfg ctex.TexExportCfg bench_zone_core.hydro 1003 0 0 648 16 2
+// @hydro-local _check_normal_one _zc *u8 bench_zone_core.hydro 1004 0 0 312 8 2
+// @hydro-local _check_normal_one erc i64 bench_zone_core.hydro 1010 0 0 320 8 2
+// @hydro-local _check_normal_one ow u32 bench_zone_core.hydro 1012 0 0 328 4 2
+// @hydro-local _check_normal_one oh u32 bench_zone_core.hydro 1013 0 0 336 4 2
+// @hydro-local _check_normal_one drc i64 bench_zone_core.hydro 1014 0 0 344 8 2
 // @hydro-local _check_normal_one np u64 bench_zone_core.hydro 1016 1 4 0 8 6
 // @hydro-local _check_normal_one se_rg f64 bench_zone_core.hydro 1017 0 0 352 8 2
 // @hydro-local _check_normal_one se_rgb f64 bench_zone_core.hydro 1018 0 0 360 8 2
@@ -6305,7 +6273,7 @@ _check_normal_one:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u8[16], l5: u64, l7: u64, l8: u64, l9: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l44: u64, l45: u64, l46: u8[32], l47: u64, l48: u8[16], l49: u64, l51: u64, l52: u64, l55: u64, l56: u64, l57: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l44: u64, l45: u64, l47: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l55: u64, l56: u64, l57: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l4: u8[16], l46: u8[32], l48: u8[16]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc bench_zone_core.hydro:904
@@ -6336,11 +6304,12 @@ _check_normal_one:
 			end
 			invoke _decode_png_file_alloc
 			t0 := r0
-			r_s0 := t0
+			mem64[stack + frame.l6] = t0
 			// @loc bench_zone_core.hydro:909
-			if r_s0 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:910
-				r0 := r_s0
+				t0 = mem64[stack + frame.l6]
+				r0 := t0
 				goto .L127
 			end
 			// @loc bench_zone_core.hydro:912
@@ -7524,7 +7493,7 @@ _check_normal_one:
 				end
 				invoke tmip.downsample_mip
 				t0 := r0
-				r_s0 := t0
+				mem64[stack + frame.l39] = t0
 				// @loc bench_zone_core.hydro:985
 				t0 := r_s3
 				a0 := t0
@@ -7549,7 +7518,7 @@ _check_normal_one:
 				end
 				invoke tmip.downsample_mip
 				t0 := r0
-				r_s0 := t0
+				mem64[stack + frame.l40] = t0
 				// @loc bench_zone_core.hydro:986
 				t0 := r_s4
 				t0 >>= 1
@@ -7595,8 +7564,7 @@ _check_normal_one:
 			end
 			// @loc bench_zone_core.hydro:994
 			t0 = mem64[stack + frame.l23]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l23] = t0
 			goto .L132
 			.L133:
@@ -7682,15 +7650,15 @@ _check_normal_one:
 				a2 := t0
 				invoke ctex.export_tex_gpu
 				t0 := r0
-				r_s0 := t0
+				mem64[stack + frame.l50] = t0
 				// @loc bench_zone_core.hydro:1011
-				if r_s0 == 0 then
+				if t0 == 0 then
 					// @loc bench_zone_core.hydro:1012
 					t0 = 0
-					mem64[stack + frame.l51] = t0
+					mem32[stack + frame.l51] = t0
 					// @loc bench_zone_core.hydro:1013
 					t0 = 0
-					mem64[stack + frame.l52] = t0
+					mem32[stack + frame.l52] = t0
 					// @loc bench_zone_core.hydro:1014
 					t0 = mem64[stack + frame.l45]
 					a0 := t0
@@ -7718,9 +7686,9 @@ _check_normal_one:
 					end
 					invoke ctex.import_tex_rgba8
 					t0 := r0
-					r_s0 := t0
+					mem64[stack + frame.l53] = t0
 					// @loc bench_zone_core.hydro:1015
-					if r_s0 == 0 then
+					if t0 == 0 then
 						// @loc bench_zone_core.hydro:1016
 						t0 = mem64[stack + frame.l7]
 						mem64[stack + frame.e0] = t0
@@ -9492,73 +9460,73 @@ _check_normal_one:
 	end
 
 // @hydro-local cmd_check_semantic oak_path const*u8 bench_zone_core.hydro 1089 1 0 0 8 7
-// @hydro-local cmd_check_semantic oakb_path const*u8 bench_zone_core.hydro 1089 0 0 0 8 3
-// @hydro-local cmd_check_semantic bump_path const*u8 bench_zone_core.hydro 1089 0 0 8 8 3
-// @hydro-local cmd_check_semantic rgba *u8 bench_zone_core.hydro 1093 0 0 16 8 2
-// @hydro-local cmd_check_semantic rcap u64 bench_zone_core.hydro 1094 0 0 24 8 2
-// @hydro-local cmd_check_semantic info png.PngInfo bench_zone_core.hydro 1095 0 0 32 12 2
-// @hydro-local cmd_check_semantic fbytes u64 bench_zone_core.hydro 1096 0 0 48 8 2
-// @hydro-local cmd_check_semantic rc i64 bench_zone_core.hydro 1097 1 0 0 8 6
-// @hydro-local cmd_check_semantic w u32 bench_zone_core.hydro 1102 0 0 56 4 2
-// @hydro-local cmd_check_semantic h u32 bench_zone_core.hydro 1103 0 0 64 4 2
-// @hydro-local cmd_check_semantic cov0_num u64 bench_zone_core.hydro 1104 0 0 72 8 2
-// @hydro-local cmd_check_semantic cov0_den u64 bench_zone_core.hydro 1105 0 0 80 8 2
+// @hydro-local cmd_check_semantic oakb_path const*u8 bench_zone_core.hydro 1089 0 0 24 8 3
+// @hydro-local cmd_check_semantic bump_path const*u8 bench_zone_core.hydro 1089 0 0 32 8 3
+// @hydro-local cmd_check_semantic rgba *u8 bench_zone_core.hydro 1093 0 0 40 8 2
+// @hydro-local cmd_check_semantic rcap u64 bench_zone_core.hydro 1094 0 0 48 8 2
+// @hydro-local cmd_check_semantic info png.PngInfo bench_zone_core.hydro 1095 0 0 440 12 2
+// @hydro-local cmd_check_semantic fbytes u64 bench_zone_core.hydro 1096 0 0 56 8 2
+// @hydro-local cmd_check_semantic rc i64 bench_zone_core.hydro 1097 0 0 64 8 2
+// @hydro-local cmd_check_semantic w u32 bench_zone_core.hydro 1102 0 0 72 4 2
+// @hydro-local cmd_check_semantic h u32 bench_zone_core.hydro 1103 0 0 80 4 2
+// @hydro-local cmd_check_semantic cov0_num u64 bench_zone_core.hydro 1104 0 0 88 8 2
+// @hydro-local cmd_check_semantic cov0_den u64 bench_zone_core.hydro 1105 0 0 96 8 2
 // @hydro-local cmd_check_semantic buf_sem *u8 bench_zone_core.hydro 1115 1 2 0 8 6
-// @hydro-local cmd_check_semantic buf_nav *u8 bench_zone_core.hydro 1116 0 0 88 8 2
-// @hydro-local cmd_check_semantic nxt_sem *u8 bench_zone_core.hydro 1117 0 0 96 8 2
-// @hydro-local cmd_check_semantic nxt_nav *u8 bench_zone_core.hydro 1118 0 0 104 8 2
-// @hydro-local cmd_check_semantic _f0 i64 bench_zone_core.hydro 1120 0 0 112 8 2
-// @hydro-local cmd_check_semantic _f1 i64 bench_zone_core.hydro 1121 0 0 120 8 2
-// @hydro-local cmd_check_semantic _f2 i64 bench_zone_core.hydro 1122 0 0 128 8 2
-// @hydro-local cmd_check_semantic _f3 i64 bench_zone_core.hydro 1123 0 0 136 8 2
-// @hydro-local cmd_check_semantic _f4 i64 bench_zone_core.hydro 1124 0 0 144 8 2
-// @hydro-local cmd_check_semantic _c0 *u8 bench_zone_core.hydro 1127 0 0 152 8 2
-// @hydro-local cmd_check_semantic _c1 *u8 bench_zone_core.hydro 1128 0 0 160 8 2
+// @hydro-local cmd_check_semantic buf_nav *u8 bench_zone_core.hydro 1116 0 0 104 8 2
+// @hydro-local cmd_check_semantic nxt_sem *u8 bench_zone_core.hydro 1117 0 0 112 8 2
+// @hydro-local cmd_check_semantic nxt_nav *u8 bench_zone_core.hydro 1118 0 0 120 8 2
+// @hydro-local cmd_check_semantic _f0 i64 bench_zone_core.hydro 1120 0 0 128 8 2
+// @hydro-local cmd_check_semantic _f1 i64 bench_zone_core.hydro 1121 0 0 136 8 2
+// @hydro-local cmd_check_semantic _f2 i64 bench_zone_core.hydro 1122 0 0 144 8 2
+// @hydro-local cmd_check_semantic _f3 i64 bench_zone_core.hydro 1123 0 0 152 8 2
+// @hydro-local cmd_check_semantic _f4 i64 bench_zone_core.hydro 1124 0 0 160 8 2
+// @hydro-local cmd_check_semantic _c0 *u8 bench_zone_core.hydro 1127 0 0 168 8 2
+// @hydro-local cmd_check_semantic _c1 *u8 bench_zone_core.hydro 1128 0 0 176 8 2
 // @hydro-local cmd_check_semantic cw u32 bench_zone_core.hydro 1130 1 0 0 4 6
 // @hydro-local cmd_check_semantic ch u32 bench_zone_core.hydro 1131 1 1 0 4 6
 // @hydro-local cmd_check_semantic m u32 bench_zone_core.hydro 1132 1 3 0 4 6
 // @hydro-local cmd_check_semantic np u64 bench_zone_core.hydro 1134 1 4 0 8 6
-// @hydro-local cmd_check_semantic cs_n u64 bench_zone_core.hydro 1135 0 0 168 8 2
-// @hydro-local cmd_check_semantic cn_n u64 bench_zone_core.hydro 1136 0 0 176 8 2
-// @hydro-local cmd_check_semantic cs_pct100 u64 bench_zone_core.hydro 1137 0 0 184 8 2
+// @hydro-local cmd_check_semantic cs_n u64 bench_zone_core.hydro 1135 0 0 184 8 2
+// @hydro-local cmd_check_semantic cn_n u64 bench_zone_core.hydro 1136 0 0 192 8 2
+// @hydro-local cmd_check_semantic cs_pct100 u64 bench_zone_core.hydro 1137 0 0 200 8 2
 // @hydro-local cmd_check_semantic cn_pct100 u64 bench_zone_core.hydro 1138 1 4 0 8 6
-// @hydro-local cmd_check_semantic _ds i64 bench_zone_core.hydro 1152 1 4 0 8 6
-// @hydro-local cmd_check_semantic _dn i64 bench_zone_core.hydro 1153 1 4 0 8 6
-// @hydro-local cmd_check_semantic _pr i64 bench_zone_core.hydro 1158 1 4 0 8 6
+// @hydro-local cmd_check_semantic _ds i64 bench_zone_core.hydro 1152 0 0 208 8 2
+// @hydro-local cmd_check_semantic _dn i64 bench_zone_core.hydro 1153 0 0 216 8 2
+// @hydro-local cmd_check_semantic _pr i64 bench_zone_core.hydro 1158 0 0 224 8 2
 // @hydro-local cmd_check_semantic nb usize bench_zone_core.hydro 1159 1 4 0 8 6
-// @hydro-local cmd_check_semantic _cs *u8 bench_zone_core.hydro 1160 0 0 192 8 2
+// @hydro-local cmd_check_semantic _cs *u8 bench_zone_core.hydro 1160 0 0 232 8 2
 // @hydro-local cmd_check_semantic _cn *u8 bench_zone_core.hydro 1161 1 4 0 8 6
-// @hydro-local cmd_check_semantic tcap u64 bench_zone_core.hydro 1167 0 0 200 8 2
+// @hydro-local cmd_check_semantic tcap u64 bench_zone_core.hydro 1167 0 0 240 8 2
 // @hydro-local cmd_check_semantic tbuf *u8 bench_zone_core.hydro 1168 1 4 0 8 6
-// @hydro-local cmd_check_semantic tbb bb.ByteBuf bench_zone_core.hydro 1170 0 0 208 32 2
-// @hydro-local cmd_check_semantic _bi bool bench_zone_core.hydro 1171 0 0 240 1 2
-// @hydro-local cmd_check_semantic cfg ctex.TexExportCfg bench_zone_core.hydro 1172 0 0 248 16 2
-// @hydro-local cmd_check_semantic _zc *u8 bench_zone_core.hydro 1173 0 0 264 8 2
-// @hydro-local cmd_check_semantic erc i64 bench_zone_core.hydro 1180 1 0 0 8 6
+// @hydro-local cmd_check_semantic tbb bb.ByteBuf bench_zone_core.hydro 1170 0 0 456 32 2
+// @hydro-local cmd_check_semantic _bi bool bench_zone_core.hydro 1171 0 0 248 1 2
+// @hydro-local cmd_check_semantic cfg ctex.TexExportCfg bench_zone_core.hydro 1172 0 0 488 16 2
+// @hydro-local cmd_check_semantic _zc *u8 bench_zone_core.hydro 1173 0 0 256 8 2
+// @hydro-local cmd_check_semantic erc i64 bench_zone_core.hydro 1180 0 0 264 8 2
 // @hydro-local cmd_check_semantic ow u32 bench_zone_core.hydro 1182 0 0 272 4 2
 // @hydro-local cmd_check_semantic oh u32 bench_zone_core.hydro 1183 0 0 280 4 2
-// @hydro-local cmd_check_semantic drc i64 bench_zone_core.hydro 1184 1 0 0 8 6
+// @hydro-local cmd_check_semantic drc i64 bench_zone_core.hydro 1184 0 0 288 8 2
 // @hydro-local cmd_check_semantic np u64 bench_zone_core.hydro 1186 1 3 0 8 6
-// @hydro-local cmd_check_semantic se_rgb f64 bench_zone_core.hydro 1187 0 0 288 8 2
-// @hydro-local cmd_check_semantic se_rgba f64 bench_zone_core.hydro 1188 0 0 296 8 2
+// @hydro-local cmd_check_semantic se_rgb f64 bench_zone_core.hydro 1187 0 0 296 8 2
+// @hydro-local cmd_check_semantic se_rgba f64 bench_zone_core.hydro 1188 0 0 304 8 2
 // @hydro-local cmd_check_semantic i u64 bench_zone_core.hydro 1189 1 1 0 8 6
 // @hydro-local cmd_check_semantic off u64 bench_zone_core.hydro 1191 1 0 0 8 6
-// @hydro-local cmd_check_semantic dr f64 bench_zone_core.hydro 1192 0 0 304 8 2
-// @hydro-local cmd_check_semantic dg f64 bench_zone_core.hydro 1193 0 0 312 8 2
-// @hydro-local cmd_check_semantic db f64 bench_zone_core.hydro 1194 0 0 320 8 2
-// @hydro-local cmd_check_semantic da f64 bench_zone_core.hydro 1195 0 0 328 8 2
-// @hydro-local cmd_check_semantic mse_rgb f64 bench_zone_core.hydro 1200 0 0 336 8 2
-// @hydro-local cmd_check_semantic mse_rgba f64 bench_zone_core.hydro 1201 0 0 344 8 2
-// @hydro-local cmd_check_semantic psnr_rgb f64 bench_zone_core.hydro 1202 0 0 352 8 2
-// @hydro-local cmd_check_semantic psnr_rgba f64 bench_zone_core.hydro 1204 0 0 360 8 2
-// @hydro-local cmd_check_semantic _ft i64 bench_zone_core.hydro 1215 0 0 368 8 2
-// @hydro-local cmd_check_semantic _f0 i64 bench_zone_core.hydro 1218 0 0 376 8 2
-// @hydro-local cmd_check_semantic _f1 i64 bench_zone_core.hydro 1219 0 0 384 8 2
-// @hydro-local cmd_check_semantic _f2 i64 bench_zone_core.hydro 1220 0 0 392 8 2
-// @hydro-local cmd_check_semantic _f3 i64 bench_zone_core.hydro 1221 0 0 400 8 2
-// @hydro-local cmd_check_semantic _f4 i64 bench_zone_core.hydro 1222 0 0 408 8 2
-// @hydro-local cmd_check_semantic nrc1 i64 bench_zone_core.hydro 1225 1 0 0 8 6
-// @hydro-local cmd_check_semantic nrc2 i64 bench_zone_core.hydro 1230 1 0 0 8 6
+// @hydro-local cmd_check_semantic dr f64 bench_zone_core.hydro 1192 0 0 312 8 2
+// @hydro-local cmd_check_semantic dg f64 bench_zone_core.hydro 1193 0 0 320 8 2
+// @hydro-local cmd_check_semantic db f64 bench_zone_core.hydro 1194 0 0 328 8 2
+// @hydro-local cmd_check_semantic da f64 bench_zone_core.hydro 1195 0 0 336 8 2
+// @hydro-local cmd_check_semantic mse_rgb f64 bench_zone_core.hydro 1200 0 0 344 8 2
+// @hydro-local cmd_check_semantic mse_rgba f64 bench_zone_core.hydro 1201 0 0 352 8 2
+// @hydro-local cmd_check_semantic psnr_rgb f64 bench_zone_core.hydro 1202 0 0 360 8 2
+// @hydro-local cmd_check_semantic psnr_rgba f64 bench_zone_core.hydro 1204 0 0 368 8 2
+// @hydro-local cmd_check_semantic _ft i64 bench_zone_core.hydro 1215 0 0 376 8 2
+// @hydro-local cmd_check_semantic _f0 i64 bench_zone_core.hydro 1218 0 0 384 8 2
+// @hydro-local cmd_check_semantic _f1 i64 bench_zone_core.hydro 1219 0 0 392 8 2
+// @hydro-local cmd_check_semantic _f2 i64 bench_zone_core.hydro 1220 0 0 400 8 2
+// @hydro-local cmd_check_semantic _f3 i64 bench_zone_core.hydro 1221 0 0 408 8 2
+// @hydro-local cmd_check_semantic _f4 i64 bench_zone_core.hydro 1222 0 0 416 8 2
+// @hydro-local cmd_check_semantic nrc1 i64 bench_zone_core.hydro 1225 0 0 424 8 2
+// @hydro-local cmd_check_semantic nrc2 i64 bench_zone_core.hydro 1230 0 0 432 8 2
 // @loc bench_zone_core.hydro:1089
 align 4
 cmd_check_semantic:
@@ -9567,7 +9535,7 @@ cmd_check_semantic:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u8[16], l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l27: u64, l28: u64, l29: u64, l35: u64, l37: u64, l39: u8[32], l40: u64, l41: u8[16], l42: u64, l44: u64, l45: u64, l48: u64, l49: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l35: u64, l37: u64, l40: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l48: u64, l49: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l5: u8[16], l39: u8[32], l41: u8[16]), outargs 48, align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -9603,15 +9571,16 @@ cmd_check_semantic:
 			end
 			invoke _decode_png_file_alloc
 			t0 := r0
-			r_s0 := t0
+			mem64[stack + frame.l7] = t0
 			// @loc bench_zone_core.hydro:1098
-			if r_s0 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1099
 				addr @t0, _hstr_4954
 				a0 := t0
 				invoke _print_cstr
 				// @loc bench_zone_core.hydro:1100
-				r0 := r_s0
+				t0 = mem64[stack + frame.l7]
+				r0 := t0
 				goto .L168
 			end
 			// @loc bench_zone_core.hydro:1102
@@ -9945,7 +9914,7 @@ cmd_check_semantic:
 				end
 				invoke tmip.downsample_mip
 				t0 := r0
-				r_s4 := t0
+				mem64[stack + frame.l31] = t0
 				// @loc bench_zone_core.hydro:1153
 				t0 = mem64[stack + frame.l13]
 				a0 := t0
@@ -9970,7 +9939,7 @@ cmd_check_semantic:
 				end
 				invoke tmip.downsample_mip
 				t0 := r0
-				r_s4 := t0
+				mem64[stack + frame.l32] = t0
 				// @loc bench_zone_core.hydro:1154
 				t0 := r_s0
 				t0 >>= 1
@@ -10010,7 +9979,7 @@ cmd_check_semantic:
 				end
 				invoke tmip.preserve_alpha_coverage
 				t0 := r0
-				r_s4 := t0
+				mem64[stack + frame.l33] = t0
 				// @loc bench_zone_core.hydro:1159
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
@@ -10039,8 +10008,7 @@ cmd_check_semantic:
 			end
 			// @loc bench_zone_core.hydro:1163
 			t0 := r_s3
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s3 := t0
 			goto .L171
 			.L172:
@@ -10132,15 +10100,15 @@ cmd_check_semantic:
 				a2 := t0
 				invoke ctex.export_tex_gpu
 				t0 := r0
-				r_s0 := t0
+				mem64[stack + frame.l43] = t0
 				// @loc bench_zone_core.hydro:1181
-				if r_s0 == 0 then
+				if t0 == 0 then
 					// @loc bench_zone_core.hydro:1182
 					t0 = 0
-					mem64[stack + frame.l44] = t0
+					mem32[stack + frame.l44] = t0
 					// @loc bench_zone_core.hydro:1183
 					t0 = 0
-					mem64[stack + frame.l45] = t0
+					mem32[stack + frame.l45] = t0
 					// @loc bench_zone_core.hydro:1184
 					t0 := r_s4
 					a0 := t0
@@ -10168,9 +10136,9 @@ cmd_check_semantic:
 					end
 					invoke ctex.import_tex_rgba8
 					t0 := r0
-					r_s0 := t0
+					mem64[stack + frame.l46] = t0
 					// @loc bench_zone_core.hydro:1185
-					if r_s0 == 0 then
+					if t0 == 0 then
 						// @loc bench_zone_core.hydro:1186
 						t0 = mem64[stack + frame.l8]
 						mem64[stack + frame.e0] = t0
@@ -11176,11 +11144,12 @@ cmd_check_semantic:
 			a1 := t0
 			invoke _check_normal_one
 			t0 := r0
-			r_s0 := t0
+			mem64[stack + frame.l66] = t0
 			// @loc bench_zone_core.hydro:1226
-			if r_s0 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1227
-				r0 := r_s0
+				t0 = mem64[stack + frame.l66]
+				r0 := t0
 				goto .L168
 			end
 			// @loc bench_zone_core.hydro:1229
@@ -11192,11 +11161,12 @@ cmd_check_semantic:
 				a1 := t0
 				invoke _check_normal_one
 				t0 := r0
-				r_s0 := t0
+				mem64[stack + frame.l67] = t0
 				// @loc bench_zone_core.hydro:1231
-				if r_s0 ~= 0 then
+				if t0 ~= 0 then
 					// @loc bench_zone_core.hydro:1232
-					r0 := r_s0
+					t0 = mem64[stack + frame.l67]
+					r0 := t0
 					goto .L168
 				end
 			end
@@ -11210,8 +11180,8 @@ cmd_check_semantic:
 // @hydro-local pack_ctx_init ctx *PackCtx bench_zone_core.hydro 1242 1 0 0 8 7
 // @hydro-local pack_ctx_init manifest_path const*u8 bench_zone_core.hydro 1242 1 1 0 8 7
 // @hydro-local pack_ctx_init _z *u8 bench_zone_core.hydro 1243 0 0 0 8 2
-// @hydro-local pack_ctx_init md ManifestData bench_zone_core.hydro 1245 0 0 8 96 2
-// @hydro-local pack_ctx_init rc i64 bench_zone_core.hydro 1246 1 1 0 8 6
+// @hydro-local pack_ctx_init md ManifestData bench_zone_core.hydro 1245 0 0 16 96 2
+// @hydro-local pack_ctx_init rc i64 bench_zone_core.hydro 1246 0 0 8 8 2
 // @loc bench_zone_core.hydro:1242
 align 4
 pack_ctx_init:
@@ -11220,7 +11190,7 @@ pack_ctx_init:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64, l3: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64, l4: u64, l3: u8[96]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc bench_zone_core.hydro:1243
@@ -11241,11 +11211,12 @@ pack_ctx_init:
 			a1 := t0
 			invoke _parse_manifest
 			t0 := r0
-			r_s1 := t0
+			mem64[stack + frame.l4] = t0
 			// @loc bench_zone_core.hydro:1247
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1248
-				r0 := r_s1
+				t0 = mem64[stack + frame.l4]
+				r0 := t0
 				goto .L188
 			end
 			// @loc bench_zone_core.hydro:1250
@@ -11351,8 +11322,7 @@ pack_load_room_glb:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64), align 16
 			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
+			r_s1:32 := a1:32
 			r_s2 := a2
 			r_s3 := a3
 			// @loc bench_zone_core.hydro:1275
@@ -11409,12 +11379,12 @@ pack_load_room_glb:
 
 // @hydro-local _measure_mex_filter_sec mexb_buf const*u8 bench_zone_core.hydro 1282 1 1 0 8 7
 // @hydro-local _measure_mex_filter_sec mexb_len u64 bench_zone_core.hydro 1283 1 0 0 8 7
-// @hydro-local _measure_mex_filter_sec sec_kind u32 bench_zone_core.hydro 1284 0 0 0 4 3
-// @hydro-local _measure_mex_filter_sec out_raw *u64 bench_zone_core.hydro 1285 0 0 8 8 3
-// @hydro-local _measure_mex_filter_sec out_zstd *u64 bench_zone_core.hydro 1286 0 0 16 8 3
-// @hydro-local _measure_mex_filter_sec out_fzstd *u64 bench_zone_core.hydro 1287 0 0 24 8 3
-// @hydro-local _measure_mex_filter_sec sec mex.MexSectionDesc bench_zone_core.hydro 1289 0 0 32 32 2
-// @hydro-local _measure_mex_filter_sec frc i32 bench_zone_core.hydro 1290 1 0 0 4 6
+// @hydro-local _measure_mex_filter_sec sec_kind u32 bench_zone_core.hydro 1284 0 0 24 4 3
+// @hydro-local _measure_mex_filter_sec out_raw *u64 bench_zone_core.hydro 1285 0 0 32 8 3
+// @hydro-local _measure_mex_filter_sec out_zstd *u64 bench_zone_core.hydro 1286 0 0 40 8 3
+// @hydro-local _measure_mex_filter_sec out_fzstd *u64 bench_zone_core.hydro 1287 0 0 48 8 3
+// @hydro-local _measure_mex_filter_sec sec mex.MexSectionDesc bench_zone_core.hydro 1289 0 0 152 32 2
+// @hydro-local _measure_mex_filter_sec frc i32 bench_zone_core.hydro 1290 0 0 56 4 2
 // @hydro-local _measure_mex_filter_sec slen u64 bench_zone_core.hydro 1294 1 0 0 8 6
 // @hydro-local _measure_mex_filter_sec sptr const*u8 bench_zone_core.hydro 1295 0 0 64 8 2
 // @hydro-local _measure_mex_filter_sec zb u64 bench_zone_core.hydro 1296 1 1 0 8 6
@@ -11451,14 +11421,13 @@ _measure_mex_filter_sec:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64, l5: u64, l6: u8[32], l9: u64, l11: u64, l13: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64, l25: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l9: u64, l11: u64, l13: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64, l25: u64, l6: u8[32]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
 			r_s1 := a0
 			r_s0 := a1
-			t0 := a2
-			t0:32 := t0:32
+			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			mem64[stack + frame.l3] = a3
 			// @loc bench_zone_core.hydro:1289
@@ -11472,9 +11441,9 @@ _measure_mex_filter_sec:
 			invoke mex.mex_find_section
 			t0 := r0
 			t0 = sext32(t0)
-			r_s0 := t0
+			mem64[stack + frame.l7] = t0
 			// @loc bench_zone_core.hydro:1291
-			if r_s0 ~= 0 then
+			if t0 ~= 0 then
 				goto .L194
 			end
 			addr_stack @t0, frame.l6
@@ -11716,34 +11685,34 @@ _measure_mex_filter_sec:
 	end
 
 // @hydro-local pack_add_room_mesh ctx *PackCtx bench_zone_core.hydro 1322 1 0 0 8 7
-// @hydro-local pack_add_room_mesh idx u32 bench_zone_core.hydro 1322 0 0 0 4 3
-// @hydro-local pack_add_room_mesh mesh_ptr const*u8 bench_zone_core.hydro 1322 0 0 8 8 3
+// @hydro-local pack_add_room_mesh idx u32 bench_zone_core.hydro 1322 0 0 24 4 3
+// @hydro-local pack_add_room_mesh mesh_ptr const*u8 bench_zone_core.hydro 1322 0 0 32 8 3
 // @hydro-local pack_add_room_mesh glb_buf *u8 bench_zone_core.hydro 1322 1 1 0 8 7
-// @hydro-local pack_add_room_mesh glb_len u64 bench_zone_core.hydro 1322 0 0 16 8 3
+// @hydro-local pack_add_room_mesh glb_len u64 bench_zone_core.hydro 1322 0 0 40 8 3
 // @hydro-local pack_add_room_mesh glb_cap u64 bench_zone_core.hydro 1322 1 2 0 8 7
-// @hydro-local pack_add_room_mesh _fg i64 bench_zone_core.hydro 1324 0 0 24 8 2
+// @hydro-local pack_add_room_mesh _fg i64 bench_zone_core.hydro 1324 0 0 48 8 2
 // @hydro-local pack_add_room_mesh em const*cmex.RegiEditMesh bench_zone_core.hydro 1327 1 1 0 8 6
 // @hydro-local pack_add_room_mesh vcnt u64 bench_zone_core.hydro 1328 1 3 0 8 6
 // @hydro-local pack_add_room_mesh tcnt u64 bench_zone_core.hydro 1329 1 4 0 8 6
 // @hydro-local pack_add_room_mesh mcap u64 bench_zone_core.hydro 1332 1 2 0 8 6
 // @hydro-local pack_add_room_mesh mbuf *u8 bench_zone_core.hydro 1333 1 1 0 8 6
-// @hydro-local pack_add_room_mesh mbb bb.ByteBuf bench_zone_core.hydro 1337 0 0 32 32 2
-// @hydro-local pack_add_room_mesh _bi bool bench_zone_core.hydro 1338 0 0 64 1 2
-// @hydro-local pack_add_room_mesh ptr_arr [1]u64 bench_zone_core.hydro 1340 0 0 72 8 2
-// @hydro-local pack_add_room_mesh erc i64 bench_zone_core.hydro 1342 0 0 80 8 2
-// @hydro-local pack_add_room_mesh _fm i64 bench_zone_core.hydro 1344 0 0 88 8 2
-// @hydro-local pack_add_room_mesh vscr_cap u64 bench_zone_core.hydro 1349 0 0 96 8 2
-// @hydro-local pack_add_room_mesh vscr *u8 bench_zone_core.hydro 1350 0 0 104 8 2
-// @hydro-local pack_add_room_mesh _fm1 i64 bench_zone_core.hydro 1352 0 0 112 8 2
-// @hydro-local pack_add_room_mesh vrc i32 bench_zone_core.hydro 1355 0 0 120 4 2
-// @hydro-local pack_add_room_mesh _fv i64 bench_zone_core.hydro 1356 0 0 128 8 2
-// @hydro-local pack_add_room_mesh _fm2 i64 bench_zone_core.hydro 1367 0 0 136 8 2
-// @hydro-local pack_add_room_mesh hdr const*mex.MexHeader bench_zone_core.hydro 1371 0 0 144 8 2
-// @hydro-local pack_add_room_mesh mlts u64 bench_zone_core.hydro 1372 0 0 152 8 2
-// @hydro-local pack_add_room_mesh rrec RoomRec bench_zone_core.hydro 1378 0 0 160 96 2
-// @hydro-local pack_add_room_mesh rslot *u8 bench_zone_core.hydro 1379 0 0 256 8 2
-// @hydro-local pack_add_room_mesh _cp0 *u8 bench_zone_core.hydro 1380 0 0 264 8 2
-// @hydro-local pack_add_room_mesh _cp1 *u8 bench_zone_core.hydro 1388 0 0 272 8 2
+// @hydro-local pack_add_room_mesh mbb bb.ByteBuf bench_zone_core.hydro 1337 0 0 176 32 2
+// @hydro-local pack_add_room_mesh _bi bool bench_zone_core.hydro 1338 0 0 56 1 2
+// @hydro-local pack_add_room_mesh ptr_arr [1]u64 bench_zone_core.hydro 1340 0 0 64 8 2
+// @hydro-local pack_add_room_mesh erc i64 bench_zone_core.hydro 1342 0 0 72 8 2
+// @hydro-local pack_add_room_mesh _fm i64 bench_zone_core.hydro 1344 0 0 80 8 2
+// @hydro-local pack_add_room_mesh vscr_cap u64 bench_zone_core.hydro 1349 0 0 88 8 2
+// @hydro-local pack_add_room_mesh vscr *u8 bench_zone_core.hydro 1350 0 0 96 8 2
+// @hydro-local pack_add_room_mesh _fm1 i64 bench_zone_core.hydro 1352 0 0 104 8 2
+// @hydro-local pack_add_room_mesh vrc i32 bench_zone_core.hydro 1355 0 0 112 4 2
+// @hydro-local pack_add_room_mesh _fv i64 bench_zone_core.hydro 1356 0 0 120 8 2
+// @hydro-local pack_add_room_mesh _fm2 i64 bench_zone_core.hydro 1367 0 0 128 8 2
+// @hydro-local pack_add_room_mesh hdr const*mex.MexHeader bench_zone_core.hydro 1371 0 0 136 8 2
+// @hydro-local pack_add_room_mesh mlts u64 bench_zone_core.hydro 1372 0 0 144 8 2
+// @hydro-local pack_add_room_mesh rrec RoomRec bench_zone_core.hydro 1378 0 0 208 96 2
+// @hydro-local pack_add_room_mesh rslot *u8 bench_zone_core.hydro 1379 0 0 152 8 2
+// @hydro-local pack_add_room_mesh _cp0 *u8 bench_zone_core.hydro 1380 0 0 160 8 2
+// @hydro-local pack_add_room_mesh _cp1 *u8 bench_zone_core.hydro 1388 0 0 168 8 2
 // @loc bench_zone_core.hydro:1322
 align 4
 pack_add_room_mesh:
@@ -11762,13 +11731,12 @@ pack_add_room_mesh:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l4: u64, l6: u64, l12: u8[32], l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u8[96], l26: u64, l27: u64, l28: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l4: u64, l6: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l26: u64, l27: u64, l28: u64, l12: u8[32], l25: u8[96]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s2 := t0
 			r_s0 := a0
-			t0 := a1
-			t0:32 := t0:32
+			t0:32 := a1:32
 			mem64[stack + frame.l1] = t0
 			mem64[stack + frame.l2] = a2
 			r_s1 := a3
@@ -12172,15 +12140,15 @@ pack_add_room_mesh:
 // @hydro-local _pack_cleanup ctx *PackCtx bench_zone_core.hydro 1398 1 0 0 8 7
 // @hydro-local _pack_cleanup i u32 bench_zone_core.hydro 1400 1 1 0 4 6
 // @hydro-local _pack_cleanup rr const*RoomRec bench_zone_core.hydro 1402 1 2 0 8 6
-// @hydro-local _pack_cleanup _fm i64 bench_zone_core.hydro 1404 1 2 0 8 6
-// @hydro-local _pack_cleanup _fr i64 bench_zone_core.hydro 1408 0 0 0 8 2
+// @hydro-local _pack_cleanup _fm i64 bench_zone_core.hydro 1404 0 0 16 8 2
+// @hydro-local _pack_cleanup _fr i64 bench_zone_core.hydro 1408 0 0 24 8 2
 // @hydro-local _pack_cleanup i u32 bench_zone_core.hydro 1411 1 1 0 4 6
 // @hydro-local _pack_cleanup ur const*UniqTexRec bench_zone_core.hydro 1413 1 2 0 8 6
-// @hydro-local _pack_cleanup _ft i64 bench_zone_core.hydro 1415 1 2 0 8 6
-// @hydro-local _pack_cleanup _fu i64 bench_zone_core.hydro 1419 0 0 8 8 2
-// @hydro-local _pack_cleanup _f0 i64 bench_zone_core.hydro 1421 0 0 16 8 2
-// @hydro-local _pack_cleanup _f1 i64 bench_zone_core.hydro 1422 0 0 24 8 2
-// @hydro-local _pack_cleanup _f2 i64 bench_zone_core.hydro 1423 0 0 32 8 2
+// @hydro-local _pack_cleanup _ft i64 bench_zone_core.hydro 1415 0 0 32 8 2
+// @hydro-local _pack_cleanup _fu i64 bench_zone_core.hydro 1419 0 0 40 8 2
+// @hydro-local _pack_cleanup _f0 i64 bench_zone_core.hydro 1421 0 0 48 8 2
+// @hydro-local _pack_cleanup _f1 i64 bench_zone_core.hydro 1422 0 0 56 8 2
+// @hydro-local _pack_cleanup _f2 i64 bench_zone_core.hydro 1423 0 0 64 8 2
 // @loc bench_zone_core.hydro:1398
 align 4
 _pack_cleanup:
@@ -12189,7 +12157,7 @@ _pack_cleanup:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, l8: u64, l9: u64, l10: u64, l11: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64), align 16
 			r_s0 := a0
 			// @loc bench_zone_core.hydro:1399
 			t0 = mem64[r_s0 + 24]
@@ -12226,12 +12194,11 @@ _pack_cleanup:
 					a1 := t0
 					invoke vm.free
 					t0 := r0
-					r_s2 := t0
+					mem64[stack + frame.l3] = t0
 				end
 				// @loc bench_zone_core.hydro:1406
 				t0 := r_s1
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				r_s1 := t0
 				goto .L206
 				.L207:
@@ -12279,12 +12246,11 @@ _pack_cleanup:
 					a1 := t0
 					invoke vm.free
 					t0 := r0
-					r_s2 := t0
+					mem64[stack + frame.l7] = t0
 				end
 				// @loc bench_zone_core.hydro:1417
 				t0 := r_s1
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				r_s1 := t0
 				goto .L208
 				.L209:
@@ -12336,109 +12302,109 @@ _pack_cleanup:
 	end
 
 // @hydro-local pack_finish ctx *PackCtx bench_zone_core.hydro 1426 1 0 0 8 7
-// @hydro-local pack_finish out_spk_path const*u8 bench_zone_core.hydro 1426 0 0 0 8 3
-// @hydro-local pack_finish tot_png_uniq u64 bench_zone_core.hydro 1428 0 0 8 8 2
-// @hydro-local pack_finish tot_rgba_uniq u64 bench_zone_core.hydro 1429 0 0 16 8 2
-// @hydro-local pack_finish tot_bcn_uniq u64 bench_zone_core.hydro 1430 0 0 24 8 2
-// @hydro-local pack_finish tot_tex_uniq_bytes u64 bench_zone_core.hydro 1431 0 0 32 8 2
-// @hydro-local pack_finish page_size u64 bench_zone_core.hydro 1432 0 0 40 8 2
+// @hydro-local pack_finish out_spk_path const*u8 bench_zone_core.hydro 1426 0 0 32 8 3
+// @hydro-local pack_finish tot_png_uniq u64 bench_zone_core.hydro 1428 0 0 40 8 2
+// @hydro-local pack_finish tot_rgba_uniq u64 bench_zone_core.hydro 1429 0 0 48 8 2
+// @hydro-local pack_finish tot_bcn_uniq u64 bench_zone_core.hydro 1430 0 0 56 8 2
+// @hydro-local pack_finish tot_tex_uniq_bytes u64 bench_zone_core.hydro 1431 0 0 64 8 2
+// @hydro-local pack_finish page_size u64 bench_zone_core.hydro 1432 0 0 72 8 2
 // @hydro-local pack_finish ui u32 bench_zone_core.hydro 1434 1 3 0 4 6
-// @hydro-local pack_finish uslot *u8 bench_zone_core.hydro 1436 0 0 48 8 2
-// @hydro-local pack_finish urec UniqTexRec bench_zone_core.hydro 1437 0 0 56 80 2
+// @hydro-local pack_finish uslot *u8 bench_zone_core.hydro 1436 0 0 80 8 2
+// @hydro-local pack_finish urec UniqTexRec bench_zone_core.hydro 1437 0 0 552 80 2
 // @hydro-local pack_finish _cu0 *u8 bench_zone_core.hydro 1438 1 1 0 8 6
 // @hydro-local pack_finish p const*u8 bench_zone_core.hydro 1440 1 4 0 8 6
-// @hydro-local pack_finish rgba *u8 bench_zone_core.hydro 1441 0 0 136 8 2
-// @hydro-local pack_finish rcap u64 bench_zone_core.hydro 1442 0 0 144 8 2
-// @hydro-local pack_finish info png.PngInfo bench_zone_core.hydro 1443 0 0 152 12 2
-// @hydro-local pack_finish fbytes u64 bench_zone_core.hydro 1444 0 0 168 8 2
-// @hydro-local pack_finish drc i64 bench_zone_core.hydro 1445 1 1 0 8 6
-// @hydro-local pack_finish cfg ctex.TexExportCfg bench_zone_core.hydro 1454 0 0 176 16 2
+// @hydro-local pack_finish rgba *u8 bench_zone_core.hydro 1441 0 0 88 8 2
+// @hydro-local pack_finish rcap u64 bench_zone_core.hydro 1442 0 0 96 8 2
+// @hydro-local pack_finish info png.PngInfo bench_zone_core.hydro 1443 0 0 632 12 2
+// @hydro-local pack_finish fbytes u64 bench_zone_core.hydro 1444 0 0 104 8 2
+// @hydro-local pack_finish drc i64 bench_zone_core.hydro 1445 0 0 112 8 2
+// @hydro-local pack_finish cfg ctex.TexExportCfg bench_zone_core.hydro 1454 0 0 648 16 2
 // @hydro-local pack_finish _zc *u8 bench_zone_core.hydro 1455 1 1 0 8 6
-// @hydro-local pack_finish _hn i64 bench_zone_core.hydro 1465 1 1 0 8 6
-// @hydro-local pack_finish bcn_b u64 bench_zone_core.hydro 1476 0 0 192 8 2
-// @hydro-local pack_finish rgba_b u64 bench_zone_core.hydro 1477 0 0 200 8 2
+// @hydro-local pack_finish _hn i64 bench_zone_core.hydro 1465 0 0 120 8 2
+// @hydro-local pack_finish bcn_b u64 bench_zone_core.hydro 1476 0 0 128 8 2
+// @hydro-local pack_finish rgba_b u64 bench_zone_core.hydro 1477 0 0 136 8 2
 // @hydro-local pack_finish tcap u64 bench_zone_core.hydro 1478 1 2 0 8 6
 // @hydro-local pack_finish tbuf *u8 bench_zone_core.hydro 1479 1 1 0 8 6
-// @hydro-local pack_finish _fr0 i64 bench_zone_core.hydro 1481 0 0 208 8 2
-// @hydro-local pack_finish tbb bb.ByteBuf bench_zone_core.hydro 1485 0 0 216 32 2
-// @hydro-local pack_finish _bi bool bench_zone_core.hydro 1486 0 0 248 1 2
-// @hydro-local pack_finish erc i64 bench_zone_core.hydro 1487 0 0 256 8 2
-// @hydro-local pack_finish _fr1 i64 bench_zone_core.hydro 1488 0 0 264 8 2
-// @hydro-local pack_finish _ft0 i64 bench_zone_core.hydro 1490 0 0 272 8 2
+// @hydro-local pack_finish _fr0 i64 bench_zone_core.hydro 1481 0 0 144 8 2
+// @hydro-local pack_finish tbb bb.ByteBuf bench_zone_core.hydro 1485 0 0 664 32 2
+// @hydro-local pack_finish _bi bool bench_zone_core.hydro 1486 0 0 152 1 2
+// @hydro-local pack_finish erc i64 bench_zone_core.hydro 1487 0 0 160 8 2
+// @hydro-local pack_finish _fr1 i64 bench_zone_core.hydro 1488 0 0 168 8 2
+// @hydro-local pack_finish _ft0 i64 bench_zone_core.hydro 1490 0 0 176 8 2
 // @hydro-local pack_finish b3scr *u8 bench_zone_core.hydro 1498 1 4 0 8 6
-// @hydro-local pack_finish _ft0b i64 bench_zone_core.hydro 1500 0 0 280 8 2
-// @hydro-local pack_finish vrc i64 bench_zone_core.hydro 1504 0 0 288 8 2
-// @hydro-local pack_finish _fb3 i64 bench_zone_core.hydro 1505 1 4 0 8 6
-// @hydro-local pack_finish _ft1 i64 bench_zone_core.hydro 1507 1 4 0 8 6
+// @hydro-local pack_finish _ft0b i64 bench_zone_core.hydro 1500 0 0 184 8 2
+// @hydro-local pack_finish vrc i64 bench_zone_core.hydro 1504 0 0 192 8 2
+// @hydro-local pack_finish _fb3 i64 bench_zone_core.hydro 1505 0 0 200 8 2
+// @hydro-local pack_finish _ft1 i64 bench_zone_core.hydro 1507 0 0 208 8 2
 // @hydro-local pack_finish _cu1 *u8 bench_zone_core.hydro 1520 1 1 0 8 6
-// @hydro-local pack_finish tot_png_naive u64 bench_zone_core.hydro 1530 0 0 296 8 2
-// @hydro-local pack_finish tot_rgba_naive u64 bench_zone_core.hydro 1531 0 0 304 8 2
-// @hydro-local pack_finish tot_bcn_naive u64 bench_zone_core.hydro 1532 0 0 312 8 2
-// @hydro-local pack_finish tot_tex_naive_bytes u64 bench_zone_core.hydro 1533 0 0 320 8 2
+// @hydro-local pack_finish tot_png_naive u64 bench_zone_core.hydro 1530 0 0 216 8 2
+// @hydro-local pack_finish tot_rgba_naive u64 bench_zone_core.hydro 1531 0 0 224 8 2
+// @hydro-local pack_finish tot_bcn_naive u64 bench_zone_core.hydro 1532 0 0 232 8 2
+// @hydro-local pack_finish tot_tex_naive_bytes u64 bench_zone_core.hydro 1533 0 0 240 8 2
 // @hydro-local pack_finish strings_bytes u64 bench_zone_core.hydro 1534 1 2 0 8 6
 // @hydro-local pack_finish ri0 u32 bench_zone_core.hydro 1535 1 1 0 4 6
 // @hydro-local pack_finish rr const*RoomRec bench_zone_core.hydro 1537 1 3 0 8 6
 // @hydro-local pack_finish ti0 u32 bench_zone_core.hydro 1541 1 3 0 4 6
 // @hydro-local pack_finish tr const*TexRefRec bench_zone_core.hydro 1543 1 4 0 8 6
 // @hydro-local pack_finish ur const*UniqTexRec bench_zone_core.hydro 1544 1 1 0 8 6
-// @hydro-local pack_finish chunk_bytes u32 bench_zone_core.hydro 1554 0 0 328 4 2
-// @hydro-local pack_finish max_entries u32 bench_zone_core.hydro 1555 0 0 336 4 2
-// @hydro-local pack_finish max_blobs u32 bench_zone_core.hydro 1556 0 0 344 4 2
-// @hydro-local pack_finish max_chunks u32 bench_zone_core.hydro 1557 0 0 352 4 2
+// @hydro-local pack_finish chunk_bytes u32 bench_zone_core.hydro 1554 0 0 248 4 2
+// @hydro-local pack_finish max_entries u32 bench_zone_core.hydro 1555 0 0 256 4 2
+// @hydro-local pack_finish max_blobs u32 bench_zone_core.hydro 1556 0 0 264 4 2
+// @hydro-local pack_finish max_chunks u32 bench_zone_core.hydro 1557 0 0 272 4 2
 // @hydro-local pack_finish ri1 u32 bench_zone_core.hydro 1558 1 1 0 4 6
 // @hydro-local pack_finish rr const*RoomRec bench_zone_core.hydro 1560 1 3 0 8 6
 // @hydro-local pack_finish csz u64 bench_zone_core.hydro 1562 1 4 0 8 6
-// @hydro-local pack_finish strings_cap u32 bench_zone_core.hydro 1567 0 0 360 4 2
+// @hydro-local pack_finish strings_cap u32 bench_zone_core.hydro 1567 0 0 280 4 2
 // @hydro-local pack_finish work_cap64 u64 bench_zone_core.hydro 1569 1 1 0 8 6
 // @hydro-local pack_finish work_cap u64 bench_zone_core.hydro 1576 1 3 0 8 6
-// @hydro-local pack_finish out_cap u64 bench_zone_core.hydro 1578 0 0 368 8 2
+// @hydro-local pack_finish out_cap u64 bench_zone_core.hydro 1578 0 0 288 8 2
 // @hydro-local pack_finish work_buf *u8 bench_zone_core.hydro 1579 1 4 0 8 6
 // @hydro-local pack_finish out_buf *u8 bench_zone_core.hydro 1580 1 2 0 8 6
-// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1582 0 0 376 8 2
-// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1583 0 0 384 8 2
-// @hydro-local pack_finish scfg spk.SpkBuildConfig bench_zone_core.hydro 1588 0 0 392 64 2
-// @hydro-local pack_finish _zs *u8 bench_zone_core.hydro 1589 0 0 456 8 2
-// @hydro-local pack_finish builder spk.SpkBuilder bench_zone_core.hydro 1604 0 0 464 136 2
-// @hydro-local pack_finish irc i32 bench_zone_core.hydro 1605 1 1 0 4 6
-// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1607 0 0 600 8 2
-// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1608 0 0 608 8 2
-// @hydro-local pack_finish ri2 u32 bench_zone_core.hydro 1614 0 0 616 4 2
+// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1582 0 0 296 8 2
+// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1583 0 0 304 8 2
+// @hydro-local pack_finish scfg spk.SpkBuildConfig bench_zone_core.hydro 1588 0 0 696 64 2
+// @hydro-local pack_finish _zs *u8 bench_zone_core.hydro 1589 0 0 312 8 2
+// @hydro-local pack_finish builder spk.SpkBuilder bench_zone_core.hydro 1604 0 0 760 136 2
+// @hydro-local pack_finish irc i32 bench_zone_core.hydro 1605 0 0 320 4 2
+// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1607 0 0 328 8 2
+// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1608 0 0 336 8 2
+// @hydro-local pack_finish ri2 u32 bench_zone_core.hydro 1614 0 0 344 4 2
 // @hydro-local pack_finish rr const*RoomRec bench_zone_core.hydro 1616 1 1 0 8 6
-// @hydro-local pack_finish req spk.SpkBuildAddReq bench_zone_core.hydro 1617 0 0 624 40 2
-// @hydro-local pack_finish _zr *u8 bench_zone_core.hydro 1618 0 0 664 8 2
-// @hydro-local pack_finish arc i32 bench_zone_core.hydro 1626 1 1 0 4 6
-// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1628 1 1 0 8 6
-// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1629 1 1 0 8 6
+// @hydro-local pack_finish req spk.SpkBuildAddReq bench_zone_core.hydro 1617 0 0 896 40 2
+// @hydro-local pack_finish _zr *u8 bench_zone_core.hydro 1618 0 0 352 8 2
+// @hydro-local pack_finish arc i32 bench_zone_core.hydro 1626 0 0 360 4 2
+// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1628 0 0 368 8 2
+// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1629 0 0 376 8 2
 // @hydro-local pack_finish ti2 u32 bench_zone_core.hydro 1637 1 1 0 4 6
-// @hydro-local pack_finish tr const*TexRefRec bench_zone_core.hydro 1639 0 0 672 8 2
-// @hydro-local pack_finish ur const*UniqTexRec bench_zone_core.hydro 1640 0 0 680 8 2
-// @hydro-local pack_finish req spk.SpkBuildAddReq bench_zone_core.hydro 1641 0 0 688 40 2
-// @hydro-local pack_finish _zr *u8 bench_zone_core.hydro 1642 0 0 728 8 2
-// @hydro-local pack_finish arc i32 bench_zone_core.hydro 1650 0 0 736 4 2
-// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1652 0 0 744 8 2
-// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1653 0 0 752 8 2
-// @hydro-local pack_finish spk_bytes usize bench_zone_core.hydro 1660 0 0 760 8 2
-// @hydro-local pack_finish frc i32 bench_zone_core.hydro 1661 1 1 0 4 6
-// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1663 0 0 768 8 2
-// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1664 0 0 776 8 2
-// @hydro-local pack_finish arch spk.SpkArchive bench_zone_core.hydro 1670 0 0 784 144 2
-// @hydro-local pack_finish vrc i32 bench_zone_core.hydro 1671 1 1 0 4 6
-// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1673 0 0 928 8 2
-// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1674 0 0 936 8 2
-// @hydro-local pack_finish spk_mexb_stored u64 bench_zone_core.hydro 1680 0 0 944 8 2
-// @hydro-local pack_finish spk_tex_stored u64 bench_zone_core.hydro 1681 0 0 952 8 2
+// @hydro-local pack_finish tr const*TexRefRec bench_zone_core.hydro 1639 0 0 384 8 2
+// @hydro-local pack_finish ur const*UniqTexRec bench_zone_core.hydro 1640 0 0 392 8 2
+// @hydro-local pack_finish req spk.SpkBuildAddReq bench_zone_core.hydro 1641 0 0 936 40 2
+// @hydro-local pack_finish _zr *u8 bench_zone_core.hydro 1642 0 0 400 8 2
+// @hydro-local pack_finish arc i32 bench_zone_core.hydro 1650 0 0 408 4 2
+// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1652 0 0 416 8 2
+// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1653 0 0 424 8 2
+// @hydro-local pack_finish spk_bytes usize bench_zone_core.hydro 1660 0 0 432 8 2
+// @hydro-local pack_finish frc i32 bench_zone_core.hydro 1661 0 0 440 4 2
+// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1663 0 0 448 8 2
+// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1664 0 0 456 8 2
+// @hydro-local pack_finish arch spk.SpkArchive bench_zone_core.hydro 1670 0 0 976 144 2
+// @hydro-local pack_finish vrc i32 bench_zone_core.hydro 1671 0 0 464 4 2
+// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1673 0 0 472 8 2
+// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1674 0 0 480 8 2
+// @hydro-local pack_finish spk_mexb_stored u64 bench_zone_core.hydro 1680 0 0 488 8 2
+// @hydro-local pack_finish spk_tex_stored u64 bench_zone_core.hydro 1681 0 0 496 8 2
 // @hydro-local pack_finish bi u32 bench_zone_core.hydro 1682 1 1 0 4 6
-// @hydro-local pack_finish be spk.SpkBlobEntry bench_zone_core.hydro 1684 0 0 960 72 2
-// @hydro-local pack_finish _gb i32 bench_zone_core.hydro 1685 0 0 1032 4 2
-// @hydro-local pack_finish wrc i64 bench_zone_core.hydro 1695 1 1 0 8 6
-// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1696 0 0 1040 8 2
-// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1697 0 0 1048 8 2
-// @hydro-local pack_finish pack_ms u64 bench_zone_core.hydro 1703 0 0 1056 8 2
+// @hydro-local pack_finish be spk.SpkBlobEntry bench_zone_core.hydro 1684 0 0 1120 72 2
+// @hydro-local pack_finish _gb i32 bench_zone_core.hydro 1685 0 0 504 4 2
+// @hydro-local pack_finish wrc i64 bench_zone_core.hydro 1695 0 0 512 8 2
+// @hydro-local pack_finish _fw i64 bench_zone_core.hydro 1696 0 0 520 8 2
+// @hydro-local pack_finish _fo i64 bench_zone_core.hydro 1697 0 0 528 8 2
+// @hydro-local pack_finish pack_ms u64 bench_zone_core.hydro 1703 0 0 536 8 2
 // @hydro-local pack_finish tex_unique_blobs u64 bench_zone_core.hydro 1704 1 1 0 8 6
 // @hydro-local pack_finish tex_dedup_saved u64 bench_zone_core.hydro 1705 1 2 0 8 6
 // @hydro-local pack_finish tex_dedup_ratio100 u64 bench_zone_core.hydro 1709 1 3 0 8 6
 // @hydro-local pack_finish vram_red100 u64 bench_zone_core.hydro 1713 1 4 0 8 6
-// @hydro-local pack_finish vram_red_naive100 u64 bench_zone_core.hydro 1717 0 0 1064 8 2
+// @hydro-local pack_finish vram_red_naive100 u64 bench_zone_core.hydro 1717 0 0 544 8 2
 // @loc bench_zone_core.hydro:1426
 align 4
 pack_finish:
@@ -12447,7 +12413,7 @@ pack_finish:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u8[80], l12: u64, l13: u64, l14: u8[16], l15: u64, l17: u8[16], l20: u64, l21: u64, l24: u64, l25: u8[32], l26: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l36: u64, l37: u64, l38: u64, l39: u64, l46: u64, l47: u64, l48: u64, l49: u64, l53: u64, l56: u64, l59: u64, l60: u64, l61: u8[64], l62: u64, l63: u8[136], l65: u64, l66: u64, l67: u64, l69: u8[40], l70: u64, l75: u64, l76: u64, l77: u8[40], l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l84: u64, l85: u64, l86: u8[144], l88: u64, l89: u64, l90: u64, l91: u64, l93: u8[72], l94: u64, l96: u64, l97: u64, l98: u64, l103: u64, e0: u64, e1: u64, e2: u64, e3: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l12: u64, l13: u64, l15: u64, l16: u64, l19: u64, l20: u64, l21: u64, l24: u64, l26: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l46: u64, l47: u64, l48: u64, l49: u64, l53: u64, l56: u64, l59: u64, l60: u64, l62: u64, l64: u64, l65: u64, l66: u64, l67: u64, l70: u64, l71: u64, l72: u64, l73: u64, l75: u64, l76: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l103: u64, l9: u8[80], l14: u8[16], l17: u8[16], l25: u8[32], l61: u8[64], l63: u8[136], l69: u8[40], l77: u8[40], l86: u8[144], l93: u8[72]), outargs 48, align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc bench_zone_core.hydro:1428
@@ -12563,9 +12529,9 @@ pack_finish:
 			end
 			invoke _decode_png_file_alloc
 			t0 := r0
-			r_s1 := t0
+			mem64[stack + frame.l16] = t0
 			// @loc bench_zone_core.hydro:1446
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1447
 				addr @t0, _hstr_7097
 				a0 := t0
@@ -12661,7 +12627,7 @@ pack_finish:
 					a2 := t0
 					invoke _height_to_normal_rgba
 					t0 := r0
-					r_s1 := t0
+					mem64[stack + frame.l19] = t0
 					.L214:
 					// @loc bench_zone_core.hydro:1467
 					addr_stack @t0, frame.l17
@@ -12866,7 +12832,7 @@ pack_finish:
 			a1 = 4096
 			invoke vm.free
 			t0 := r0
-			r_s4 := t0
+			mem64[stack + frame.l33] = t0
 			// @loc bench_zone_core.hydro:1506
 			t0 = mem64[stack + frame.l32]
 			if t0 ~= 0 then
@@ -12876,7 +12842,7 @@ pack_finish:
 				a1 := t0
 				invoke vm.free
 				t0 := r0
-				r_s4 := t0
+				mem64[stack + frame.l34] = t0
 				// @loc bench_zone_core.hydro:1508
 				a0 := r_s0
 				invoke _pack_cleanup
@@ -12987,8 +12953,7 @@ pack_finish:
 			mem64[stack + frame.l5] = t0
 			// @loc bench_zone_core.hydro:1526
 			t0 := r_s3
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s3 := t0
 			goto .L211
 			.L212:
@@ -13036,8 +13001,7 @@ pack_finish:
 			r_s2 := t0
 			// @loc bench_zone_core.hydro:1539
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			goto .L220
 			.L221:
@@ -13105,8 +13069,7 @@ pack_finish:
 			mem64[stack + frame.l39] = t0
 			// @loc bench_zone_core.hydro:1550
 			t0 := r_s3
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s3 := t0
 			goto .L222
 			.L223:
@@ -13116,14 +13079,12 @@ pack_finish:
 			// @loc bench_zone_core.hydro:1555
 			t0 = mem32[r_s0 + 32]
 			t1 = mem32[r_s0 + 56]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			mem64[stack + frame.l47] = t0
 			// @loc bench_zone_core.hydro:1556
 			t0 = mem32[r_s0 + 32]
 			t1 = mem32[r_s0 + 56]
-			t0 += t1
-			t0:32 := t0:32
+			t0:32 += t1:32
 			mem64[stack + frame.l48] = t0
 			// @loc bench_zone_core.hydro:1557
 			t0 = 0
@@ -13176,14 +13137,12 @@ pack_finish:
 				t0:32 := t0:32
 				t1 := t0
 				t0 = mem64[stack + frame.l49]
-				t0 += t1
-				t0:32 := t0:32
+				t0:32 += t1:32
 				mem64[stack + frame.l49] = t0
 			end
 			// @loc bench_zone_core.hydro:1565
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			goto .L224
 			.L225:
@@ -13496,9 +13455,9 @@ pack_finish:
 			invoke spk.spk_build_init
 			t0 := r0
 			t0 = sext32(t0)
-			r_s1 := t0
+			mem64[stack + frame.l64] = t0
 			// @loc bench_zone_core.hydro:1606
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1607
 				a0 := r_s4
 				t0 := r_s3
@@ -13612,23 +13571,23 @@ pack_finish:
 			invoke spk.spk_build_add
 			t0 := r0
 			t0 = sext32(t0)
-			r_s1 := t0
+			mem64[stack + frame.l71] = t0
 			// @loc bench_zone_core.hydro:1627
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1628
 				a0 := r_s4
 				t0 := r_s3
 				a1 := t0
 				invoke vm.free
 				t0 := r0
-				r_s1 := t0
+				mem64[stack + frame.l72] = t0
 				// @loc bench_zone_core.hydro:1629
 				a0 := r_s2
 				t0 = mem64[stack + frame.l56]
 				a1 := t0
 				invoke vm.free
 				t0 := r0
-				r_s1 := t0
+				mem64[stack + frame.l73] = t0
 				// @loc bench_zone_core.hydro:1630
 				a0 := r_s0
 				invoke _pack_cleanup
@@ -13639,8 +13598,7 @@ pack_finish:
 			end
 			// @loc bench_zone_core.hydro:1633
 			t0 = mem64[stack + frame.l67]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l67] = t0
 			goto .L235
 			.L236:
@@ -13779,8 +13737,7 @@ pack_finish:
 			end
 			// @loc bench_zone_core.hydro:1657
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			goto .L237
 			.L238:
@@ -13795,9 +13752,9 @@ pack_finish:
 			invoke spk.spk_build_finish
 			t0 := r0
 			t0 = sext32(t0)
-			r_s1 := t0
+			mem64[stack + frame.l83] = t0
 			// @loc bench_zone_core.hydro:1662
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1663
 				a0 := r_s4
 				t0 := r_s3
@@ -13839,9 +13796,9 @@ pack_finish:
 			invoke spk.spk_validate
 			t0 := r0
 			t0 = sext32(t0)
-			r_s1 := t0
+			mem64[stack + frame.l87] = t0
 			// @loc bench_zone_core.hydro:1672
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1673
 				a0 := r_s4
 				t0 := r_s3
@@ -13913,8 +13870,7 @@ pack_finish:
 			end
 			// @loc bench_zone_core.hydro:1691
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			goto .L239
 			.L240:
@@ -13925,7 +13881,7 @@ pack_finish:
 			a2 = mem64[stack + frame.l82]
 			invoke lfs.write_file_all
 			t0 := r0
-			r_s1 := t0
+			mem64[stack + frame.l95] = t0
 			// @loc bench_zone_core.hydro:1696
 			a0 := r_s4
 			t0 := r_s3
@@ -13941,7 +13897,8 @@ pack_finish:
 			t0 := r0
 			mem64[stack + frame.l97] = t0
 			// @loc bench_zone_core.hydro:1698
-			if r_s1 <s 0 then
+			t0 = mem64[stack + frame.l95]
+			if t0 <s 0 then
 				// @loc bench_zone_core.hydro:1699
 				a0 := r_s0
 				invoke _pack_cleanup
@@ -14288,7 +14245,7 @@ pack_finish:
 
 // @hydro-local _glb_ensure_staging ctx *GlbBenchCtx bench_zone_core.hydro 1765 1 0 0 8 7
 // @hydro-local _glb_ensure_staging need u64 bench_zone_core.hydro 1765 1 1 0 8 7
-// @hydro-local _glb_ensure_staging _f i64 bench_zone_core.hydro 1770 0 0 0 8 2
+// @hydro-local _glb_ensure_staging _f i64 bench_zone_core.hydro 1770 0 0 16 8 2
 // @hydro-local _glb_ensure_staging cap u64 bench_zone_core.hydro 1774 1 1 0 8 6
 // @loc bench_zone_core.hydro:1765
 align 4
@@ -14298,7 +14255,7 @@ _glb_ensure_staging:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc bench_zone_core.hydro:1766
@@ -14366,41 +14323,41 @@ _glb_ensure_staging:
 
 // @hydro-local _glb_decode_and_mipgen_uniq ctx *GlbBenchCtx bench_zone_core.hydro 1783 1 0 0 8 7
 // @hydro-local _glb_decode_and_mipgen_uniq uidx u32 bench_zone_core.hydro 1783 1 1 0 4 7
-// @hydro-local _glb_decode_and_mipgen_uniq uslot *u8 bench_zone_core.hydro 1784 0 0 0 8 2
-// @hydro-local _glb_decode_and_mipgen_uniq urec UniqTexRec bench_zone_core.hydro 1785 0 0 8 80 2
-// @hydro-local _glb_decode_and_mipgen_uniq _cu0 *u8 bench_zone_core.hydro 1786 0 0 88 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq uslot *u8 bench_zone_core.hydro 1784 0 0 40 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq urec UniqTexRec bench_zone_core.hydro 1785 0 0 192 80 2
+// @hydro-local _glb_decode_and_mipgen_uniq _cu0 *u8 bench_zone_core.hydro 1786 0 0 48 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq p const*u8 bench_zone_core.hydro 1791 1 1 0 8 6
-// @hydro-local _glb_decode_and_mipgen_uniq flen u64 bench_zone_core.hydro 1792 0 0 96 8 2
-// @hydro-local _glb_decode_and_mipgen_uniq fcap u64 bench_zone_core.hydro 1793 0 0 104 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq flen u64 bench_zone_core.hydro 1792 0 0 56 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq fcap u64 bench_zone_core.hydro 1793 0 0 64 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq fbuf *u8 bench_zone_core.hydro 1794 1 1 0 8 6
-// @hydro-local _glb_decode_and_mipgen_uniq _f0 i64 bench_zone_core.hydro 1796 0 0 112 8 2
-// @hydro-local _glb_decode_and_mipgen_uniq iw u32 bench_zone_core.hydro 1800 0 0 120 4 2
-// @hydro-local _glb_decode_and_mipgen_uniq ih u32 bench_zone_core.hydro 1804 0 0 128 4 2
+// @hydro-local _glb_decode_and_mipgen_uniq _f0 i64 bench_zone_core.hydro 1796 0 0 72 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq iw u32 bench_zone_core.hydro 1800 0 0 80 4 2
+// @hydro-local _glb_decode_and_mipgen_uniq ih u32 bench_zone_core.hydro 1804 0 0 88 4 2
 // @hydro-local _glb_decode_and_mipgen_uniq m0_bytes u64 bench_zone_core.hydro 1809 1 2 0 8 6
-// @hydro-local _glb_decode_and_mipgen_uniq chain_bytes u64 bench_zone_core.hydro 1810 0 0 136 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq chain_bytes u64 bench_zone_core.hydro 1810 0 0 96 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq need_scr u64 bench_zone_core.hydro 1811 1 3 0 8 6
-// @hydro-local _glb_decode_and_mipgen_uniq _fs i64 bench_zone_core.hydro 1815 0 0 144 8 2
-// @hydro-local _glb_decode_and_mipgen_uniq _fr i64 bench_zone_core.hydro 1822 0 0 152 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq _fs i64 bench_zone_core.hydro 1815 0 0 104 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq _fr i64 bench_zone_core.hydro 1822 0 0 112 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq rcap u64 bench_zone_core.hydro 1824 1 3 0 8 6
-// @hydro-local _glb_decode_and_mipgen_uniq _fm i64 bench_zone_core.hydro 1830 0 0 160 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq _fm i64 bench_zone_core.hydro 1830 0 0 120 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq mcap u64 bench_zone_core.hydro 1832 1 3 0 8 6
-// @hydro-local _glb_decode_and_mipgen_uniq _es i64 bench_zone_core.hydro 1836 0 0 168 8 2
-// @hydro-local _glb_decode_and_mipgen_uniq info png.PngInfo bench_zone_core.hydro 1838 0 0 176 12 2
-// @hydro-local _glb_decode_and_mipgen_uniq ps png.PngScratch bench_zone_core.hydro 1839 0 0 192 16 2
+// @hydro-local _glb_decode_and_mipgen_uniq _es i64 bench_zone_core.hydro 1836 0 0 128 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq info png.PngInfo bench_zone_core.hydro 1838 0 0 272 12 2
+// @hydro-local _glb_decode_and_mipgen_uniq ps png.PngScratch bench_zone_core.hydro 1839 0 0 288 16 2
 // @hydro-local _glb_decode_and_mipgen_uniq ok bool bench_zone_core.hydro 1842 1 3 0 1 6
-// @hydro-local _glb_decode_and_mipgen_uniq _ff i64 bench_zone_core.hydro 1843 0 0 208 8 2
-// @hydro-local _glb_decode_and_mipgen_uniq _cm0 *u8 bench_zone_core.hydro 1849 0 0 216 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq _ff i64 bench_zone_core.hydro 1843 0 0 136 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq _cm0 *u8 bench_zone_core.hydro 1849 0 0 144 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq cw u32 bench_zone_core.hydro 1850 1 3 0 4 6
 // @hydro-local _glb_decode_and_mipgen_uniq ch u32 bench_zone_core.hydro 1851 1 4 0 4 6
-// @hydro-local _glb_decode_and_mipgen_uniq prev_off u64 bench_zone_core.hydro 1852 0 0 224 8 2
-// @hydro-local _glb_decode_and_mipgen_uniq cur_off u64 bench_zone_core.hydro 1853 0 0 232 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq prev_off u64 bench_zone_core.hydro 1852 0 0 152 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq cur_off u64 bench_zone_core.hydro 1853 0 0 160 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq nw u32 bench_zone_core.hydro 1855 1 1 0 4 6
 // @hydro-local _glb_decode_and_mipgen_uniq nh u32 bench_zone_core.hydro 1857 1 2 0 4 6
-// @hydro-local _glb_decode_and_mipgen_uniq _dm i64 bench_zone_core.hydro 1859 0 0 240 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq _dm i64 bench_zone_core.hydro 1859 0 0 168 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq tu0 u64 bench_zone_core.hydro 1873 1 1 0 8 6
-// @hydro-local _glb_decode_and_mipgen_uniq _up *u8 bench_zone_core.hydro 1874 0 0 248 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq _up *u8 bench_zone_core.hydro 1874 0 0 176 8 2
 // @hydro-local _glb_decode_and_mipgen_uniq tu1 u64 bench_zone_core.hydro 1875 1 2 0 8 6
-// @hydro-local _glb_decode_and_mipgen_uniq _cu1 *u8 bench_zone_core.hydro 1883 0 0 256 8 2
+// @hydro-local _glb_decode_and_mipgen_uniq _cu1 *u8 bench_zone_core.hydro 1883 0 0 184 8 2
 // @loc bench_zone_core.hydro:1783
 align 4
 _glb_decode_and_mipgen_uniq:
@@ -14409,10 +14366,9 @@ _glb_decode_and_mipgen_uniq:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u8[80], l4: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l13: u64, l15: u64, l16: u64, l18: u64, l20: u64, l21: u8[16], l22: u8[16], l24: u64, l25: u64, l28: u64, l29: u64, l32: u64, l34: u64, l36: u64, e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64, l4: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l13: u64, l15: u64, l16: u64, l18: u64, l20: u64, l24: u64, l25: u64, l28: u64, l29: u64, l32: u64, l34: u64, l36: u64, l3: u8[80], l21: u8[16], l22: u8[16]), outargs 48, align 16
 			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
+			r_s1:32 := a1:32
 			// @loc bench_zone_core.hydro:1784
 			t0 = mem64[r_s0 + 72]
 			mem64[stack + frame.e0] = t0
@@ -14519,28 +14475,25 @@ _glb_decode_and_mipgen_uniq:
 			mem64[stack + frame.e0] = t0
 			t0 += 16
 			t0 = mem8[t0]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			mem64[stack + frame.e1] = t0
 			t0 += 17
 			t0 = mem8[t0]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			mem64[stack + frame.e1] = t0
 			t0 += 18
 			t0 = mem8[t0]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			mem64[stack + frame.e1] = t0
@@ -14548,35 +14501,32 @@ _glb_decode_and_mipgen_uniq:
 			t0 = mem8[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.l10] = t0
 			// @loc bench_zone_core.hydro:1804
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 += 20
 			t0 = mem8[t0]
-			t0 <<= 24
-			t0:32 := t0:32
+			t0:32 <<= 24
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			mem64[stack + frame.e1] = t0
 			t0 += 21
 			t0 = mem8[t0]
-			t0 <<= 16
-			t0:32 := t0:32
+			t0:32 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			mem64[stack + frame.e1] = t0
 			t0 += 22
 			t0 = mem8[t0]
-			t0 <<= 8
-			t0:32 := t0:32
+			t0:32 <<= 8
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			mem64[stack + frame.e1] = t0
@@ -14584,7 +14534,7 @@ _glb_decode_and_mipgen_uniq:
 			t0 = mem8[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0:32 |= t1:32
 			mem64[stack + frame.l11] = t0
 			// @loc bench_zone_core.hydro:1809
 			t0 = mem64[stack + frame.l10]
@@ -14976,8 +14926,8 @@ _glb_decode_and_mipgen_uniq:
 // @hydro-local glb_ctx_init ctx *GlbBenchCtx bench_zone_core.hydro 1887 1 0 0 8 7
 // @hydro-local glb_ctx_init manifest_path const*u8 bench_zone_core.hydro 1887 1 1 0 8 7
 // @hydro-local glb_ctx_init _z *u8 bench_zone_core.hydro 1888 0 0 0 8 2
-// @hydro-local glb_ctx_init md ManifestData bench_zone_core.hydro 1889 0 0 8 96 2
-// @hydro-local glb_ctx_init rc i64 bench_zone_core.hydro 1890 1 1 0 8 6
+// @hydro-local glb_ctx_init md ManifestData bench_zone_core.hydro 1889 0 0 16 96 2
+// @hydro-local glb_ctx_init rc i64 bench_zone_core.hydro 1890 0 0 8 8 2
 // @loc bench_zone_core.hydro:1887
 align 4
 glb_ctx_init:
@@ -14986,7 +14936,7 @@ glb_ctx_init:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64, l3: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64, l4: u64, l3: u8[96]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc bench_zone_core.hydro:1888
@@ -15003,11 +14953,12 @@ glb_ctx_init:
 			a1 := t0
 			invoke _parse_manifest
 			t0 := r0
-			r_s1 := t0
+			mem64[stack + frame.l4] = t0
 			// @loc bench_zone_core.hydro:1891
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:1892
-				r0 := r_s1
+				t0 = mem64[stack + frame.l4]
+				r0 := t0
 				goto .L254
 			end
 			// @loc bench_zone_core.hydro:1894
@@ -15117,8 +15068,7 @@ glb_room_load:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64), align 16
 			r_s0 := a0
-			r_s1 := a1
-			r_s1:32 := r_s1:32
+			r_s1:32 := a1:32
 			r_s2 := a2
 			r_s3 := a3
 			// @loc bench_zone_core.hydro:1920
@@ -15178,33 +15128,33 @@ glb_room_load:
 	end
 
 // @hydro-local glb_room_after_import ctx *GlbBenchCtx bench_zone_core.hydro 1926 1 0 0 8 7
-// @hydro-local glb_room_after_import idx u32 bench_zone_core.hydro 1926 0 0 0 4 3
+// @hydro-local glb_room_after_import idx u32 bench_zone_core.hydro 1926 0 0 16 4 3
 // @hydro-local glb_room_after_import mesh_ptr const*u8 bench_zone_core.hydro 1926 1 1 0 8 7
-// @hydro-local glb_room_after_import glb_buf *u8 bench_zone_core.hydro 1926 0 0 8 8 3
-// @hydro-local glb_room_after_import glb_len u64 bench_zone_core.hydro 1926 0 0 16 8 3
-// @hydro-local glb_room_after_import glb_cap u64 bench_zone_core.hydro 1926 0 0 24 8 3
+// @hydro-local glb_room_after_import glb_buf *u8 bench_zone_core.hydro 1926 0 0 24 8 3
+// @hydro-local glb_room_after_import glb_len u64 bench_zone_core.hydro 1926 0 0 32 8 3
+// @hydro-local glb_room_after_import glb_cap u64 bench_zone_core.hydro 1926 0 0 40 8 3
 // @hydro-local glb_room_after_import em const*cmex.RegiEditMesh bench_zone_core.hydro 1927 1 2 0 8 6
 // @hydro-local glb_room_after_import vcnt u64 bench_zone_core.hydro 1928 1 1 0 8 6
 // @hydro-local glb_room_after_import tcnt u64 bench_zone_core.hydro 1929 1 2 0 8 6
-// @hydro-local glb_room_after_import vbytes u64 bench_zone_core.hydro 1932 0 0 32 8 2
-// @hydro-local glb_room_after_import ibytes u64 bench_zone_core.hydro 1933 0 0 40 8 2
+// @hydro-local glb_room_after_import vbytes u64 bench_zone_core.hydro 1932 0 0 48 8 2
+// @hydro-local glb_room_after_import ibytes u64 bench_zone_core.hydro 1933 0 0 56 8 2
 // @hydro-local glb_room_after_import gbytes u64 bench_zone_core.hydro 1934 1 3 0 8 6
-// @hydro-local glb_room_after_import _es i64 bench_zone_core.hydro 1935 0 0 48 8 2
-// @hydro-local glb_room_after_import src_tmp_cap u64 bench_zone_core.hydro 1936 0 0 56 8 2
+// @hydro-local glb_room_after_import _es i64 bench_zone_core.hydro 1935 0 0 64 8 2
+// @hydro-local glb_room_after_import src_tmp_cap u64 bench_zone_core.hydro 1936 0 0 72 8 2
 // @hydro-local glb_room_after_import src_tmp *u8 bench_zone_core.hydro 1937 1 4 0 8 6
-// @hydro-local glb_room_after_import tu0 u64 bench_zone_core.hydro 1939 0 0 64 8 2
-// @hydro-local glb_room_after_import _up *u8 bench_zone_core.hydro 1940 0 0 72 8 2
+// @hydro-local glb_room_after_import tu0 u64 bench_zone_core.hydro 1939 0 0 80 8 2
+// @hydro-local glb_room_after_import _up *u8 bench_zone_core.hydro 1940 0 0 88 8 2
 // @hydro-local glb_room_after_import tu1 u64 bench_zone_core.hydro 1941 1 3 0 8 6
-// @hydro-local glb_room_after_import _fs i64 bench_zone_core.hydro 1943 0 0 80 8 2
-// @hydro-local glb_room_after_import _fg i64 bench_zone_core.hydro 1952 0 0 88 8 2
+// @hydro-local glb_room_after_import _fs i64 bench_zone_core.hydro 1943 0 0 96 8 2
+// @hydro-local glb_room_after_import _fg i64 bench_zone_core.hydro 1952 0 0 104 8 2
 // @hydro-local glb_room_after_import t_geom_done u64 bench_zone_core.hydro 1955 1 4 0 8 6
 // @hydro-local glb_room_after_import rslot *u8 bench_zone_core.hydro 1956 1 3 0 8 6
-// @hydro-local glb_room_after_import rrec RoomRec bench_zone_core.hydro 1957 0 0 96 96 2
-// @hydro-local glb_room_after_import _cr0 *u8 bench_zone_core.hydro 1958 0 0 192 8 2
-// @hydro-local glb_room_after_import _cr1 *u8 bench_zone_core.hydro 1963 0 0 200 8 2
+// @hydro-local glb_room_after_import rrec RoomRec bench_zone_core.hydro 1957 0 0 136 96 2
+// @hydro-local glb_room_after_import _cr0 *u8 bench_zone_core.hydro 1958 0 0 112 8 2
+// @hydro-local glb_room_after_import _cr1 *u8 bench_zone_core.hydro 1963 0 0 120 8 2
 // @hydro-local glb_room_after_import ti u32 bench_zone_core.hydro 1967 1 1 0 4 6
 // @hydro-local glb_room_after_import tr const*TexRefRec bench_zone_core.hydro 1969 1 2 0 8 6
-// @hydro-local glb_room_after_import _dr i64 bench_zone_core.hydro 1971 1 2 0 8 6
+// @hydro-local glb_room_after_import _dr i64 bench_zone_core.hydro 1971 0 0 128 8 2
 // @loc bench_zone_core.hydro:1926
 align 4
 glb_room_after_import:
@@ -15223,13 +15173,12 @@ glb_room_after_import:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l5: u64, l9: u64, l10: u64, l12: u64, l13: u64, l15: u64, l16: u64, l18: u64, l19: u64, l22: u8[96], l23: u64, l24: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64, l5: u64, l9: u64, l10: u64, l12: u64, l13: u64, l15: u64, l16: u64, l18: u64, l19: u64, l23: u64, l24: u64, l27: u64, l22: u8[96]), align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
 			r_s0 := a0
-			t0 := a1
-			t0:32 := t0:32
+			t0:32 := a1:32
 			mem64[stack + frame.l1] = t0
 			r_s1 := a2
 			mem64[stack + frame.l3] = a3
@@ -15445,7 +15394,7 @@ glb_room_after_import:
 					a1 := t0
 					invoke _glb_decode_and_mipgen_uniq
 					t0 := r0
-					r_s2 := t0
+					mem64[stack + frame.l27] = t0
 					// @loc bench_zone_core.hydro:1972
 					t0 = mem64[r_s0 + 248]
 					t0 += 1
@@ -15453,8 +15402,7 @@ glb_room_after_import:
 				end
 				// @loc bench_zone_core.hydro:1974
 				t0 := r_s1
-				t0 += 1
-				t0:32 := t0:32
+				t0:32 += 1
 				r_s1 := t0
 				goto .L260
 				.L261:
@@ -15478,21 +15426,21 @@ glb_room_after_import:
 
 // @hydro-local glb_finish ctx *GlbBenchCtx bench_zone_core.hydro 1982 1 0 0 8 7
 // @hydro-local glb_finish ui u32 bench_zone_core.hydro 1984 1 1 0 4 6
-// @hydro-local glb_finish _dr i64 bench_zone_core.hydro 1986 1 2 0 8 6
+// @hydro-local glb_finish _dr i64 bench_zone_core.hydro 1986 0 0 16 8 2
 // @hydro-local glb_finish cold_ns u64 bench_zone_core.hydro 1990 1 1 0 8 6
 // @hydro-local glb_finish hwm_kib u64 bench_zone_core.hydro 1991 1 2 0 8 6
 // @hydro-local glb_finish rss_anon_kib u64 bench_zone_core.hydro 1992 1 3 0 8 6
 // @hydro-local glb_finish ri u32 bench_zone_core.hydro 2009 1 2 0 4 6
 // @hydro-local glb_finish rr const*RoomRec bench_zone_core.hydro 2011 1 1 0 8 6
-// @hydro-local glb_finish _f0 i64 bench_zone_core.hydro 2025 0 0 0 8 2
-// @hydro-local glb_finish _f1 i64 bench_zone_core.hydro 2026 0 0 8 8 2
-// @hydro-local glb_finish _f2 i64 bench_zone_core.hydro 2027 0 0 16 8 2
-// @hydro-local glb_finish _f3 i64 bench_zone_core.hydro 2028 0 0 24 8 2
-// @hydro-local glb_finish _f4 i64 bench_zone_core.hydro 2029 0 0 32 8 2
-// @hydro-local glb_finish _f5 i64 bench_zone_core.hydro 2030 0 0 40 8 2
-// @hydro-local glb_finish _f6 i64 bench_zone_core.hydro 2031 0 0 48 8 2
-// @hydro-local glb_finish _f7 i64 bench_zone_core.hydro 2032 0 0 56 8 2
-// @hydro-local glb_finish _f8 i64 bench_zone_core.hydro 2033 0 0 64 8 2
+// @hydro-local glb_finish _f0 i64 bench_zone_core.hydro 2025 0 0 24 8 2
+// @hydro-local glb_finish _f1 i64 bench_zone_core.hydro 2026 0 0 32 8 2
+// @hydro-local glb_finish _f2 i64 bench_zone_core.hydro 2027 0 0 40 8 2
+// @hydro-local glb_finish _f3 i64 bench_zone_core.hydro 2028 0 0 48 8 2
+// @hydro-local glb_finish _f4 i64 bench_zone_core.hydro 2029 0 0 56 8 2
+// @hydro-local glb_finish _f5 i64 bench_zone_core.hydro 2030 0 0 64 8 2
+// @hydro-local glb_finish _f6 i64 bench_zone_core.hydro 2031 0 0 72 8 2
+// @hydro-local glb_finish _f7 i64 bench_zone_core.hydro 2032 0 0 80 8 2
+// @hydro-local glb_finish _f8 i64 bench_zone_core.hydro 2033 0 0 88 8 2
 // @loc bench_zone_core.hydro:1982
 align 4
 glb_finish:
@@ -15501,7 +15449,7 @@ glb_finish:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l2: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64), align 16
 			r_s0 := a0
 			// @loc bench_zone_core.hydro:1984
 			r_s1 = 0
@@ -15516,11 +15464,10 @@ glb_finish:
 			a1 := r_s1
 			invoke _glb_decode_and_mipgen_uniq
 			t0 := r0
-			r_s2 := t0
+			mem64[stack + frame.l2] = t0
 			// @loc bench_zone_core.hydro:1987
 			t0 := r_s1
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s1 := t0
 			goto .L263
 			.L264:
@@ -15753,8 +15700,7 @@ glb_finish:
 			invoke _print_nl
 			// @loc bench_zone_core.hydro:2021
 			t0 := r_s2
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s2 := t0
 			goto .L265
 			.L266:
@@ -15867,7 +15813,7 @@ glb_finish:
 // @hydro-local _fmt_hut01_tex_path dst *u8 bench_zone_core.hydro 2041 1 0 0 8 7
 // @hydro-local _fmt_hut01_tex_path idx u32 bench_zone_core.hydro 2041 1 2 0 4 7
 // @hydro-local _fmt_hut01_tex_path pos usize bench_zone_core.hydro 2059 1 1 0 8 6
-// @hydro-local _fmt_hut01_tex_path digits [12]u8 bench_zone_core.hydro 2060 0 0 0 12 2
+// @hydro-local _fmt_hut01_tex_path digits [12]u8 bench_zone_core.hydro 2060 0 0 8 12 2
 // @hydro-local _fmt_hut01_tex_path dlen usize bench_zone_core.hydro 2061 2 3 0 8 6
 // @hydro-local _fmt_hut01_tex_path v u32 bench_zone_core.hydro 2062 1 2 0 4 6
 // @loc bench_zone_core.hydro:2041
@@ -15878,10 +15824,9 @@ _fmt_hut01_tex_path:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, locals(l3: u8[16], e0: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[16]), align 16
 			r_s0 := a0
-			r_s2 := a1
-			r_s2:32 := r_s2:32
+			r_s2:32 := a1:32
 			// @loc bench_zone_core.hydro:2043
 			t0 = 114
 			mem8[r_s0] = t0
@@ -15968,8 +15913,7 @@ _fmt_hut01_tex_path:
 				t1 = 10
 				r0 *= t1
 				t0 -= r0
-				t0 += 48
-				t0:32 := t0:32
+				t0:32 += 48
 				t0 = zext8(t0)
 				addr_stack @t1, frame.l3
 				mem8[t1 + r_s8] = t0
@@ -16044,31 +15988,31 @@ _fmt_hut01_tex_path:
 // @hydro-local _spk_extract_stage_room arch const*spk.SpkArchive bench_zone_core.hydro 2087 1 1 0 8 7
 // @hydro-local _spk_extract_stage_room dir_idx u32 bench_zone_core.hydro 2088 1 2 0 4 7
 // @hydro-local _spk_extract_stage_room st *SpkStreamState bench_zone_core.hydro 2089 1 0 0 8 7
-// @hydro-local _spk_extract_stage_room t0 u64 bench_zone_core.hydro 2091 0 0 0 8 2
-// @hydro-local _spk_extract_stage_room de spk.SpkDirEntry bench_zone_core.hydro 2092 0 0 8 24 2
-// @hydro-local _spk_extract_stage_room be spk.SpkBlobEntry bench_zone_core.hydro 2093 0 0 32 72 2
-// @hydro-local _spk_extract_stage_room _gd i32 bench_zone_core.hydro 2094 0 0 104 4 2
-// @hydro-local _spk_extract_stage_room _gb i32 bench_zone_core.hydro 2095 0 0 112 4 2
+// @hydro-local _spk_extract_stage_room t0 u64 bench_zone_core.hydro 2091 0 0 16 8 2
+// @hydro-local _spk_extract_stage_room de spk.SpkDirEntry bench_zone_core.hydro 2092 0 0 128 24 2
+// @hydro-local _spk_extract_stage_room be spk.SpkBlobEntry bench_zone_core.hydro 2093 0 0 152 72 2
+// @hydro-local _spk_extract_stage_room _gd i32 bench_zone_core.hydro 2094 0 0 24 4 2
+// @hydro-local _spk_extract_stage_room _gb i32 bench_zone_core.hydro 2095 0 0 32 4 2
 // @hydro-local _spk_extract_stage_room lbytes u64 bench_zone_core.hydro 2096 1 3 0 8 6
-// @hydro-local _spk_extract_stage_room _fm i64 bench_zone_core.hydro 2100 0 0 120 8 2
+// @hydro-local _spk_extract_stage_room _fm i64 bench_zone_core.hydro 2100 0 0 40 8 2
 // @hydro-local _spk_extract_stage_room ncap u64 bench_zone_core.hydro 2102 1 4 0 8 6
-// @hydro-local _spk_extract_stage_room _fs i64 bench_zone_core.hydro 2108 0 0 128 8 2
+// @hydro-local _spk_extract_stage_room _fs i64 bench_zone_core.hydro 2108 0 0 48 8 2
 // @hydro-local _spk_extract_stage_room ncap u64 bench_zone_core.hydro 2110 1 4 0 8 6
-// @hydro-local _spk_extract_stage_room rr spk.SpkReadRange bench_zone_core.hydro 2115 0 0 136 48 2
-// @hydro-local _spk_extract_stage_room rrc i32 bench_zone_core.hydro 2123 1 1 0 4 6
+// @hydro-local _spk_extract_stage_room rr spk.SpkReadRange bench_zone_core.hydro 2115 0 0 224 48 2
+// @hydro-local _spk_extract_stage_room rrc i32 bench_zone_core.hydro 2123 0 0 56 4 2
 // @hydro-local _spk_extract_stage_room mbuf const*u8 bench_zone_core.hydro 2128 1 2 0 8 6
 // @hydro-local _spk_extract_stage_room hdr const*mex.MexHeader bench_zone_core.hydro 2129 1 1 0 8 6
-// @hydro-local _spk_extract_stage_room sec mex.MexSectionDesc bench_zone_core.hydro 2134 0 0 184 32 2
+// @hydro-local _spk_extract_stage_room sec mex.MexSectionDesc bench_zone_core.hydro 2134 0 0 272 32 2
 // @hydro-local _spk_extract_stage_room stg *u8 bench_zone_core.hydro 2135 1 4 0 8 6
 // @hydro-local _spk_extract_stage_room stg_off u64 bench_zone_core.hydro 2136 1 1 0 8 6
-// @hydro-local _spk_extract_stage_room tu0 u64 bench_zone_core.hydro 2137 0 0 216 8 2
-// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2140 0 0 224 8 2
-// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2145 0 0 232 8 2
-// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2150 0 0 240 8 2
-// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2155 0 0 248 8 2
-// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2160 0 0 256 8 2
-// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2165 0 0 264 8 2
-// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2170 0 0 272 8 2
+// @hydro-local _spk_extract_stage_room tu0 u64 bench_zone_core.hydro 2137 0 0 64 8 2
+// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2140 0 0 72 8 2
+// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2145 0 0 80 8 2
+// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2150 0 0 88 8 2
+// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2155 0 0 96 8 2
+// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2160 0 0 104 8 2
+// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2165 0 0 112 8 2
+// @hydro-local _spk_extract_stage_room _cp *u8 bench_zone_core.hydro 2170 0 0 120 8 2
 // @hydro-local _spk_extract_stage_room tu1 u64 bench_zone_core.hydro 2174 1 1 0 8 6
 // @loc bench_zone_core.hydro:2086
 align 4
@@ -16078,10 +16022,9 @@ _spk_extract_stage_room:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u8[24], l5: u8[72], l6: u64, l7: u64, l9: u64, l11: u64, l13: u8[48], l17: u8[32], l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l6: u64, l7: u64, l9: u64, l11: u64, l14: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l4: u8[24], l5: u8[72], l13: u8[48], l17: u8[32]), align 16
 			r_s1 := a0
-			r_s2 := a1
-			r_s2:32 := r_s2:32
+			r_s2:32 := a1:32
 			r_s0 := a2
 			// @loc bench_zone_core.hydro:2091
 			invoke time.clock_monotonic_ns
@@ -16242,9 +16185,9 @@ _spk_extract_stage_room:
 			invoke spk.spk_read_range
 			t0 := r0
 			t0 = sext32(t0)
-			r_s1 := t0
+			mem64[stack + frame.l14] = t0
 			// @loc bench_zone_core.hydro:2124
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:2125
 				r0 = 0
 				goto .L273
@@ -16626,93 +16569,93 @@ _spk_extract_stage_room:
 	end
 
 // @hydro-local cmd_bench_spk spk_path const*u8 bench_zone_core.hydro 2180 1 0 0 8 7
-// @hydro-local cmd_bench_spk t_start u64 bench_zone_core.hydro 2181 0 0 0 8 2
-// @hydro-local cmd_bench_spk fsz i64 bench_zone_core.hydro 2184 1 1 0 8 6
-// @hydro-local cmd_bench_spk map_addr i64 bench_zone_core.hydro 2189 0 0 8 8 2
-// @hydro-local cmd_bench_spk map_len u64 bench_zone_core.hydro 2189 0 0 16 8 2
-// @hydro-local cmd_bench_spk spk_data const*u8 bench_zone_core.hydro 2194 0 0 24 8 2
-// @hydro-local cmd_bench_spk scr_cap u64 bench_zone_core.hydro 2196 0 0 32 8 2
+// @hydro-local cmd_bench_spk t_start u64 bench_zone_core.hydro 2181 0 0 24 8 2
+// @hydro-local cmd_bench_spk fsz i64 bench_zone_core.hydro 2184 0 0 32 8 2
+// @hydro-local cmd_bench_spk map_addr i64 bench_zone_core.hydro 2189 0 0 40 8 2
+// @hydro-local cmd_bench_spk map_len u64 bench_zone_core.hydro 2189 0 0 48 8 2
+// @hydro-local cmd_bench_spk spk_data const*u8 bench_zone_core.hydro 2194 0 0 56 8 2
+// @hydro-local cmd_bench_spk scr_cap u64 bench_zone_core.hydro 2196 0 0 64 8 2
 // @hydro-local cmd_bench_spk scr_buf *u8 bench_zone_core.hydro 2197 1 4 0 8 6
-// @hydro-local cmd_bench_spk _um i64 bench_zone_core.hydro 2199 0 0 40 8 2
-// @hydro-local cmd_bench_spk arch spk.SpkArchive bench_zone_core.hydro 2203 0 0 48 144 2
-// @hydro-local cmd_bench_spk vrc i32 bench_zone_core.hydro 2204 1 0 0 4 6
-// @hydro-local cmd_bench_spk _fs i64 bench_zone_core.hydro 2206 0 0 192 8 2
-// @hydro-local cmd_bench_spk _um i64 bench_zone_core.hydro 2207 0 0 200 8 2
-// @hydro-local cmd_bench_spk mount_ns u64 bench_zone_core.hydro 2211 0 0 208 8 2
-// @hydro-local cmd_bench_spk st SpkStreamState bench_zone_core.hydro 2214 0 0 216 88 2
-// @hydro-local cmd_bench_spk _zst *u8 bench_zone_core.hydro 2215 0 0 304 8 2
+// @hydro-local cmd_bench_spk _um i64 bench_zone_core.hydro 2199 0 0 72 8 2
+// @hydro-local cmd_bench_spk arch spk.SpkArchive bench_zone_core.hydro 2203 0 0 488 144 2
+// @hydro-local cmd_bench_spk vrc i32 bench_zone_core.hydro 2204 0 0 80 4 2
+// @hydro-local cmd_bench_spk _fs i64 bench_zone_core.hydro 2206 0 0 88 8 2
+// @hydro-local cmd_bench_spk _um i64 bench_zone_core.hydro 2207 0 0 96 8 2
+// @hydro-local cmd_bench_spk mount_ns u64 bench_zone_core.hydro 2211 0 0 104 8 2
+// @hydro-local cmd_bench_spk st SpkStreamState bench_zone_core.hydro 2214 0 0 632 88 2
+// @hydro-local cmd_bench_spk _zst *u8 bench_zone_core.hydro 2215 0 0 112 8 2
 // @hydro-local cmd_bench_spk dec_buf *u8 bench_zone_core.hydro 2220 1 1 0 8 6
 // @hydro-local cmd_bench_spk dec_cap u64 bench_zone_core.hydro 2221 1 2 0 8 6
-// @hydro-local cmd_bench_spk gpu_tex_bcn u64 bench_zone_core.hydro 2223 0 0 312 8 2
-// @hydro-local cmd_bench_spk tot_verts u64 bench_zone_core.hydro 2224 0 0 320 8 2
-// @hydro-local cmd_bench_spk tot_meshlets u64 bench_zone_core.hydro 2225 0 0 328 8 2
-// @hydro-local cmd_bench_spk t_fv0 u64 bench_zone_core.hydro 2228 0 0 336 8 2
-// @hydro-local cmd_bench_spk hut_dir_idx u32 bench_zone_core.hydro 2229 0 0 344 4 2
-// @hydro-local cmd_bench_spk hut_find_rc i32 bench_zone_core.hydro 2230 1 0 0 4 6
-// @hydro-local cmd_bench_spk hut_room_ns u64 bench_zone_core.hydro 2235 0 0 352 8 2
-// @hydro-local cmd_bench_spk r0_verts u64 bench_zone_core.hydro 2236 0 0 360 8 2
-// @hydro-local cmd_bench_spk r0_mlts u64 bench_zone_core.hydro 2237 0 0 368 8 2
-// @hydro-local cmd_bench_spk hut_tex_cnt u64 bench_zone_core.hydro 2242 0 0 376 8 2
-// @hydro-local cmd_bench_spk hut_tail_mips u64 bench_zone_core.hydro 2243 0 0 384 8 2
-// @hydro-local cmd_bench_spk hut_tail_bytes u64 bench_zone_core.hydro 2244 0 0 392 8 2
-// @hydro-local cmd_bench_spk pbuf [64]u8 bench_zone_core.hydro 2245 0 0 400 64 2
-// @hydro-local cmd_bench_spk ti u32 bench_zone_core.hydro 2246 0 0 464 4 2
+// @hydro-local cmd_bench_spk gpu_tex_bcn u64 bench_zone_core.hydro 2223 0 0 120 8 2
+// @hydro-local cmd_bench_spk tot_verts u64 bench_zone_core.hydro 2224 0 0 128 8 2
+// @hydro-local cmd_bench_spk tot_meshlets u64 bench_zone_core.hydro 2225 0 0 136 8 2
+// @hydro-local cmd_bench_spk t_fv0 u64 bench_zone_core.hydro 2228 0 0 144 8 2
+// @hydro-local cmd_bench_spk hut_dir_idx u32 bench_zone_core.hydro 2229 0 0 152 4 2
+// @hydro-local cmd_bench_spk hut_find_rc i32 bench_zone_core.hydro 2230 0 0 160 4 2
+// @hydro-local cmd_bench_spk hut_room_ns u64 bench_zone_core.hydro 2235 0 0 168 8 2
+// @hydro-local cmd_bench_spk r0_verts u64 bench_zone_core.hydro 2236 0 0 176 8 2
+// @hydro-local cmd_bench_spk r0_mlts u64 bench_zone_core.hydro 2237 0 0 184 8 2
+// @hydro-local cmd_bench_spk hut_tex_cnt u64 bench_zone_core.hydro 2242 0 0 192 8 2
+// @hydro-local cmd_bench_spk hut_tail_mips u64 bench_zone_core.hydro 2243 0 0 200 8 2
+// @hydro-local cmd_bench_spk hut_tail_bytes u64 bench_zone_core.hydro 2244 0 0 208 8 2
+// @hydro-local cmd_bench_spk pbuf [64]u8 bench_zone_core.hydro 2245 0 0 720 64 2
+// @hydro-local cmd_bench_spk ti u32 bench_zone_core.hydro 2246 0 0 216 4 2
 // @hydro-local cmd_bench_spk plen usize bench_zone_core.hydro 2248 1 0 0 8 6
-// @hydro-local cmd_bench_spk tdir u32 bench_zone_core.hydro 2249 0 0 472 4 2
-// @hydro-local cmd_bench_spk raw_p const*u8 bench_zone_core.hydro 2253 0 0 480 8 2
-// @hydro-local cmd_bench_spk raw_len usize bench_zone_core.hydro 2254 0 0 488 8 2
-// @hydro-local cmd_bench_spk thdr tex.TexHeader bench_zone_core.hydro 2256 0 0 496 128 2
+// @hydro-local cmd_bench_spk tdir u32 bench_zone_core.hydro 2249 0 0 224 4 2
+// @hydro-local cmd_bench_spk raw_p const*u8 bench_zone_core.hydro 2253 0 0 232 8 2
+// @hydro-local cmd_bench_spk raw_len usize bench_zone_core.hydro 2254 0 0 240 8 2
+// @hydro-local cmd_bench_spk thdr tex.TexHeader bench_zone_core.hydro 2256 0 0 784 128 2
 // @hydro-local cmd_bench_spk m u8 bench_zone_core.hydro 2258 1 0 0 1 6
-// @hydro-local cmd_bench_spk ml tex.TexMipLayout bench_zone_core.hydro 2260 0 0 624 24 2
-// @hydro-local cmd_bench_spk mdesc tex.TexMipDesc bench_zone_core.hydro 2263 0 0 648 32 2
+// @hydro-local cmd_bench_spk ml tex.TexMipLayout bench_zone_core.hydro 2260 0 0 912 24 2
+// @hydro-local cmd_bench_spk mdesc tex.TexMipDesc bench_zone_core.hydro 2263 0 0 936 32 2
 // @hydro-local cmd_bench_spk ub u64 bench_zone_core.hydro 2265 1 3 0 8 6
-// @hydro-local cmd_bench_spk drc i64 bench_zone_core.hydro 2266 0 0 680 8 2
-// @hydro-local cmd_bench_spk tu0 u64 bench_zone_core.hydro 2268 0 0 688 8 2
-// @hydro-local cmd_bench_spk _cp *u8 bench_zone_core.hydro 2269 0 0 696 8 2
-// @hydro-local cmd_bench_spk tu1 u64 bench_zone_core.hydro 2270 0 0 704 8 2
-// @hydro-local cmd_bench_spk fv_excl_mount_ns u64 bench_zone_core.hydro 2285 0 0 712 8 2
-// @hydro-local cmd_bench_spk fv_total_ns u64 bench_zone_core.hydro 2286 0 0 720 8 2
-// @hydro-local cmd_bench_spk fv_hwm_kib u64 bench_zone_core.hydro 2287 0 0 728 8 2
-// @hydro-local cmd_bench_spk blob_seen_cap u64 bench_zone_core.hydro 2291 0 0 736 8 2
-// @hydro-local cmd_bench_spk blob_seen *u8 bench_zone_core.hydro 2292 0 0 744 8 2
-// @hydro-local cmd_bench_spk room_names_off [16]u64 bench_zone_core.hydro 2293 0 0 752 128 2
-// @hydro-local cmd_bench_spk room_names_len [16]u64 bench_zone_core.hydro 2294 0 0 880 128 2
-// @hydro-local cmd_bench_spk room_ns [16]u64 bench_zone_core.hydro 2295 0 0 1008 128 2
-// @hydro-local cmd_bench_spk room_v [16]u64 bench_zone_core.hydro 2296 0 0 1136 128 2
-// @hydro-local cmd_bench_spk room_m [16]u64 bench_zone_core.hydro 2297 0 0 1264 128 2
-// @hydro-local cmd_bench_spk r_logged u32 bench_zone_core.hydro 2298 0 0 1392 4 2
-// @hydro-local cmd_bench_spk hut_de spk.SpkDirEntry bench_zone_core.hydro 2301 0 0 1400 24 2
-// @hydro-local cmd_bench_spk _ghd i32 bench_zone_core.hydro 2302 0 0 1424 4 2
-// @hydro-local cmd_bench_spk di u32 bench_zone_core.hydro 2311 0 0 1432 4 2
-// @hydro-local cmd_bench_spk de spk.SpkDirEntry bench_zone_core.hydro 2313 0 0 1440 24 2
-// @hydro-local cmd_bench_spk _gd i32 bench_zone_core.hydro 2314 1 0 0 4 6
-// @hydro-local cmd_bench_spk rns u64 bench_zone_core.hydro 2317 0 0 1464 8 2
+// @hydro-local cmd_bench_spk drc i64 bench_zone_core.hydro 2266 0 0 248 8 2
+// @hydro-local cmd_bench_spk tu0 u64 bench_zone_core.hydro 2268 0 0 256 8 2
+// @hydro-local cmd_bench_spk _cp *u8 bench_zone_core.hydro 2269 0 0 264 8 2
+// @hydro-local cmd_bench_spk tu1 u64 bench_zone_core.hydro 2270 0 0 272 8 2
+// @hydro-local cmd_bench_spk fv_excl_mount_ns u64 bench_zone_core.hydro 2285 0 0 280 8 2
+// @hydro-local cmd_bench_spk fv_total_ns u64 bench_zone_core.hydro 2286 0 0 288 8 2
+// @hydro-local cmd_bench_spk fv_hwm_kib u64 bench_zone_core.hydro 2287 0 0 296 8 2
+// @hydro-local cmd_bench_spk blob_seen_cap u64 bench_zone_core.hydro 2291 0 0 304 8 2
+// @hydro-local cmd_bench_spk blob_seen *u8 bench_zone_core.hydro 2292 0 0 312 8 2
+// @hydro-local cmd_bench_spk room_names_off [16]u64 bench_zone_core.hydro 2293 0 0 968 128 2
+// @hydro-local cmd_bench_spk room_names_len [16]u64 bench_zone_core.hydro 2294 0 0 1096 128 2
+// @hydro-local cmd_bench_spk room_ns [16]u64 bench_zone_core.hydro 2295 0 0 1224 128 2
+// @hydro-local cmd_bench_spk room_v [16]u64 bench_zone_core.hydro 2296 0 0 1352 128 2
+// @hydro-local cmd_bench_spk room_m [16]u64 bench_zone_core.hydro 2297 0 0 1480 128 2
+// @hydro-local cmd_bench_spk r_logged u32 bench_zone_core.hydro 2298 0 0 320 4 2
+// @hydro-local cmd_bench_spk hut_de spk.SpkDirEntry bench_zone_core.hydro 2301 0 0 1608 24 2
+// @hydro-local cmd_bench_spk _ghd i32 bench_zone_core.hydro 2302 0 0 328 4 2
+// @hydro-local cmd_bench_spk di u32 bench_zone_core.hydro 2311 0 0 336 4 2
+// @hydro-local cmd_bench_spk de spk.SpkDirEntry bench_zone_core.hydro 2313 0 0 1632 24 2
+// @hydro-local cmd_bench_spk _gd i32 bench_zone_core.hydro 2314 0 0 344 4 2
+// @hydro-local cmd_bench_spk rns u64 bench_zone_core.hydro 2317 0 0 352 8 2
 // @hydro-local cmd_bench_spk rv u64 bench_zone_core.hydro 2318 1 0 0 8 6
 // @hydro-local cmd_bench_spk rm u64 bench_zone_core.hydro 2319 1 3 0 8 6
 // @hydro-local cmd_bench_spk bidx u32 bench_zone_core.hydro 2333 1 0 0 4 6
-// @hydro-local cmd_bench_spk raw_p const*u8 bench_zone_core.hydro 2336 0 0 1472 8 2
-// @hydro-local cmd_bench_spk raw_len usize bench_zone_core.hydro 2337 0 0 1480 8 2
-// @hydro-local cmd_bench_spk thdr tex.TexHeader bench_zone_core.hydro 2339 0 0 1488 128 2
+// @hydro-local cmd_bench_spk raw_p const*u8 bench_zone_core.hydro 2336 0 0 360 8 2
+// @hydro-local cmd_bench_spk raw_len usize bench_zone_core.hydro 2337 0 0 368 8 2
+// @hydro-local cmd_bench_spk thdr tex.TexHeader bench_zone_core.hydro 2339 0 0 1656 128 2
 // @hydro-local cmd_bench_spk m u8 bench_zone_core.hydro 2341 1 3 0 1 6
-// @hydro-local cmd_bench_spk mdesc tex.TexMipDesc bench_zone_core.hydro 2343 0 0 1616 32 2
+// @hydro-local cmd_bench_spk mdesc tex.TexMipDesc bench_zone_core.hydro 2343 0 0 1784 32 2
 // @hydro-local cmd_bench_spk ub u64 bench_zone_core.hydro 2345 1 0 0 8 6
-// @hydro-local cmd_bench_spk _fd0 i64 bench_zone_core.hydro 2347 0 0 1648 8 2
-// @hydro-local cmd_bench_spk _fs0 i64 bench_zone_core.hydro 2352 0 0 1656 8 2
-// @hydro-local cmd_bench_spk drc i64 bench_zone_core.hydro 2356 0 0 1664 8 2
-// @hydro-local cmd_bench_spk tu0 u64 bench_zone_core.hydro 2358 0 0 1672 8 2
-// @hydro-local cmd_bench_spk _cp *u8 bench_zone_core.hydro 2359 0 0 1680 8 2
-// @hydro-local cmd_bench_spk tu1 u64 bench_zone_core.hydro 2360 0 0 1688 8 2
+// @hydro-local cmd_bench_spk _fd0 i64 bench_zone_core.hydro 2347 0 0 376 8 2
+// @hydro-local cmd_bench_spk _fs0 i64 bench_zone_core.hydro 2352 0 0 384 8 2
+// @hydro-local cmd_bench_spk drc i64 bench_zone_core.hydro 2356 0 0 392 8 2
+// @hydro-local cmd_bench_spk tu0 u64 bench_zone_core.hydro 2358 0 0 400 8 2
+// @hydro-local cmd_bench_spk _cp *u8 bench_zone_core.hydro 2359 0 0 408 8 2
+// @hydro-local cmd_bench_spk tu1 u64 bench_zone_core.hydro 2360 0 0 416 8 2
 // @hydro-local cmd_bench_spk full_zone_ns u64 bench_zone_core.hydro 2374 1 0 0 8 6
 // @hydro-local cmd_bench_spk hwm_kib u64 bench_zone_core.hydro 2375 1 3 0 8 6
-// @hydro-local cmd_bench_spk rss_anon_kib u64 bench_zone_core.hydro 2376 0 0 1696 8 2
-// @hydro-local cmd_bench_spk rss_file_kib u64 bench_zone_core.hydro 2377 0 0 1704 8 2
+// @hydro-local cmd_bench_spk rss_anon_kib u64 bench_zone_core.hydro 2376 0 0 424 8 2
+// @hydro-local cmd_bench_spk rss_file_kib u64 bench_zone_core.hydro 2377 0 0 432 8 2
 // @hydro-local cmd_bench_spk ri u32 bench_zone_core.hydro 2399 1 0 0 4 6
-// @hydro-local cmd_bench_spk _fb i64 bench_zone_core.hydro 2414 0 0 1712 8 2
-// @hydro-local cmd_bench_spk _fm i64 bench_zone_core.hydro 2415 0 0 1720 8 2
-// @hydro-local cmd_bench_spk _fs i64 bench_zone_core.hydro 2416 0 0 1728 8 2
-// @hydro-local cmd_bench_spk _fd i64 bench_zone_core.hydro 2417 0 0 1736 8 2
-// @hydro-local cmd_bench_spk _fscr i64 bench_zone_core.hydro 2418 0 0 1744 8 2
-// @hydro-local cmd_bench_spk _um i64 bench_zone_core.hydro 2419 0 0 1752 8 2
+// @hydro-local cmd_bench_spk _fb i64 bench_zone_core.hydro 2414 0 0 440 8 2
+// @hydro-local cmd_bench_spk _fm i64 bench_zone_core.hydro 2415 0 0 448 8 2
+// @hydro-local cmd_bench_spk _fs i64 bench_zone_core.hydro 2416 0 0 456 8 2
+// @hydro-local cmd_bench_spk _fd i64 bench_zone_core.hydro 2417 0 0 464 8 2
+// @hydro-local cmd_bench_spk _fscr i64 bench_zone_core.hydro 2418 0 0 472 8 2
+// @hydro-local cmd_bench_spk _um i64 bench_zone_core.hydro 2419 0 0 480 8 2
 // @loc bench_zone_core.hydro:2180
 align 4
 cmd_bench_spk:
@@ -16721,7 +16664,7 @@ cmd_bench_spk:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u8[144], l11: u64, l12: u64, l13: u64, l14: u8[88], l15: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u8[64], l31: u64, l33: u64, l34: u64, l35: u64, l36: u8[128], l38: u8[24], l39: u8[32], l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u8[128], l51: u8[128], l52: u8[128], l53: u8[128], l54: u8[128], l55: u64, l56: u8[24], l57: u64, l58: u64, l59: u8[24], l61: u64, l65: u64, l66: u64, l67: u8[128], l69: u8[32], l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l79: u64, l80: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, e0: u64, e1: u64, e2: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l31: u64, l33: u64, l34: u64, l35: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l55: u64, l57: u64, l58: u64, l60: u64, l61: u64, l65: u64, l66: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l79: u64, l80: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l9: u8[144], l14: u8[88], l30: u8[64], l36: u8[128], l38: u8[24], l39: u8[32], l50: u8[128], l51: u8[128], l52: u8[128], l53: u8[128], l54: u8[128], l56: u8[24], l59: u8[24], l67: u8[128], l69: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			// @loc bench_zone_core.hydro:2181
 			invoke time.clock_monotonic_ns
@@ -16731,9 +16674,9 @@ cmd_bench_spk:
 			a0 := r_s0
 			invoke lfs.file_size
 			t0 := r0
-			r_s1 := t0
+			mem64[stack + frame.l2] = t0
 			// @loc bench_zone_core.hydro:2185
-			if r_s1 <=s 0 then
+			if t0 <=s 0 then
 				// @loc bench_zone_core.hydro:2186
 				addr @t0, _hstr_11167
 				a0 := t0
@@ -16745,7 +16688,7 @@ cmd_bench_spk:
 			end
 			// @loc bench_zone_core.hydro:2189
 			a0 := r_s0
-			t0 := r_s1
+			t0 = mem64[stack + frame.l2]
 			t1 = 4096
 			t0 += t1
 			a1 := t0
@@ -16831,9 +16774,9 @@ cmd_bench_spk:
 			invoke spk.spk_validate
 			t0 := r0
 			t0 = sext32(t0)
-			r_s0 := t0
+			mem64[stack + frame.l10] = t0
 			// @loc bench_zone_core.hydro:2205
-			if r_s0 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:2206
 				a0 := r_s4
 				t0 = mem64[stack + frame.l6]
@@ -16920,7 +16863,7 @@ cmd_bench_spk:
 			mem64[stack + frame.l21] = t0
 			// @loc bench_zone_core.hydro:2229
 			t0 = 0
-			mem64[stack + frame.l22] = t0
+			mem32[stack + frame.l22] = t0
 			// @loc bench_zone_core.hydro:2230
 			addr_stack @t0, frame.l9
 			a0 := t0
@@ -16932,9 +16875,9 @@ cmd_bench_spk:
 			invoke spk.spk_find
 			t0 := r0
 			t0 = sext32(t0)
-			r_s0 := t0
+			mem64[stack + frame.l23] = t0
 			// @loc bench_zone_core.hydro:2231
-			if r_s0 ~= 0 then
+			if t0 ~= 0 then
 				// @loc bench_zone_core.hydro:2232
 				addr @t0, _hstr_11381
 				a0 := t0
@@ -16947,7 +16890,7 @@ cmd_bench_spk:
 			// @loc bench_zone_core.hydro:2235
 			addr_stack @t0, frame.l9
 			a0 := t0
-			a1 = mem64[stack + frame.l22]
+			a1 = mem32[stack + frame.l22]
 			addr_stack @t0, frame.l14
 			a2 := t0
 			invoke _spk_extract_stage_room
@@ -16999,7 +16942,7 @@ cmd_bench_spk:
 			r_s0 := t0
 			// @loc bench_zone_core.hydro:2249
 			t0 = 0
-			mem64[stack + frame.l33] = t0
+			mem32[stack + frame.l33] = t0
 			// @loc bench_zone_core.hydro:2250
 			addr_stack @t0, frame.l9
 			a0 := t0
@@ -17028,7 +16971,7 @@ cmd_bench_spk:
 			// @loc bench_zone_core.hydro:2255
 			addr_stack @t0, frame.l9
 			a0 := t0
-			a1 = mem64[stack + frame.l33]
+			a1 = mem32[stack + frame.l33]
 			addr_stack @t0, frame.l34
 			a2 := t0
 			addr_stack @t0, frame.l35
@@ -17186,8 +17129,7 @@ cmd_bench_spk:
 			end
 			// @loc bench_zone_core.hydro:2283
 			t0 = mem64[stack + frame.l31]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l31] = t0
 			goto .L280
 			.L281:
@@ -17243,7 +17185,7 @@ cmd_bench_spk:
 			// @loc bench_zone_core.hydro:2302
 			addr_stack @t0, frame.l9
 			a0 := t0
-			a1 = mem64[stack + frame.l22]
+			a1 = mem32[stack + frame.l22]
 			addr_stack @t0, frame.l56
 			a2 := t0
 			invoke spk.spk_get_dir
@@ -17336,14 +17278,14 @@ cmd_bench_spk:
 			invoke spk.spk_get_dir
 			t0 := r0
 			t0 = sext32(t0)
-			r_s0 := t0
+			mem64[stack + frame.l60] = t0
 			// @loc bench_zone_core.hydro:2315
 			addr_stack @t0, frame.l59
 			t0 = mem16[t0 + 14]
 			if t0 == 1 then
 				// @loc bench_zone_core.hydro:2316
 				t0 = mem64[stack + frame.l58]
-				t1 = mem64[stack + frame.l22]
+				t1 = mem32[stack + frame.l22]
 				if t0 ~= t1 then
 					// @loc bench_zone_core.hydro:2317
 					addr_stack @t0, frame.l9
@@ -17436,8 +17378,7 @@ cmd_bench_spk:
 						mem64[t1] = t0
 						// @loc bench_zone_core.hydro:2328
 						t0 = mem64[stack + frame.l55]
-						t0 += 1
-						t0:32 := t0:32
+						t0:32 += 1
 						mem64[stack + frame.l55] = t0
 					end
 				end
@@ -17682,8 +17623,7 @@ cmd_bench_spk:
 			end
 			// @loc bench_zone_core.hydro:2371
 			t0 = mem64[stack + frame.l58]
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			mem64[stack + frame.l58] = t0
 			goto .L286
 			.L287:
@@ -17971,8 +17911,7 @@ cmd_bench_spk:
 			invoke _print_nl
 			// @loc bench_zone_core.hydro:2410
 			t0 := r_s0
-			t0 += 1
-			t0:32 := t0:32
+			t0:32 += 1
 			r_s0 := t0
 			goto .L292
 			.L293:
@@ -18291,27 +18230,27 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=bench_zone_core.hydro ver=1.0.0 blake3=17180db0cd1fef6e7f092bd24aa50c449b46bd8f8d6ea3cb2006203f28b53a8e
 // @hydro-input kind=asm path=l0_abi/core.asm ver=0.0.0 blake3=f4feb26d865a983d1dd1365f768643a71c555489b013fa0f27846b6e34d597fe
-// @hydro-input kind=asm path=l6_io/codec_mex.asm ver=1.0.0 blake3=21aa545e71ae0c042d8c5ee03f2ec5995d224e7172b64044bfb9ca6052da85c0
-// @hydro-input kind=asm path=l6_io/codec_tex.asm ver=1.0.0 blake3=b7716c34ddb78f988cd84e2ec3ce1671ae19e266a07bcd3e1467d5def3404607
+// @hydro-input kind=asm path=l6_io/codec_mex.asm ver=1.0.0 blake3=3ffe89fa5b138c91212a186f0ccc0b6d6914c8c238eebf0d3226b9dbf87b28da
+// @hydro-input kind=asm path=l6_io/codec_tex.asm ver=1.0.0 blake3=82e825bc13514f3539f09a28b2d8e2c15f18c504e611cee51f4633bd1cd2fc8d
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=d358561084facb012c5b62a966346d20eeab6e7919d6f054fcab70f6b210705c
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
-// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=6c3c1a018f5444943c9ed0e3e17e23e1da1fcb1cf7a7ea595dad00fd58edefc7
+// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=8b45e7e3e789545222cfdd6ee9d7bdb2d7f44a06d8d1d19f557cf0302a3aa879
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
 // @hydro-input kind=asm path=std/ds/bytebuf.asm ver=1.0.0 blake3=a925d37be2055a16f27f5cd5c6b591160e349179ba22514fdbece0646b529145
 // @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488
-// @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=beefe435fc52a5fd4ec12373b3fcd0794515c341e0dfc6eb1e4c535f88f61ce7
-// @hydro-input kind=asm path=std/gfx/mex_filter.asm ver=1.0.0 blake3=13c75ee2c25381538151ab39b5dad0946d85f7835b0971de733608323d5de64f
-// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=cf47b498c490125f575900354913cd3cac159723ef7a0c3eb641e766e7901f00
-// @hydro-input kind=asm path=std/gfx/mex_text.asm ver=1.0.0 blake3=a644832a5d43612d26660fd37ec250f56ccb8e1dbe10743c51f209725bb42c85
-// @hydro-input kind=asm path=std/gfx/png.asm ver=1.0.0 blake3=7c2cace90717e871aad783673b60a63000ce7302427e246c302f980be409a4bc
-// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=215a561362eb4056c132cca1d2d196e775eca7fbd1e7fb77ffeda0b78bf8fe0a
-// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=8fc092cf42ef0ce32d3cda9469f95022763fe104a556ab69efc76bca0466425b
-// @hydro-input kind=asm path=std/gfx/tex_mip.asm ver=1.0.0 blake3=5dac9eb59ead9c771fcec70383a6cd8bfaa0bf8f41c43c6737dfdecf0a48368f
-// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bfc8a3740f7f317def37ab7d8f4777a8d148d827b01d76897543fe509ce4342e
+// @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=4e3d890d77622f89ba9c01169d72c583b5c9b908a6b6c40420464557e9b8dbe3
+// @hydro-input kind=asm path=std/gfx/mex_filter.asm ver=1.0.0 blake3=6d6bd3aee778db2204e35203df5cd0eaa0f983ee0015190ced3b9d75fb4b823d
+// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=bdfd074310e5ecec50ea7e152b3a15bcaa651f772bf547e3d7a66a70f2414243
+// @hydro-input kind=asm path=std/gfx/mex_text.asm ver=1.0.0 blake3=ea343c237ef8219366337725d66ada6ce2c7f133f165c447a0d4ceaa81fc3adc
+// @hydro-input kind=asm path=std/gfx/png.asm ver=1.0.0 blake3=2766570f4683ad05494e8b38326ced92becf47426653b8c02863a7a24ce70296
+// @hydro-input kind=asm path=std/gfx/tex.asm ver=1.0.0 blake3=c763b74668c076f11dbd57bd4410bd1ece5934ce68be96a83bab00de8f388518
+// @hydro-input kind=asm path=std/gfx/tex_codec.asm ver=1.0.0 blake3=89575b2a7a63c5394a0ca67b3df6f4c76981da41e62bf56db94d852e21027d24
+// @hydro-input kind=asm path=std/gfx/tex_mip.asm ver=1.0.0 blake3=bec0c4e96f186c486354204aca25732c0ed9fe198ac3d0a1800e2236bef3e380
+// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=d123eea63a46021639279662470ea3a0c16aaff61b392b9bd460dcbb7ac76c7b
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=d08708bdf7e661559b05cc90ccf0dee03af1a252ace9a092f576ce9ec517ca86
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=29193b3038d7a4c5fc045b78f4e5ab6a836a07636d58499b78c5dbd045719369
 // @hydro-provenance-end

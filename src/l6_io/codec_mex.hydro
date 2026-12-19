@@ -144,6 +144,8 @@ struct ExportState
     mexb_sz:           usize
     total_v:           u64
     total_t:           u64
+    total_mats:        u64
+    max_mlts:          u64
     seam_cap:          u64
     skel_ibms_p:       u64
     skel_bone_names_p: u64
@@ -557,6 +559,22 @@ end
 // export_mexb Modular Pipeline Helpers (each keeps peak stack < 1200 B)
 // ============================================================================
 
+function part_mat_count(m: *const RegiEditMesh): u32
+    if m.tri_tags ~= 0 and m.tri_count > 0 then
+        local ttags: *const u16 = m.tri_tags as *const u16
+        local max_tag: u32 = 0
+        local tc: u32 = m.tri_count
+        local ti: u32 = 0
+        while ti < tc do
+            local tag: u32 = (ttags[ti] as u32) & 0xFFFF
+            if tag > max_tag then max_tag = tag end
+            ti += 1
+        end
+        return max_tag + 1
+    end
+    return 1
+end
+
 function exp_scan_scene(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
     local _p: *u8 = 0 as *u8
     local m: RegiEditMesh
@@ -631,6 +649,13 @@ function exp_scan_scene(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
                 end
             end
         end
+        local part_mats: u32 = part_mat_count(&m)
+        st.total_mats += part_mats as u64
+        if tc > 0 and vc > 0 then
+            local min_k: u32 = tc
+            if part_mats < min_k then min_k = part_mats end
+            st.max_mlts += ((tc / 21) as u64) + (min_k as u64) + 1
+        end
         st.total_v += vc as u64
         st.total_t += tc as u64
         pi += 1
@@ -638,6 +663,9 @@ function exp_scan_scene(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
 
     if st.total_v == 0 or st.total_v > 0x20000000 then
         return REGI_ERR_INVAL
+    end
+    if st.total_mats > 65536 then
+        return REGI_ERR_CAP
     end
 
     local grid_exp: i32 = -14
@@ -1194,7 +1222,8 @@ end
 function exp_build_meshlets(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
     if st.total_t == 0 then return REGI_OK end
     local _p: *u8 = 0 as *u8
-    local max_mlts: usize = ((st.total_t / 21) + mesh_count + 2) as usize
+    local max_mlts: usize = st.max_mlts as usize
+    if max_mlts == 0 then max_mlts = 1 end
     st.v2l_p = alloc_zero_buf((st.total_v as usize) * 4, &st.v2l_sz)
     st.mverts_p = alloc_zero_buf((st.total_t as usize) * 12, &st.mverts_sz)
     st.mtris_p = alloc_zero_buf((st.total_t as usize) * 3, &st.mtris_sz)
@@ -1213,6 +1242,7 @@ function exp_build_meshlets(st: *ExportState, meshes_ptr: *const u8, mesh_count:
     local m: RegiEditMesh
 
     local v_base: u32 = 0
+    local mat_base: u32 = 0
     local pi: u64 = 0
     while pi < mesh_count do
         local mp_addr: u64 = 0
@@ -1224,62 +1254,171 @@ function exp_build_meshlets(st: *ExportState, meshes_ptr: *const u8, mesh_count:
         end
         local vc: u32 = m.vert_count
         local tc: u32 = m.tri_count
+        local part_mats: u32 = part_mat_count(&m)
         if tc > 0 and vc > 0 then
             local ti0: *const u32 = m.tris_i0 as *const u32
             local ti1: *const u32 = m.tris_i1 as *const u32
             local ti2: *const u32 = m.tris_i2 as *const u32
 
-            local mlt_vc: u32 = 0
-            local mlt_tc: u32 = 0
-            local ti: u32 = 0
-            while ti < tc do
-                local li0: u32 = ti0[ti]
-                local li1: u32 = ti1[ti]
-                local li2: u32 = ti2[ti]
-                if li0 < vc and li1 < vc and li2 < vc then
-                    local g0: u32 = v_base + li0
-                    local g1: u32 = v_base + li1
-                    local g2: u32 = v_base + li2
-
-                    local need: u32 = 0
-                    if v2l[g0] == 0xFFFFFFFF then need += 1 end
-                    if g1 ~= g0 and v2l[g1] == 0xFFFFFFFF then need += 1 end
-                    if g2 ~= g0 and g2 ~= g1 and v2l[g2] == 0xFFFFFFFF then need += 1 end
-
-                    if mlt_tc > 0 and (mlt_tc >= 124 or (mlt_vc + need) > 64) then
-                        exp_flush_meshlet(st, &cur_verts[0], &cur_tris[0], mlt_vc, mlt_tc, pi as u32)
-                        mlt_vc = 0
-                        mlt_tc = 0
-                    end
-
-                    if v2l[g0] == 0xFFFFFFFF then
-                        v2l[g0] = mlt_vc
-                        cur_verts[mlt_vc] = g0
-                        mlt_vc += 1
-                    end
-                    if v2l[g1] == 0xFFFFFFFF then
-                        v2l[g1] = mlt_vc
-                        cur_verts[mlt_vc] = g1
-                        mlt_vc += 1
-                    end
-                    if v2l[g2] == 0xFFFFFFFF then
-                        v2l[g2] = mlt_vc
-                        cur_verts[mlt_vc] = g2
-                        mlt_vc += 1
-                    end
-                    cur_tris[(mlt_tc as usize) * 3] = v2l[g0] as u8
-                    cur_tris[(mlt_tc as usize) * 3 + 1] = v2l[g1] as u8
-                    cur_tris[(mlt_tc as usize) * 3 + 2] = v2l[g2] as u8
-                    mlt_tc += 1
+            if m.tri_tags ~= 0 then
+                // O(T) counting sort by tri_tags[ti] so every meshlet contains a single material ID
+                local bkt_sz: usize = 0
+                local bkt_p: *u8 = alloc_zero_buf(((part_mats as usize) * 2 + 1) * 4, &bkt_sz)
+                local order_sz: usize = 0
+                local order_p: *u8 = alloc_zero_buf((tc as usize) * 4, &order_sz)
+                if bkt_p == (0 as *u8) or order_p == (0 as *u8) then
+                    if bkt_p ~= (0 as *u8) then local _fb0: i64 = vm.free(bkt_p, bkt_sz) end
+                    if order_p ~= (0 as *u8) then local _fo0: i64 = vm.free(order_p, order_sz) end
+                    return REGI_ERR_OOM
                 end
-                ti += 1
-            end
 
-            if mlt_tc > 0 then
-                exp_flush_meshlet(st, &cur_verts[0], &cur_tris[0], mlt_vc, mlt_tc, pi as u32)
+                local offs: *u32 = bkt_p as *u32
+                local cur_pos: *u32 = ((bkt_p as usize) + ((part_mats as usize) + 1) * 4) as *u32
+                local order: *u32 = order_p as *u32
+                local ttags: *const u16 = m.tri_tags as *const u16
+
+                local ti: u32 = 0
+                while ti < tc do
+                    local tag: u32 = (ttags[ti] as u32) & 0xFFFF
+                    offs[tag + 1] += 1
+                    ti += 1
+                end
+
+                local tag_i: u32 = 0
+                local run: u32 = 0
+                while tag_i < part_mats do
+                    local cnt: u32 = offs[tag_i + 1]
+                    offs[tag_i] = run
+                    cur_pos[tag_i] = run
+                    run += cnt
+                    tag_i += 1
+                end
+                offs[part_mats] = run
+
+                ti = 0
+                while ti < tc do
+                    local tag: u32 = (ttags[ti] as u32) & 0xFFFF
+                    local dst_i: u32 = cur_pos[tag]
+                    order[dst_i] = ti
+                    cur_pos[tag] = dst_i + 1
+                    ti += 1
+                end
+
+                tag_i = 0
+                while tag_i < part_mats do
+                    local b_start: u32 = offs[tag_i]
+                    local b_end: u32 = offs[tag_i + 1]
+                    if b_start < b_end then
+                        local mat_id: u32 = mat_base + tag_i
+                        local mlt_vc: u32 = 0
+                        local mlt_tc: u32 = 0
+                        local oi: u32 = b_start
+                        while oi < b_end do
+                            local tri_idx: u32 = order[oi]
+                            local li0: u32 = ti0[tri_idx]
+                            local li1: u32 = ti1[tri_idx]
+                            local li2: u32 = ti2[tri_idx]
+                            if li0 < vc and li1 < vc and li2 < vc then
+                                local g0: u32 = v_base + li0
+                                local g1: u32 = v_base + li1
+                                local g2: u32 = v_base + li2
+
+                                local need: u32 = 0
+                                if v2l[g0] == 0xFFFFFFFF then need += 1 end
+                                if g1 ~= g0 and v2l[g1] == 0xFFFFFFFF then need += 1 end
+                                if g2 ~= g0 and g2 ~= g1 and v2l[g2] == 0xFFFFFFFF then need += 1 end
+
+                                if mlt_tc > 0 and (mlt_tc >= 124 or (mlt_vc + need) > 64) then
+                                    exp_flush_meshlet(st, &cur_verts[0], &cur_tris[0], mlt_vc, mlt_tc, mat_id)
+                                    mlt_vc = 0
+                                    mlt_tc = 0
+                                end
+
+                                if v2l[g0] == 0xFFFFFFFF then
+                                    v2l[g0] = mlt_vc
+                                    cur_verts[mlt_vc] = g0
+                                    mlt_vc += 1
+                                end
+                                if v2l[g1] == 0xFFFFFFFF then
+                                    v2l[g1] = mlt_vc
+                                    cur_verts[mlt_vc] = g1
+                                    mlt_vc += 1
+                                end
+                                if v2l[g2] == 0xFFFFFFFF then
+                                    v2l[g2] = mlt_vc
+                                    cur_verts[mlt_vc] = g2
+                                    mlt_vc += 1
+                                end
+                                cur_tris[(mlt_tc as usize) * 3] = v2l[g0] as u8
+                                cur_tris[(mlt_tc as usize) * 3 + 1] = v2l[g1] as u8
+                                cur_tris[(mlt_tc as usize) * 3 + 2] = v2l[g2] as u8
+                                mlt_tc += 1
+                            end
+                            oi += 1
+                        end
+                        if mlt_tc > 0 then
+                            exp_flush_meshlet(st, &cur_verts[0], &cur_tris[0], mlt_vc, mlt_tc, mat_id)
+                        end
+                    end
+                    tag_i += 1
+                end
+
+                local _fb1: i64 = vm.free(bkt_p, bkt_sz)
+                local _fo1: i64 = vm.free(order_p, order_sz)
+            else
+                local mlt_vc: u32 = 0
+                local mlt_tc: u32 = 0
+                local ti: u32 = 0
+                while ti < tc do
+                    local li0: u32 = ti0[ti]
+                    local li1: u32 = ti1[ti]
+                    local li2: u32 = ti2[ti]
+                    if li0 < vc and li1 < vc and li2 < vc then
+                        local g0: u32 = v_base + li0
+                        local g1: u32 = v_base + li1
+                        local g2: u32 = v_base + li2
+
+                        local need: u32 = 0
+                        if v2l[g0] == 0xFFFFFFFF then need += 1 end
+                        if g1 ~= g0 and v2l[g1] == 0xFFFFFFFF then need += 1 end
+                        if g2 ~= g0 and g2 ~= g1 and v2l[g2] == 0xFFFFFFFF then need += 1 end
+
+                        if mlt_tc > 0 and (mlt_tc >= 124 or (mlt_vc + need) > 64) then
+                            exp_flush_meshlet(st, &cur_verts[0], &cur_tris[0], mlt_vc, mlt_tc, mat_base)
+                            mlt_vc = 0
+                            mlt_tc = 0
+                        end
+
+                        if v2l[g0] == 0xFFFFFFFF then
+                            v2l[g0] = mlt_vc
+                            cur_verts[mlt_vc] = g0
+                            mlt_vc += 1
+                        end
+                        if v2l[g1] == 0xFFFFFFFF then
+                            v2l[g1] = mlt_vc
+                            cur_verts[mlt_vc] = g1
+                            mlt_vc += 1
+                        end
+                        if v2l[g2] == 0xFFFFFFFF then
+                            v2l[g2] = mlt_vc
+                            cur_verts[mlt_vc] = g2
+                            mlt_vc += 1
+                        end
+                        cur_tris[(mlt_tc as usize) * 3] = v2l[g0] as u8
+                        cur_tris[(mlt_tc as usize) * 3 + 1] = v2l[g1] as u8
+                        cur_tris[(mlt_tc as usize) * 3 + 2] = v2l[g2] as u8
+                        mlt_tc += 1
+                    end
+                    ti += 1
+                end
+
+                if mlt_tc > 0 then
+                    exp_flush_meshlet(st, &cur_verts[0], &cur_tris[0], mlt_vc, mlt_tc, mat_base)
+                end
             end
         end
         v_base += vc
+        mat_base += part_mats
         pi += 1
     end
     return REGI_OK
@@ -1308,10 +1447,12 @@ end
 
 function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
     local _p: *u8 = 0 as *u8
-    st.mat_slots_p = alloc_zero_buf((mesh_count as usize) * sizeof(mmat.MexMaterialSlotDesc), &st.mat_slots_sz)
-    st.mat_prm_p = alloc_zero_buf((mesh_count as usize) * sizeof(mmat.MexMaterialParams), &st.mat_prm_sz)
+    local total_mats: usize = st.total_mats as usize
+    if total_mats == 0 then total_mats = 1 end
+    st.mat_slots_p = alloc_zero_buf(total_mats * sizeof(mmat.MexMaterialSlotDesc), &st.mat_slots_sz)
+    st.mat_prm_p = alloc_zero_buf(total_mats * sizeof(mmat.MexMaterialParams), &st.mat_prm_sz)
     st.mat_trefs_p = alloc_zero_buf((mesh_count as usize) * 4 * sizeof(mmat.MexTextureRef), &st.mat_trefs_sz)
-    local mats_cap: usize = 128 + (mesh_count as usize) * (sizeof(mmat.MexMaterialSlotDesc) + sizeof(mmat.MexMaterialParams) + 4 * sizeof(mmat.MexTextureRef)) + 128
+    local mats_cap: usize = 128 + total_mats * (sizeof(mmat.MexMaterialSlotDesc) + sizeof(mmat.MexMaterialParams)) + (mesh_count as usize) * 4 * sizeof(mmat.MexTextureRef) + 128
     st.mats_p = alloc_zero_buf(mats_cap, &st.mats_sz)
     if st.mat_slots_p == (0 as *u8) or st.mat_prm_p == (0 as *u8) or st.mat_trefs_p == (0 as *u8) or st.mats_p == (0 as *u8) then
         return REGI_ERR_OOM
@@ -1322,6 +1463,7 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
     local mp: mmat.MexMaterialParams
     local sl: mmat.MexMaterialSlotDesc
     local total_trefs: u32 = 0
+    local mat_base: u32 = 0
     local pi: u64 = 0
     while pi < mesh_count do
         local mp_addr: u64 = 0
@@ -1331,8 +1473,8 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
         else
             _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
         end
+        local part_mats: u32 = part_mat_count(&m)
         fill_mat_params_from_mesh(&m, &mp)
-        _p = smem.copy(((st.mat_prm_p as usize) + (pi as usize) * sizeof(mmat.MexMaterialParams)) as *u8, (&mp) as *const u8, sizeof(mmat.MexMaterialParams))
 
         local ref_first: u32 = total_trefs
         local ref_cnt: u32 = 0
@@ -1381,21 +1523,30 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
             end
         end
 
-        _p = smem.zero((&sl) as *u8, sizeof(mmat.MexMaterialSlotDesc))
-        sl.name_hash64 = pi + 1
-        sl.params_index = pi as u32
-        sl.tex_ref_first = ref_first
-        sl.tex_ref_count = ref_cnt as u16
-        sl.cull_mode = 1
-        sl.color_write_mask = 0x0F
-        sl.depth_flags = 0x03
-        _p = smem.copy(((st.mat_slots_p as usize) + (pi as usize) * sizeof(mmat.MexMaterialSlotDesc)) as *u8, (&sl) as *const u8, sizeof(mmat.MexMaterialSlotDesc))
+        local ti_slot: u32 = 0
+        while ti_slot < part_mats do
+            local gmat: u32 = mat_base + ti_slot
+            _p = smem.copy(((st.mat_prm_p as usize) + (gmat as usize) * sizeof(mmat.MexMaterialParams)) as *u8, (&mp) as *const u8, sizeof(mmat.MexMaterialParams))
+            _p = smem.zero((&sl) as *u8, sizeof(mmat.MexMaterialSlotDesc))
+            sl.name_hash64 = (gmat as u64) + 1
+            sl.params_index = gmat
+            if ti_slot == 0 then
+                sl.tex_ref_first = ref_first
+                sl.tex_ref_count = ref_cnt as u16
+            end
+            sl.cull_mode = 1
+            sl.color_write_mask = 0x0F
+            sl.depth_flags = 0x03
+            _p = smem.copy(((st.mat_slots_p as usize) + (gmat as usize) * sizeof(mmat.MexMaterialSlotDesc)) as *u8, (&sl) as *const u8, sizeof(mmat.MexMaterialSlotDesc))
+            ti_slot += 1
+        end
+        mat_base += part_mats
         pi += 1
     end
 
     local mi: mmat.MexMatsBuildInput
     _p = smem.zero((&mi) as *u8, sizeof(mmat.MexMatsBuildInput))
-    mi.material_count = mesh_count as u32
+    mi.material_count = st.total_mats as u32
     mi.tex_ref_count = total_trefs
     mi.slots = st.mat_slots_p as *const mmat.MexMaterialSlotDesc
     mi.params = st.mat_prm_p as *const mmat.MexMaterialParams
@@ -1587,7 +1738,7 @@ export function export_mexb(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8)
     bs.flags = 0
     bs.data = st.mats_p
     bs.byte_len = st.mats_len as u64
-    bs.elem_count = mesh_count as u32
+    bs.elem_count = st.total_mats as u32
     bs.elem_stride = 0
     _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
     est_bytes += align16_u64(bs.byte_len) + 16
@@ -1627,7 +1778,7 @@ export function export_mexb(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8)
     opts.static_conservative_radius = st.scene_radius
     opts.vertex_count = total_v32
     opts.meshlet_count = st.meshlet_count
-    opts.material_count = mesh_count as u32
+    opts.material_count = st.total_mats as u32
     opts.vchunk_count = st.vchunk_count
 
     local out_len, build_rc = mex.mex_build_mexb(&opts, &secs[0], sec_cnt, st.mexb_p, st.mexb_sz)
