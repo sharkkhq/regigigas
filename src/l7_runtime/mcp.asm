@@ -27,6 +27,7 @@ import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.asm" as pngds
 import "l6_io/anim_export.asm" as animx
+import "l6_io/glb_scene.asm" as glbs
 import "std/gfx/tex.asm" as tex_core
 import "std/gfx/tex_mip.asm" as tex_mip
 import "l6_io/codec_mex.asm" as cmex
@@ -343,6 +344,14 @@ contract _mcp_append_sync
 	outputs   none
 	clobbers  abi.volatile_gp, flags
 	stack_max 256
+	stack_net 0
+end
+
+contract _mcp_export_glb_scene
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 3584
 	stack_net 0
 end
 
@@ -2270,6 +2279,98 @@ destroy:
 		ret
 	end
 
+// ---- Helper: Export full glTF 2.0 Scene GLB (meshes + PBR extensions + camera + KHR_lights_punctual) ----
+// _mcp_export_glb_scene(arg0=*McpServer, arg1=**EditMesh, arg2=mcnt, arg3=*ByteBuf out_bb) -> ret0=REGI_OK|err
+align 4
+_mcp_export_glb_scene:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(desc: u8[48], cam: u8[80], lgt: u8[104], ov: u64), align 16
+			let srv @ abi.s0, mlist @ abi.s1, mcnt @ abi.s2, outb @ abi.s3
+			srv = a0
+			mlist = a1
+			mcnt = a2
+			outb = a3
+
+			addr_stack @a0, frame.desc
+			a1 = glbs.GlbSceneDesc.SIZE
+			invoke mem.zero
+			addr_stack @a0, frame.cam
+			a1 = glbs.GlbCameraDesc.SIZE
+			invoke mem.zero
+			addr_stack @a0, frame.lgt
+			a1 = glbs.GlbLightDesc.SIZE
+			invoke mem.zero
+
+			mem64[stack + frame.desc + glbs.GlbSceneDesc.meshes] = mlist
+			mem64[stack + frame.desc + glbs.GlbSceneDesc.mesh_count] = mcnt
+
+			a0 = srv
+			a0 += McpServer.sess
+			invoke ev.get_scene_meta
+			mem64[stack + frame.ov] = r0
+			if r0 ~= 0 then
+				t0 = mem32[r0 + pt.PtSceneOverrides.has_cam]
+				if t0 ~= 0 then
+					t1 = 1
+					mem32[stack + frame.cam + glbs.GlbCameraDesc.enabled] = t1:32
+					t1 = mem64[r0 + pt.PtSceneOverrides.cam_pos + 0]
+					mem64[stack + frame.cam + glbs.GlbCameraDesc.pos + 0] = t1
+					t1 = mem64[r0 + pt.PtSceneOverrides.cam_pos + 8]
+					mem64[stack + frame.cam + glbs.GlbCameraDesc.pos + 8] = t1
+					t1 = mem64[r0 + pt.PtSceneOverrides.cam_pos + 16]
+					mem64[stack + frame.cam + glbs.GlbCameraDesc.pos + 16] = t1
+					t1 = mem64[r0 + pt.PtSceneOverrides.cam_target + 0]
+					mem64[stack + frame.cam + glbs.GlbCameraDesc.target + 0] = t1
+					t1 = mem64[r0 + pt.PtSceneOverrides.cam_target + 8]
+					mem64[stack + frame.cam + glbs.GlbCameraDesc.target + 8] = t1
+					t1 = mem64[r0 + pt.PtSceneOverrides.cam_target + 16]
+					mem64[stack + frame.cam + glbs.GlbCameraDesc.target + 16] = t1
+					t1 = mem64[r0 + pt.PtSceneOverrides.cam_fov_deg]
+					mem64[stack + frame.cam + glbs.GlbCameraDesc.yfov_deg] = t1
+					addr_stack @t1, frame.cam
+					mem64[stack + frame.desc + glbs.GlbSceneDesc.camera] = t1
+				end
+
+				a0 = mem64[stack + frame.ov]
+				t0 = mem32[a0 + pt.PtSceneOverrides.has_light]
+				if t0 ~= 0 then
+					// Export scene key light as point light (kind=0) with linear RGB & power
+					t1 = 0
+					mem32[stack + frame.lgt + glbs.GlbLightDesc.kind] = t1:32
+					t1 = mem64[a0 + pt.PtSceneOverrides.light_pos + 0]
+					mem64[stack + frame.lgt + glbs.GlbLightDesc.pos + 0] = t1
+					t1 = mem64[a0 + pt.PtSceneOverrides.light_pos + 8]
+					mem64[stack + frame.lgt + glbs.GlbLightDesc.pos + 8] = t1
+					t1 = mem64[a0 + pt.PtSceneOverrides.light_pos + 16]
+					mem64[stack + frame.lgt + glbs.GlbLightDesc.pos + 16] = t1
+					movi @t1, F64_NEG_ONE
+					mem64[stack + frame.lgt + glbs.GlbLightDesc.dir + 16] = t1
+					t1 = mem64[a0 + pt.PtSceneOverrides.light_rgb + 0]
+					mem64[stack + frame.lgt + glbs.GlbLightDesc.color + 0] = t1
+					t1 = mem64[a0 + pt.PtSceneOverrides.light_rgb + 8]
+					mem64[stack + frame.lgt + glbs.GlbLightDesc.color + 8] = t1
+					t1 = mem64[a0 + pt.PtSceneOverrides.light_rgb + 16]
+					mem64[stack + frame.lgt + glbs.GlbLightDesc.color + 16] = t1
+					movi @t1, 0x4059000000000000 // 100.0 W default point/area intensity
+					mem64[stack + frame.lgt + glbs.GlbLightDesc.power] = t1
+					addr_stack @t1, frame.lgt
+					mem64[stack + frame.desc + glbs.GlbSceneDesc.lights] = t1
+					t1 = 1
+					mem64[stack + frame.desc + glbs.GlbSceneDesc.light_count] = t1
+				end
+			end
+
+			addr_stack @a0, frame.desc
+			a1 = outb
+			invoke glbs.export_glb_scene
+		end
+		ret
+	end
+
 // ---- Helper: Export 16-frame 360-degree Turntable Animation (.gif or .y4m, zero FFmpeg!) ----
 // _mcp_export_anim(arg0=*McpServer, arg1=**EditMesh, arg2=mcnt, arg3=anim_kind(0=GIF,1=Y4M), arg4=*ByteBuf out_bb) -> ret0=REGI_OK|err
 align 4
@@ -2843,16 +2944,17 @@ export_artifact:
 								addr_stack @a2, frame.exp_bb
 								invoke exp.stl
 							else
-								// 4. Check .glb
+								// 4. Check .glb (full glTF 2.0 Scene GLB: meshes + PBR extensions + camera + lights)
 								a0 = ext_ptr
 								addr @a1, s_ext_glb
 								a2 = 4
 								invoke mem.eq
 								if r0 ~= 0 then
-									a0 = mem64[stack + frame.meshes_p]
-									a1 = mem64[stack + frame.mcnt]
-									addr_stack @a2, frame.exp_bb
-									invoke exp.glb
+									a0 = srv
+									a1 = mem64[stack + frame.meshes_p]
+									a2 = mem64[stack + frame.mcnt]
+									addr_stack @a3, frame.exp_bb
+									invoke _mcp_export_glb_scene
 								else
 									// 5. Check .vox (MagicaVoxel 150)
 									a0 = ext_ptr

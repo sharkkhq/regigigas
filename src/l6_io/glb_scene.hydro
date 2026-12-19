@@ -1,0 +1,1830 @@
+// src/l6_io/glb_scene.hydro — Layer 6: Complete glTF 2.0 Scene GLB Exporter
+// Converts Regigigas Z-up EditMesh scenes into glTF Y-up binary GLBs with:
+//   - multi-mesh CREASE-AWARE smooth (or crisp flat) normals
+//   - TEXCOORD_0 V-flip honoring MESH_FLAG_CORNER_UV
+//   - dynamic extension emission (transmission+ior, clearcoat, sheen, emissive_strength, lights_punctual)
+//   - KHR_lights_punctual (point, spot, area->90deg spot, sun->directional)
+//   - perspective camera + exact look-at quaternion
+// Zero libc, zero artificial caps, pin-safe (zero abi.s5/r15/x28), all scratch via vm.alloc_rw + defer free.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/os/vm.asm" as vm
+import "std/ds/bytebuf.asm" as bb
+
+// ============================================================================
+// Public Scene Descriptor Types
+// ============================================================================
+
+export struct GlbLightDesc
+    kind:           u32
+    _pad:           u32
+    pos:            [3]f64
+    dir:            [3]f64
+    color:          [3]f64
+    power:          f64
+    inner_cone_rad: f64
+    outer_cone_rad: f64
+end
+const assert(sizeof(GlbLightDesc) == 104)
+const assert(offsetof(GlbLightDesc, pos) == 8)
+const assert(offsetof(GlbLightDesc, dir) == 32)
+const assert(offsetof(GlbLightDesc, color) == 56)
+const assert(offsetof(GlbLightDesc, power) == 80)
+const assert(offsetof(GlbLightDesc, inner_cone_rad) == 88)
+const assert(offsetof(GlbLightDesc, outer_cone_rad) == 96)
+
+export struct GlbCameraDesc
+    enabled:  u32
+    _pad:     u32
+    pos:      [3]f64
+    target:   [3]f64
+    yfov_deg: f64
+    aspect:   f64
+    znear:    f64
+end
+const assert(sizeof(GlbCameraDesc) == 80)
+const assert(offsetof(GlbCameraDesc, pos) == 8)
+const assert(offsetof(GlbCameraDesc, target) == 32)
+const assert(offsetof(GlbCameraDesc, yfov_deg) == 56)
+const assert(offsetof(GlbCameraDesc, aspect) == 64)
+const assert(offsetof(GlbCameraDesc, znear) == 72)
+
+export struct GlbMatExtDesc
+    transmission:     f64
+    ior:              f64
+    clearcoat:        f64
+    clearcoat_rough:  f64
+    sheen_rgb:        [3]f64
+    sheen_rough:      f64
+    emissive_rgb:     [3]f64
+    emissive_strength: f64
+    smooth_angle_deg: f64
+    name_ptr:         *const u8
+    name_len:         u32
+    _pad:             u32
+end
+const assert(sizeof(GlbMatExtDesc) == 120)
+const assert(offsetof(GlbMatExtDesc, sheen_rgb) == 32)
+const assert(offsetof(GlbMatExtDesc, sheen_rough) == 56)
+const assert(offsetof(GlbMatExtDesc, emissive_rgb) == 64)
+const assert(offsetof(GlbMatExtDesc, emissive_strength) == 88)
+const assert(offsetof(GlbMatExtDesc, smooth_angle_deg) == 96)
+const assert(offsetof(GlbMatExtDesc, name_ptr) == 104)
+const assert(offsetof(GlbMatExtDesc, name_len) == 112)
+
+export struct GlbSceneDesc
+    meshes:      **const u8
+    mesh_count:  u64
+    mat_exts:    *const GlbMatExtDesc
+    lights:      *const GlbLightDesc
+    light_count: u64
+    camera:      *const GlbCameraDesc
+end
+const assert(sizeof(GlbSceneDesc) == 48)
+const assert(offsetof(GlbSceneDesc, mesh_count) == 8)
+const assert(offsetof(GlbSceneDesc, mat_exts) == 16)
+const assert(offsetof(GlbSceneDesc, lights) == 24)
+const assert(offsetof(GlbSceneDesc, light_count) == 32)
+const assert(offsetof(GlbSceneDesc, camera) == 40)
+
+// ============================================================================
+// Regigigas ABI Error Codes & Mirror Structs (same layout as codec_mex.hydro)
+// ============================================================================
+
+const REGI_OK:        i64 = 0
+const REGI_ERR_OOM:   i64 = -1
+const REGI_ERR_INVAL: i64 = -2
+const REGI_ERR_CAP:   i64 = -7
+
+const MESH_FLAG_HAS_EXTRA: u32 = 1
+const MESH_FLAG_CORNER_UV: u32 = 2
+
+const GLB_MAGIC:      u32 = 0x46546C67
+const GLB_VERSION:    u32 = 2
+const GLB_CHUNK_JSON: u32 = 0x4E4F534A
+const GLB_CHUNK_BIN:  u32 = 0x004E4942
+const GLB_MAX_LEN:    u64 = 0xFFFFFFFF
+
+const PI_F64:         f64 = 3.14159265358979323846
+const TWO_PI_F64:     f64 = 6.28318530717958647692
+const DEG2RAD_F64:    f64 = 0.01745329251994329577
+
+struct RegiEditMesh
+    verts_x:       u64
+    verts_y:       u64
+    verts_z:       u64
+    tris_i0:       u64
+    tris_i1:       u64
+    tris_i2:       u64
+    tri_tags:      u64
+    vert_count:    u32
+    vert_capacity: u32
+    tri_count:     u32
+    tri_capacity:  u32
+    mat_rgba:      u32
+    mat_mr:        u32
+    flags:         u32
+    _pad0:         u32
+    name_off:      u64
+end
+const assert(sizeof(RegiEditMesh) == 96)
+
+struct RegiMeshExtra
+    uv_u:            u64
+    uv_v:            u64
+    tex_rgba:        u64
+    tex_w:           u32
+    tex_h:           u32
+    tex_map_size:    u64
+    rest_xyz:        u64
+    joints:          u64
+    weights:         u64
+    ibms:            u64
+    joint_count:     u32
+    vert_count:      u32
+    skin_map_p:      u64
+    skin_map_size:   u64
+    bone_names:      u64
+    world_mats:      u64
+    anim_buffer:     u64
+    anim_len:        u64
+    anim_map_sz:     u64
+    attach_parent:   u64
+    attach_bone_idx: i32
+    anim_active:     u32
+    post_rot_z:      u64
+    post_tx:         u64
+    post_ty:         u64
+    post_tz:         u64
+    joint_map:       u64
+    tex_extra:       [72]u8
+    uv4_ptr:         u64
+end
+const assert(sizeof(RegiMeshExtra) == 272)
+
+// ============================================================================
+// Internal Scratch/State Types
+// ============================================================================
+
+struct GlbMeshInfo
+    active:        u32
+    has_uv:        u32
+    idx_is16:      u32
+    orig_idx:      u32
+    evc:           u64
+    pos_off:       u64
+    nrm_off:       u64
+    uv_off:        u64
+    idx_off:       u64
+    pos_len:       u64
+    nrm_len:       u64
+    uv_len:        u64
+    idx_len:       u64
+    acc_base:      u32
+    bv_base:       u32
+    mat_rgba:      u32
+    mat_mr:        u32
+    min_x:         f64
+    min_y:         f64
+    min_z:         f64
+    max_x:         f64
+    max_y:         f64
+    max_z:         f64
+    name_p:        *const u8
+    name_len:      u32
+    _pad:          u32
+end
+const assert(sizeof(GlbMeshInfo) == 168)
+
+struct GlbCtx
+    meshes:        **const u8
+    mesh_count:    u64
+    mat_exts:      *const GlbMatExtDesc
+    lights:        *const GlbLightDesc
+    light_count:   u64
+    camera:        *const GlbCameraDesc
+    meta_p:        *u8
+    meta_sz:       usize
+    json_p:        *u8
+    json_sz:       usize
+    bin_p:         *u8
+    bin_sz:        usize
+    bin_used:      u64
+    bin_len:       u64
+    json_len:      u64
+    active_meshes: u64
+    json_bound:    u64
+    used_ext:      u32
+    cam_enabled:   u32
+end
+
+struct GlbLightCalc
+    orig_kind:  u32
+    gltf_kind:  u32
+    pos:        [3]f64
+    color:      [3]f64
+    intensity:  f64
+    inner:      f64
+    outer:      f64
+    q:          [4]f64
+end
+
+// ============================================================================
+// Library Code (0 bytes emitted on import)
+// ============================================================================
+
+region text
+
+// ---- Scalar / Bit / Math Helpers ----
+
+function f64_to_bits(x: f64): u64
+    local v: f64 = x
+    local p: *const u64 = (&v as *const u8) as *const u64
+    return p.*
+end
+
+function bits_to_f64(b: u64): f64
+    local v: u64 = b
+    local p: *const f64 = (&v as *const u8) as *const f64
+    return p.*
+end
+
+function f32_to_bits(x: f32): u32
+    local v: f32 = x
+    local p: *const u32 = (&v as *const u8) as *const u32
+    return p.*
+end
+
+function bits_to_f32(b: u32): f32
+    local v: u32 = b
+    local p: *const f32 = (&v as *const u8) as *const f32
+    return p.*
+end
+
+function f64_is_finite(x: f64): bool
+    local b: u64 = f64_to_bits(x)
+    return (b & 0x7FF0000000000000) ~= 0x7FF0000000000000
+end
+
+function f64_abs(x: f64): f64
+    return bits_to_f64(f64_to_bits(x) & 0x7FFFFFFFFFFFFFFF)
+end
+
+function clean_f64(x: f64): f64
+    if not f64_is_finite(x) then return 0.0 end
+    if x == 0.0 then return 0.0 end
+    return x
+end
+
+function clamp_f64(v: f64, lo: f64, hi: f64): f64
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+function safe_f32(x: f64): f32
+    local cf: f64 = clean_f64(x)
+    local f: f32 = cf as f32
+    local b: u32 = f32_to_bits(f)
+    if (b & 0x7F800000) == 0x7F800000 then return 0.0 end
+    if f == 0.0 then return 0.0 end
+    return f
+end
+
+function f64_sqrt(xd: f64): f64
+    if not f64_is_finite(xd) or xd <= 0.0 then
+        return 0.0
+    end
+    local bits: u64 = f64_to_bits(xd)
+    local guess_bits: u64 = (bits >> 1) + 0x1FF8000000000000
+    local g: f64 = bits_to_f64(guess_bits)
+    local i: u32 = 0
+    while i < 6 do
+        g = 0.5 * (g + xd / g)
+        i += 1
+    end
+    return g
+end
+
+function f64_ln(x: f64): f64
+    if x <= 0.0 then return -100.0 end
+    local bits: u64 = f64_to_bits(x)
+    local e: i64 = (((bits >> 52) & 0x7FF) as i64) - 1023
+    local mbits: u64 = (bits & 0x000FFFFFFFFFFFFF) | 0x3FF0000000000000
+    local m: f64 = bits_to_f64(mbits)
+    if m > 1.4142135623730951 then
+        m *= 0.5
+        e += 1
+    end
+    local t: f64 = (m - 1.0) / (m + 1.0)
+    local t2: f64 = t * t
+    local poly: f64 = 1.0 + t2 * (0.3333333333333333 + t2 * (0.2 + t2 * (0.14285714285714285 + t2 * (0.1111111111111111 + t2 * 0.09090909090909091))))
+    return 2.0 * t * poly + (e as f64) * 0.69314718055994530942
+end
+
+function f64_exp(x: f64): f64
+    if x < -700.0 then return 0.0 end
+    if x > 700.0 then return 1.0e300 end
+    local inv_ln2: f64 = 1.44269504088896340736
+    local ln2: f64 = 0.69314718055994530942
+    local kd: f64 = x * inv_ln2
+    local k: i64 = 0
+    if kd >= 0.0 then
+        k = (kd + 0.5) as i64
+    else
+        k = (kd - 0.5) as i64
+    end
+    local r: f64 = x - (k as f64) * ln2
+    local p: f64 = 1.0 + r * (1.0 + r * (0.5 + r * (0.16666666666666666 + r * (0.041666666666666664 + r * (0.008333333333333333 + r * (0.001388888888888889 + r * 0.0001984126984126984))))))
+    local scale_bits: u64 = ((1023 + k) as u64) << 52
+    return p * bits_to_f64(scale_bits)
+end
+
+function f64_pow(base: f64, exp: f64): f64
+    if base <= 0.0 then return 0.0 end
+    return f64_exp(exp * f64_ln(base))
+end
+
+function f64_floor(x: f64): f64
+    if not f64_is_finite(x) then return 0.0 end
+    if f64_abs(x) > 9007199254740992.0 then return x end
+    local i: i64 = x as i64
+    local f: f64 = i as f64
+    if f > x then f -= 1.0 end
+    return f
+end
+
+function f64_cos(x: f64): f64
+    if not f64_is_finite(x) then return 1.0 end
+    local k: f64 = f64_floor(x / TWO_PI_F64 + 0.5)
+    local r: f64 = x - k * TWO_PI_F64
+    local sign: f64 = 1.0
+    if r > PI_F64 * 0.5 then
+        r = PI_F64 - r
+        sign = -1.0
+    elseif r < -PI_F64 * 0.5 then
+        r = -PI_F64 - r
+        sign = -1.0
+    end
+    local r2: f64 = r * r
+    local c: f64 = 1.0 - r2 * (0.5 - r2 * (0.041666666666666664 - r2 * (0.001388888888888889 - r2 * (0.0000248015873015873 - r2 * (0.000000275573192239859 - r2 * 0.00000000208767569879)))))
+    return sign * c
+end
+
+function srgb_u8_to_linear_f64(c8: u32): f64
+    local s: f64 = ((c8 & 0xFF) as f64) / 255.0
+    if s <= 0.04045 then
+        return s / 12.92
+    end
+    return f64_pow((s + 0.055) / 1.055, 2.4)
+end
+
+// ---- Allocation / Overflow Helpers ----
+
+function page_align(n: usize): usize
+    if n == 0 then return 4096 end
+    return (n + 4095) & (~(4095 as usize))
+end
+
+function alloc_dyn(bytes: u64, out_sz: *usize): *u8
+    local sz: usize = page_align(bytes as usize)
+    local p: *u8 = vm.alloc_rw(sz)
+    if p == (0 as *u8) then
+        out_sz.* = 0
+        return 0 as *u8
+    end
+    out_sz.* = sz
+    return p
+end
+
+function free_buf_if(p: *u8, sz: usize)
+    if p ~= (0 as *u8) and sz > 0 then
+        local _f = vm.free(p, sz)
+    end
+end
+
+function cap_add(cur: *u64, add: u64): bool
+    local c: u64 = cur.*
+    if add > GLB_MAX_LEN - c then
+        return false
+    end
+    cur.* = c + add
+    return true
+end
+
+// ---- Query / Conversion Helpers ----
+
+function read_mesh(ctx: *const GlbCtx, mi: u64, out_m: *RegiEditMesh)
+    local mp_addr: u64 = 0
+    if ctx.meshes ~= (0 as **const u8) and mi < ctx.mesh_count then
+        local _cp = smem.copy((&mp_addr) as *u8, ((ctx.meshes as usize) + (mi as usize) * 8) as *const u8, 8)
+    end
+    if mp_addr == 0 then
+        local _z = smem.zero(out_m as *u8, sizeof(RegiEditMesh))
+    else
+        local _p = smem.copy(out_m as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+    end
+end
+
+function mesh_read_extra(m: *const RegiEditMesh, out_ex: *RegiMeshExtra): bool
+    if (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0 then
+        local _p = smem.copy(out_ex as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+        return true
+    end
+    local _z = smem.zero(out_ex as *u8, sizeof(RegiMeshExtra))
+    return false
+end
+
+function mat_ext_used_flags(m: *const RegiEditMesh, ext: *const GlbMatExtDesc): u32
+    local flags: u32 = 0
+    local alpha_u8: u32 = (m.mat_rgba >> 24) & 0xFF
+    if alpha_u8 < 255 then
+        flags |= 1
+    end
+    if ext == (0 as *const GlbMatExtDesc) then return flags end
+    local e: GlbMatExtDesc
+    local _p = smem.copy((&e) as *u8, ext as *const u8, sizeof(GlbMatExtDesc))
+    local tr: f64 = clean_f64(e.transmission)
+    if tr > 0.0 then
+        flags |= 1
+    end
+    if clean_f64(e.clearcoat) > 0.0 then
+        flags |= 2
+    end
+    local sr: f64 = clean_f64(e.sheen_rgb[0])
+    local sg: f64 = clean_f64(e.sheen_rgb[1])
+    local sb: f64 = clean_f64(e.sheen_rgb[2])
+    if sr > 0.0 or sg > 0.0 or sb > 0.0 then
+        flags |= 4
+    end
+    local er: f64 = clean_f64(e.emissive_rgb[0])
+    local eg: f64 = clean_f64(e.emissive_rgb[1])
+    local eb: f64 = clean_f64(e.emissive_rgb[2])
+    local es: f64 = clean_f64(e.emissive_strength)
+    if es > 0.0 and es ~= 1.0 and (er > 0.0 or eg > 0.0 or eb > 0.0) then
+        flags |= 8
+    end
+    return flags
+end
+
+function bbox_add(b: *f64, x: f64, y: f64, z: f64)
+    if x < b[0] then b[0] = x end
+    if y < b[1] then b[1] = y end
+    if z < b[2] then b[2] = z end
+    if x > b[3] then b[3] = x end
+    if y > b[4] then b[4] = y end
+    if z > b[5] then b[5] = z end
+end
+
+// Quaternion that rotates local -Z onto forward F=(fx,fy,fz) in glTF Y-up space,
+// using world up +Y and right-handed basis [X=right, Y=up', Z=-F].
+function quat_look_dir(fx_in: f64, fy_in: f64, fz_in: f64, out_q: *f64)
+    local fx: f64 = clean_f64(fx_in)
+    local fy: f64 = clean_f64(fy_in)
+    local fz: f64 = clean_f64(fz_in)
+    local fl: f64 = f64_sqrt(fx * fx + fy * fy + fz * fz)
+    if fl <= 1.0e-12 then
+        fx = 0.0
+        fy = 0.0
+        fz = -1.0
+    else
+        fx /= fl
+        fy /= fl
+        fz /= fl
+    end
+
+    // right = normalize(cross(F, world_up=(0,1,0))) = normalize((-fz, 0, fx))
+    local rx: f64 = -fz
+    local ry: f64 = 0.0
+    local rz: f64 = fx
+    local rl: f64 = f64_sqrt(rx * rx + rz * rz)
+    if rl <= 1.0e-9 then
+        rx = 1.0
+        ry = 0.0
+        rz = 0.0
+    else
+        rx /= rl
+        rz /= rl
+    end
+
+    // back Z = -F
+    local zx: f64 = -fx
+    local zy: f64 = -fy
+    local zz: f64 = -fz
+
+    // up' Y = cross(Z, X)
+    local ux: f64 = zy * rz - zz * ry
+    local uy: f64 = zz * rx - zx * rz
+    local uz: f64 = zx * ry - zy * rx
+
+    // Rotation matrix columns X=(rx,ry,rz), Y=(ux,uy,uz), Z=(zx,zy,zz)
+    local trace: f64 = rx + uy + zz
+    local qx: f64 = 0.0
+    local qy: f64 = 0.0
+    local qz: f64 = 0.0
+    local qw: f64 = 1.0
+    if trace > 0.0 then
+        local s: f64 = f64_sqrt(trace + 1.0) * 2.0
+        qw = 0.25 * s
+        qx = (uz - zy) / s
+        qy = (zx - rz) / s
+        qz = (ry - ux) / s
+    elseif rx > uy and rx > zz then
+        local s: f64 = f64_sqrt(1.0 + rx - uy - zz) * 2.0
+        qw = (uz - zy) / s
+        qx = 0.25 * s
+        qy = (ux + ry) / s
+        qz = (zx + rz) / s
+    elseif uy > zz then
+        local s: f64 = f64_sqrt(1.0 + uy - rx - zz) * 2.0
+        qw = (zx - rz) / s
+        qx = (ux + ry) / s
+        qy = 0.25 * s
+        qz = (zy + uz) / s
+    else
+        local s: f64 = f64_sqrt(1.0 + zz - rx - uy) * 2.0
+        qw = (ry - ux) / s
+        qx = (zx + rz) / s
+        qy = (zy + uz) / s
+        qz = 0.25 * s
+    end
+
+    local ql: f64 = f64_sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+    if ql <= 1.0e-12 then
+        qx = 0.0
+        qy = 0.0
+        qz = 0.0
+        qw = 1.0
+    else
+        qx /= ql
+        qy /= ql
+        qz /= ql
+        qw /= ql
+    end
+    out_q[0] = clean_f64(qx)
+    out_q[1] = clean_f64(qy)
+    out_q[2] = clean_f64(qz)
+    out_q[3] = clean_f64(qw)
+end
+
+function calc_light(desc: *const GlbLightDesc, out: *GlbLightCalc)
+    local l: GlbLightDesc
+    local _p = smem.copy((&l) as *u8, desc as *const u8, sizeof(GlbLightDesc))
+
+    local pos_x: f64 = clean_f64(l.pos[0])
+    local pos_y: f64 = clean_f64(l.pos[2])
+    local pos_z: f64 = 0.0 - clean_f64(l.pos[1])
+    out.pos[0] = pos_x
+    out.pos[1] = pos_y
+    out.pos[2] = pos_z
+
+    out.color[0] = clamp_f64(clean_f64(l.color[0]), 0.0, 1.0)
+    out.color[1] = clamp_f64(clean_f64(l.color[1]), 0.0, 1.0)
+    out.color[2] = clamp_f64(clean_f64(l.color[2]), 0.0, 1.0)
+
+    local power: f64 = clean_f64(l.power)
+    if power < 0.0 then power = 0.0 end
+    local kind: u32 = l.kind
+    out.orig_kind = kind
+    out.inner = 0.0
+    out.outer = 0.0
+    if kind == 2 then
+        out.gltf_kind = 1
+        out.intensity = power / (2.0 * PI_F64)
+        out.inner = 0.0
+        out.outer = PI_F64 * 0.5
+    elseif kind == 3 then
+        out.gltf_kind = 2
+        out.intensity = power
+    elseif kind == 1 then
+        out.gltf_kind = 1
+        out.intensity = power / (4.0 * PI_F64)
+        local inner: f64 = clamp_f64(clean_f64(l.inner_cone_rad), 0.0, PI_F64 * 0.5)
+        local outer: f64 = clamp_f64(clean_f64(l.outer_cone_rad), 0.0, PI_F64 * 0.5)
+        if outer <= 0.0 then outer = PI_F64 * 0.25 end
+        if inner > outer then inner = outer end
+        out.inner = inner
+        out.outer = outer
+    else
+        out.gltf_kind = 0
+        out.intensity = power / (4.0 * PI_F64)
+    end
+
+    local dx: f64 = clean_f64(l.dir[0])
+    local dy: f64 = clean_f64(l.dir[2])
+    local dz: f64 = 0.0 - clean_f64(l.dir[1])
+    local dl: f64 = f64_sqrt(dx * dx + dy * dy + dz * dz)
+    if dl <= 1.0e-12 then
+        dx = 0.0
+        dy = -1.0
+        dz = 0.0
+    else
+        dx /= dl
+        dy /= dl
+        dz /= dl
+    end
+    out.q[0] = 0.0
+    out.q[1] = 0.0
+    out.q[2] = 0.0
+    out.q[3] = 1.0
+    if out.gltf_kind ~= 0 then
+        quat_look_dir(dx, dy, dz, &out.q[0])
+    end
+end
+
+// ---- Normals Generators ----
+
+function write_flat_normals(m: *const RegiEditMesh, out_nrm: *u8): i64
+    local vc: u32 = m.vert_count
+    local tc: u32 = m.tri_count
+    if tc == 0 then return REGI_OK end
+    local out: *f32 = out_nrm as *f32
+    local vx: *const f64 = m.verts_x as *const f64
+    local vy: *const f64 = m.verts_y as *const f64
+    local vz: *const f64 = m.verts_z as *const f64
+    local ti0: *const u32 = m.tris_i0 as *const u32
+    local ti1: *const u32 = m.tris_i1 as *const u32
+    local ti2: *const u32 = m.tris_i2 as *const u32
+
+    local ti: u32 = 0
+    while ti < tc do
+        local i0: u32 = ti0[ti]
+        local i1: u32 = ti1[ti]
+        local i2: u32 = ti2[ti]
+        local nx: f64 = 0.0
+        local ny: f64 = 0.0
+        local nz: f64 = 1.0
+        if i0 < vc and i1 < vc and i2 < vc then
+            local p0x: f64 = clean_f64(vx[i0])
+            local p0y: f64 = clean_f64(vy[i0])
+            local p0z: f64 = clean_f64(vz[i0])
+            local e1x: f64 = clean_f64(vx[i1]) - p0x
+            local e1y: f64 = clean_f64(vy[i1]) - p0y
+            local e1z: f64 = clean_f64(vz[i1]) - p0z
+            local e2x: f64 = clean_f64(vx[i2]) - p0x
+            local e2y: f64 = clean_f64(vy[i2]) - p0y
+            local e2z: f64 = clean_f64(vz[i2]) - p0z
+            local cx: f64 = e1y * e2z - e1z * e2y
+            local cy: f64 = e1z * e2x - e1x * e2z
+            local cz: f64 = e1x * e2y - e1y * e2x
+            local cl: f64 = f64_sqrt(cx * cx + cy * cy + cz * cz)
+            if cl > 1.0e-20 and f64_is_finite(cl) then
+                nx = cx / cl
+                ny = cy / cl
+                nz = cz / cl
+            else
+                nx = 0.0
+                ny = 0.0
+                nz = 1.0
+            end
+        end
+        local gx: f32 = safe_f32(nx)
+        local gy: f32 = safe_f32(nz)
+        local gz: f32 = safe_f32(0.0 - ny)
+        local base: usize = (ti as usize) * 9
+        out[base + 0] = gx
+        out[base + 1] = gy
+        out[base + 2] = gz
+        out[base + 3] = gx
+        out[base + 4] = gy
+        out[base + 5] = gz
+        out[base + 6] = gx
+        out[base + 7] = gy
+        out[base + 8] = gz
+        ti += 1
+    end
+    return REGI_OK
+end
+
+function write_smooth_normals(m: *const RegiEditMesh, out_nrm: *u8, angle_deg: f64): i64
+    local vc: u32 = m.vert_count
+    local tc: u32 = m.tri_count
+    if tc == 0 then return REGI_OK end
+    local out: *f32 = out_nrm as *f32
+    local vx: *const f64 = m.verts_x as *const f64
+    local vy: *const f64 = m.verts_y as *const f64
+    local vz: *const f64 = m.verts_z as *const f64
+    local ti0: *const u32 = m.tris_i0 as *const u32
+    local ti1: *const u32 = m.tris_i1 as *const u32
+    local ti2: *const u32 = m.tris_i2 as *const u32
+
+    local vc_s: usize = vc as usize
+    local tc_s: usize = tc as usize
+    local off_counts: usize = 0
+    local off_offsets: usize = (vc_s * 4 + 7) & (~(7 as usize))
+    local off_cursor: usize = off_offsets + (vc_s + 1) * 8
+    if (off_cursor & 7) ~= 0 then off_cursor = (off_cursor + 7) & (~(7 as usize)) end
+    local off_inc: usize = off_cursor + vc_s * 8
+    if (off_inc & 3) ~= 0 then off_inc = (off_inc + 3) & (~(3 as usize)) end
+    local off_fn: usize = off_inc + tc_s * 12
+    if (off_fn & 7) ~= 0 then off_fn = (off_fn + 7) & (~(7 as usize)) end
+    local slab_bytes: usize = off_fn + tc_s * 24 + 16
+
+    local slab_sz: usize = 0
+    local slab_p: *u8 = alloc_dyn(slab_bytes as u64, &slab_sz)
+    if slab_p == (0 as *u8) then return REGI_ERR_OOM end
+    defer free_buf_if(slab_p, slab_sz)
+
+    local counts: *u32 = (slab_p as usize + off_counts) as *u32
+    local offsets: *u64 = (slab_p as usize + off_offsets) as *u64
+    local cursor: *u64 = (slab_p as usize + off_cursor) as *u64
+    local inc: *u32 = (slab_p as usize + off_inc) as *u32
+    local fn: *f64 = (slab_p as usize + off_fn) as *f64
+
+    local _z = smem.zero(counts as *u8, vc_s * 4)
+
+    // Pass A: normalized face normals + unique-vertex incident counts
+    local ti: u32 = 0
+    while ti < tc do
+        local i0: u32 = ti0[ti]
+        local i1: u32 = ti1[ti]
+        local i2: u32 = ti2[ti]
+        local foff: usize = (ti as usize) * 3
+        local nx: f64 = 0.0
+        local ny: f64 = 0.0
+        local nz: f64 = 0.0
+        if i0 < vc and i1 < vc and i2 < vc then
+            local p0x: f64 = clean_f64(vx[i0])
+            local p0y: f64 = clean_f64(vy[i0])
+            local p0z: f64 = clean_f64(vz[i0])
+            local e1x: f64 = clean_f64(vx[i1]) - p0x
+            local e1y: f64 = clean_f64(vy[i1]) - p0y
+            local e1z: f64 = clean_f64(vz[i1]) - p0z
+            local e2x: f64 = clean_f64(vx[i2]) - p0x
+            local e2y: f64 = clean_f64(vy[i2]) - p0y
+            local e2z: f64 = clean_f64(vz[i2]) - p0z
+            local cx: f64 = e1y * e2z - e1z * e2y
+            local cy: f64 = e1z * e2x - e1x * e2z
+            local cz: f64 = e1x * e2y - e1y * e2x
+            local cl: f64 = f64_sqrt(cx * cx + cy * cy + cz * cz)
+            if cl > 1.0e-20 and f64_is_finite(cl) then
+                nx = cx / cl
+                ny = cy / cl
+                nz = cz / cl
+            end
+            counts[i0] = counts[i0] + 1
+            if i1 ~= i0 then
+                counts[i1] = counts[i1] + 1
+            end
+            if i2 ~= i0 and i2 ~= i1 then
+                counts[i2] = counts[i2] + 1
+            end
+        end
+        fn[foff + 0] = nx
+        fn[foff + 1] = ny
+        fn[foff + 2] = nz
+        ti += 1
+    end
+
+    // Prefix sum offsets and initialize cursors
+    offsets[0] = 0
+    local vi: u32 = 0
+    while vi < vc do
+        local cvi: u64 = counts[vi] as u64
+        offsets[(vi as usize) + 1] = offsets[vi as usize] + cvi
+        cursor[vi] = offsets[vi as usize]
+        vi += 1
+    end
+
+    // Fill incident triangle index lists
+    ti = 0
+    while ti < tc do
+        local i0: u32 = ti0[ti]
+        local i1: u32 = ti1[ti]
+        local i2: u32 = ti2[ti]
+        if i0 < vc and i1 < vc and i2 < vc then
+            local p0: u64 = cursor[i0]
+            inc[p0 as usize] = ti
+            cursor[i0] = p0 + 1
+            if i1 ~= i0 then
+                local p1: u64 = cursor[i1]
+                inc[p1 as usize] = ti
+                cursor[i1] = p1 + 1
+            end
+            if i2 ~= i0 and i2 ~= i1 then
+                local p2: u64 = cursor[i2]
+                inc[p2 as usize] = ti
+                cursor[i2] = p2 + 1
+            end
+        end
+        ti += 1
+    end
+
+    // Crease-aware per-corner normal accumulation
+    local angle_c: f64 = clamp_f64(clean_f64(angle_deg), 0.0, 180.0)
+    local cos_thresh: f64 = f64_cos(angle_c * DEG2RAD_F64)
+    if cos_thresh > 1.0 then cos_thresh = 1.0 end
+    if cos_thresh < -1.0 then cos_thresh = -1.0 end
+
+    ti = 0
+    while ti < tc do
+        local i0: u32 = ti0[ti]
+        local i1: u32 = ti1[ti]
+        local i2: u32 = ti2[ti]
+        local foff: usize = (ti as usize) * 3
+        local fnx: f64 = fn[foff + 0]
+        local fny: f64 = fn[foff + 1]
+        local fnz: f64 = fn[foff + 2]
+        local has_fn: bool = (fnx * fnx + fny * fny + fnz * fnz) > 0.25
+
+        local c: u32 = 0
+        while c < 3 do
+            local vid: u32 = i0
+            if c == 1 then vid = i1
+            elseif c == 2 then vid = i2 end
+            local gx: f32 = 0.0
+            local gy: f32 = 1.0
+            local gz: f32 = 0.0
+            if vid < vc and has_fn then
+                local sx: f64 = 0.0
+                local sy: f64 = 0.0
+                local sz: f64 = 0.0
+                local j: u64 = offsets[vid as usize]
+                local jend: u64 = offsets[(vid as usize) + 1]
+                while j < jend do
+                    local gt: u32 = inc[j as usize]
+                    local goff: usize = (gt as usize) * 3
+                    local gnx: f64 = fn[goff + 0]
+                    local gny: f64 = fn[goff + 1]
+                    local gnz: f64 = fn[goff + 2]
+                    local glen2: f64 = gnx * gnx + gny * gny + gnz * gnz
+                    if glen2 > 0.25 then
+                        local dot: f64 = fnx * gnx + fny * gny + fnz * gnz
+                        if gt == ti or dot >= cos_thresh then
+                            sx += gnx
+                            sy += gny
+                            sz += gnz
+                        end
+                    end
+                    j += 1
+                end
+                local sl: f64 = f64_sqrt(sx * sx + sy * sy + sz * sz)
+                if sl > 1.0e-12 then
+                    local nx: f64 = sx / sl
+                    local ny: f64 = sy / sl
+                    local nz: f64 = sz / sl
+                    gx = safe_f32(nx)
+                    gy = safe_f32(nz)
+                    gz = safe_f32(0.0 - ny)
+                else
+                    gx = safe_f32(fnx)
+                    gy = safe_f32(fnz)
+                    gz = safe_f32(0.0 - fny)
+                end
+            elseif vid < vc then
+                // incident face was degenerate: fall back to world up in Y-up
+                gx = 0.0
+                gy = 1.0
+                gz = 0.0
+            end
+            local out_off: usize = (ti as usize) * 9 + (c as usize) * 3
+            out[out_off + 0] = gx
+            out[out_off + 1] = gy
+            out[out_off + 2] = gz
+            c += 1
+        end
+        ti += 1
+    end
+    return REGI_OK
+end
+
+// ---- Pass 0: Scan Scene / Compute Offsets & Bounds ----
+
+function glb_scan(ctx: *GlbCtx): i64
+    local bin_used: u64 = 0
+    local active: u64 = 0
+    local used_ext: u32 = 0
+    local json_bound: u64 = 2048
+    local acc_total: u64 = 0
+    local bv_total: u64 = 0
+    local cam_en: u32 = 0
+
+    if ctx.camera ~= (0 as *const GlbCameraDesc) then
+        local cam: GlbCameraDesc
+        local _cp = smem.copy((&cam) as *u8, ctx.camera as *const u8, sizeof(GlbCameraDesc))
+        if cam.enabled ~= 0 then cam_en = 1 end
+    end
+    if ctx.light_count > 0 then
+        used_ext |= 16
+        if ctx.light_count > (GLB_MAX_LEN / 1024) then return REGI_ERR_CAP end
+        if not cap_add(&json_bound, ctx.light_count * 1024) then return REGI_ERR_CAP end
+    end
+    if cam_en ~= 0 then
+        if not cap_add(&json_bound, 1024) then return REGI_ERR_CAP end
+    end
+    if not cap_add(&json_bound, 512) then return REGI_ERR_CAP end
+
+    local mi: u64 = 0
+    while mi < ctx.mesh_count do
+        local m: RegiEditMesh
+        read_mesh(ctx, mi, &m)
+        local info: *GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *GlbMeshInfo
+        info.active = 0
+        info.has_uv = 0
+        info.idx_is16 = 0
+        info.orig_idx = mi as u32
+        info.evc = 0
+        info.pos_off = 0
+        info.nrm_off = 0
+        info.uv_off = 0
+        info.idx_off = 0
+        info.pos_len = 0
+        info.nrm_len = 0
+        info.uv_len = 0
+        info.idx_len = 0
+        info.acc_base = 0
+        info.bv_base = 0
+        info.mat_rgba = m.mat_rgba
+        info.mat_mr = m.mat_mr
+        info.min_x = 0.0
+        info.min_y = 0.0
+        info.min_z = 0.0
+        info.max_x = 0.0
+        info.max_y = 0.0
+        info.max_z = 0.0
+        info.name_p = 0 as *const u8
+        info.name_len = 0
+
+        local vc: u64 = m.vert_count as u64
+        local tc: u64 = m.tri_count as u64
+        if tc > 0 then
+            if vc == 0 or m.verts_x == 0 or m.verts_y == 0 or m.verts_z == 0 or m.tris_i0 == 0 or m.tris_i1 == 0 or m.tris_i2 == 0 then
+                return REGI_ERR_INVAL
+            end
+            local evc: u64 = tc * 3
+
+            local ex: RegiMeshExtra
+            local has_ex: bool = mesh_read_extra(&m, &ex)
+            local has_uv: u32 = 0
+            if has_ex and ex.uv_u ~= 0 and ex.uv_v ~= 0 then
+                has_uv = 1
+            end
+
+            if ctx.mat_exts ~= (0 as *const GlbMatExtDesc) then
+                local ext: GlbMatExtDesc
+                local _pe = smem.copy((&ext) as *u8, ((ctx.mat_exts as usize) + (mi as usize) * sizeof(GlbMatExtDesc)) as *const u8, sizeof(GlbMatExtDesc))
+                local ef: u32 = mat_ext_used_flags(&m, &ext)
+                used_ext |= ef
+                if ext.name_ptr ~= (0 as *const u8) and ext.name_len > 0 then
+                    info.name_p = ext.name_ptr
+                    info.name_len = ext.name_len
+                    if not cap_add(&json_bound, (ext.name_len as u64) * 18) then return REGI_ERR_CAP end
+                end
+            else
+                used_ext |= mat_ext_used_flags(&m, 0 as *const GlbMatExtDesc)
+            end
+
+            local pos_len: u64 = evc * 12
+            local nrm_len: u64 = evc * 12
+            local uv_len: u64 = 0
+            if has_uv ~= 0 then uv_len = evc * 8 end
+            local idx_is16: u32 = 0
+            if evc <= 65535 then idx_is16 = 1 end
+            local idx_len: u64 = evc * 2
+            if idx_is16 == 0 then idx_len = evc * 4 end
+
+            info.pos_off = bin_used
+            if not cap_add(&bin_used, pos_len) then return REGI_ERR_CAP end
+            info.pos_len = pos_len
+            info.nrm_off = bin_used
+            if not cap_add(&bin_used, nrm_len) then return REGI_ERR_CAP end
+            info.nrm_len = nrm_len
+            if has_uv ~= 0 then
+                info.uv_off = bin_used
+                if not cap_add(&bin_used, uv_len) then return REGI_ERR_CAP end
+                info.uv_len = uv_len
+            end
+            info.idx_off = bin_used
+            if not cap_add(&bin_used, idx_len) then return REGI_ERR_CAP end
+            info.idx_len = idx_len
+            local rem: u64 = bin_used & 3
+            if rem ~= 0 then
+                if not cap_add(&bin_used, 4 - rem) then return REGI_ERR_CAP end
+            end
+
+            if acc_total > 0xFFFFFFFF or bv_total > 0xFFFFFFFF then return REGI_ERR_CAP end
+            info.acc_base = acc_total as u32
+            info.bv_base = bv_total as u32
+            acc_total += 3 + (has_uv as u64)
+            bv_total += 3 + (has_uv as u64)
+
+            info.evc = evc
+            info.has_uv = has_uv
+            info.idx_is16 = idx_is16
+            info.active = 1
+            active += 1
+            if not cap_add(&json_bound, 4096) then return REGI_ERR_CAP end
+        end
+        mi += 1
+    end
+
+    local bl: u64 = (bin_used + 3) & (~(3 as u64))
+    if bl == 0 then bl = 4 end
+    if bl > GLB_MAX_LEN or json_bound > GLB_MAX_LEN then return REGI_ERR_CAP end
+    ctx.bin_used = bin_used
+    ctx.bin_len = bl
+    ctx.active_meshes = active
+    ctx.used_ext = used_ext
+    ctx.cam_enabled = cam_en
+    ctx.json_bound = json_bound
+    return REGI_OK
+end
+
+// ---- Pass 1: Write BIN Geometry + Normals ----
+
+function glb_write_bin(ctx: *GlbCtx): i64
+    local mi: u64 = 0
+    while mi < ctx.mesh_count do
+        local info: *const GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *const GlbMeshInfo
+        if info.active ~= 0 then
+            local m: RegiEditMesh
+            read_mesh(ctx, mi, &m)
+            local ex: RegiMeshExtra
+            local has_ex: bool = mesh_read_extra(&m, &ex)
+            local vc: u64 = m.vert_count as u64
+            local tc: u64 = m.tri_count as u64
+            local has_uv: bool = info.has_uv ~= 0
+            local corner_uv: bool = (m.flags & MESH_FLAG_CORNER_UV) ~= 0
+
+            local smooth_angle: f64 = 0.0
+            if ctx.mat_exts ~= (0 as *const GlbMatExtDesc) then
+                local ext: GlbMatExtDesc
+                local _pe = smem.copy((&ext) as *u8, ((ctx.mat_exts as usize) + (mi as usize) * sizeof(GlbMatExtDesc)) as *const u8, sizeof(GlbMatExtDesc))
+                smooth_angle = clean_f64(ext.smooth_angle_deg)
+            end
+
+            local vx: *const f64 = m.verts_x as *const f64
+            local vy: *const f64 = m.verts_y as *const f64
+            local vz: *const f64 = m.verts_z as *const f64
+            local ti0: *const u32 = m.tris_i0 as *const u32
+            local ti1: *const u32 = m.tris_i1 as *const u32
+            local ti2: *const u32 = m.tris_i2 as *const u32
+
+            local uv_u_p: *const f32 = ex.uv_u as *const f32
+            local uv_v_p: *const f32 = ex.uv_v as *const f32
+            local uv_max: u64 = vc
+            if corner_uv then uv_max = tc * 3 end
+            if has_ex and ex.vert_count > 0 then
+                local ex_vc: u64 = ex.vert_count as u64
+                if ex_vc < uv_max then uv_max = ex_vc end
+            end
+
+            local pos_out: *f32 = ((ctx.bin_p as usize) + (info.pos_off as usize)) as *f32
+            local uv_out: *f32 = ((ctx.bin_p as usize) + (info.uv_off as usize)) as *f32
+            local idx16_out: *u16 = ((ctx.bin_p as usize) + (info.idx_off as usize)) as *u16
+            local idx32_out: *u32 = ((ctx.bin_p as usize) + (info.idx_off as usize)) as *u32
+
+            local bbmin: [6]f64
+            bbmin[0] = 1.0e300
+            bbmin[1] = 1.0e300
+            bbmin[2] = 1.0e300
+            bbmin[3] = -1.0e300
+            bbmin[4] = -1.0e300
+            bbmin[5] = -1.0e300
+
+            local ti: u64 = 0
+            while ti < tc do
+                local i0v: u32 = ti0[ti as usize]
+                local i1v: u32 = ti1[ti as usize]
+                local i2v: u32 = ti2[ti as usize]
+                local ev_base: u64 = ti * 3
+                local c: u64 = 0
+                while c < 3 do
+                    local vid: u64 = i0v as u64
+                    if c == 1 then vid = i1v as u64
+                    elseif c == 2 then vid = i2v as u64 end
+                    local px: f32 = 0.0
+                    local py: f32 = 0.0
+                    local pz: f32 = 0.0
+                    local uu: f32 = 0.0
+                    local vv: f32 = 1.0
+                    if vid < vc then
+                        local x: f64 = clean_f64(vx[vid as usize])
+                        local y: f64 = clean_f64(vy[vid as usize])
+                        local z: f64 = clean_f64(vz[vid as usize])
+                        local fx: f32 = safe_f32(x)
+                        local fy: f32 = safe_f32(y)
+                        local fz: f32 = safe_f32(z)
+                        px = fx
+                        py = fz
+                        pz = safe_f32(0.0 - (fy as f64))
+                        if has_uv then
+                            local uv_idx: u64 = vid
+                            if corner_uv then uv_idx = ev_base + c end
+                            if uv_idx < uv_max then
+                                local du: f32 = uv_u_p[uv_idx as usize]
+                                local dv: f32 = uv_v_p[uv_idx as usize]
+                                uu = safe_f32(clean_f64(du as f64))
+                                vv = safe_f32(1.0 - clean_f64(dv as f64))
+                            end
+                        end
+                    end
+                    local ev: u64 = ev_base + c
+                    local o3: usize = (ev as usize) * 3
+                    pos_out[o3 + 0] = px
+                    pos_out[o3 + 1] = py
+                    pos_out[o3 + 2] = pz
+                    if has_uv then
+                        local o2: usize = (ev as usize) * 2
+                        uv_out[o2 + 0] = uu
+                        uv_out[o2 + 1] = vv
+                    end
+                    if info.idx_is16 ~= 0 then
+                        idx16_out[ev as usize] = ev as u16
+                    else
+                        idx32_out[ev as usize] = ev as u32
+                    end
+                    bbox_add(&bbmin[0], px as f64, py as f64, pz as f64)
+                    c += 1
+                end
+                ti += 1
+            end
+
+            local infom: GlbMeshInfo
+            local _pr = smem.copy((&infom) as *u8, info as *const u8, sizeof(GlbMeshInfo))
+            infom.min_x = bbmin[0]
+            infom.min_y = bbmin[1]
+            infom.min_z = bbmin[2]
+            infom.max_x = bbmin[3]
+            infom.max_y = bbmin[4]
+            infom.max_z = bbmin[5]
+            local _pw = smem.copy(info as *u8, (&infom) as *const u8, sizeof(GlbMeshInfo))
+
+            local nrm_out: *u8 = ((ctx.bin_p as usize) + (info.nrm_off as usize)) as *u8
+            local nrc: i64 = REGI_OK
+            if smooth_angle > 0.0 then
+                nrc = write_smooth_normals(&m, nrm_out, smooth_angle)
+            else
+                nrc = write_flat_normals(&m, nrm_out)
+            end
+            if nrc ~= REGI_OK then return nrc end
+        end
+        mi += 1
+    end
+    return REGI_OK
+end
+
+// ---- JSON Writer Helpers ----
+
+function jw_cstr(j: *bb.ByteBuf, s: *const u8)
+    local _ok = bb.push_cstr(j, s)
+end
+
+function jw_byte(j: *bb.ByteBuf, b: u8)
+    local _ok = bb.push_u8(j, b)
+end
+
+function jw_dec(j: *bb.ByteBuf, v: u64)
+    local _ok = bb.push_u64_dec(j, v)
+end
+
+function jw_num(j: *bb.ByteBuf, x: f64)
+    local v: f64 = clean_f64(x)
+    local _ok = bb.push_f64_short(j, f64_to_bits(v))
+end
+
+function jw_vec3(j: *bb.ByteBuf, x: f64, y: f64, z: f64)
+    jw_byte(j, 91)
+    jw_num(j, x)
+    jw_byte(j, 44)
+    jw_num(j, y)
+    jw_byte(j, 44)
+    jw_num(j, z)
+    jw_byte(j, 93)
+end
+
+function jw_vec4(j: *bb.ByteBuf, x: f64, y: f64, z: f64, w: f64)
+    jw_byte(j, 91)
+    jw_num(j, x)
+    jw_byte(j, 44)
+    jw_num(j, y)
+    jw_byte(j, 44)
+    jw_num(j, z)
+    jw_byte(j, 44)
+    jw_num(j, w)
+    jw_byte(j, 93)
+end
+
+function jw_hex_digit(j: *bb.ByteBuf, nib: u32)
+    local d: u32 = nib & 0xF
+    if d < 10 then
+        jw_byte(j, (48 + d) as u8)
+    else
+        jw_byte(j, (87 + d) as u8)
+    end
+end
+
+function jw_name_escaped(j: *bb.ByteBuf, p: *const u8, n: u32)
+    jw_byte(j, 34)
+    local i: u32 = 0
+    while i < n do
+        local ch: u8 = p[i as usize]
+        if ch == 34 then
+            jw_byte(j, 92)
+            jw_byte(j, 34)
+        elseif ch == 92 then
+            jw_byte(j, 92)
+            jw_byte(j, 92)
+        elseif ch == 8 then
+            jw_byte(j, 92)
+            jw_byte(j, 98)
+        elseif ch == 12 then
+            jw_byte(j, 92)
+            jw_byte(j, 102)
+        elseif ch == 10 then
+            jw_byte(j, 92)
+            jw_byte(j, 110)
+        elseif ch == 13 then
+            jw_byte(j, 92)
+            jw_byte(j, 114)
+        elseif ch == 9 then
+            jw_byte(j, 92)
+            jw_byte(j, 116)
+        elseif ch < 32 then
+            jw_byte(j, 92)
+            jw_byte(j, 117)
+            jw_byte(j, 48)
+            jw_byte(j, 48)
+            jw_hex_digit(j, ((ch as u32) >> 4) & 0xF)
+            jw_hex_digit(j, (ch as u32) & 0xF)
+        else
+            jw_byte(j, ch)
+        end
+        i += 1
+    end
+    jw_byte(j, 34)
+end
+
+function jw_auto_name(j: *bb.ByteBuf, prefix: *const u8, idx: u64)
+    jw_byte(j, 34)
+    jw_cstr(j, prefix)
+    jw_dec(j, idx)
+    jw_byte(j, 34)
+end
+
+function jw_named(j: *bb.ByteBuf, prefix: *const u8, idx: u64, name_p: *const u8, name_len: u32)
+    if name_p ~= (0 as *const u8) and name_len > 0 then
+        jw_name_escaped(j, name_p, name_len)
+    else
+        jw_auto_name(j, prefix, idx)
+    end
+end
+
+// ---- Pass 2: JSON Chunk Builder ----
+
+function glb_write_json(ctx: *GlbCtx, jbb: *bb.ByteBuf): i64
+    local _in = bb.init(jbb, ctx.json_p, ctx.json_bound as usize)
+
+    local total_nodes: u64 = ctx.active_meshes + ctx.light_count + (ctx.cam_enabled as u64)
+
+    jw_cstr(jbb, "{\"asset\":{\"version\":\"2.0\",\"generator\":\"regigigas\"},\"scene\":0,\"scenes\":[{\"nodes\":[\0")
+    local ni: u64 = 0
+    while ni < total_nodes do
+        if ni > 0 then jw_byte(jbb, 44) end
+        jw_dec(jbb, ni)
+        ni += 1
+    end
+    jw_cstr(jbb, "]}],\"nodes\":[\0")
+
+    // Mesh nodes
+    local emit_idx: u64 = 0
+    local mi: u64 = 0
+    while mi < ctx.mesh_count do
+        local info: *const GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *const GlbMeshInfo
+        if info.active ~= 0 then
+            if emit_idx > 0 then jw_byte(jbb, 44) end
+            jw_cstr(jbb, "{\"name\":\0")
+            jw_named(jbb, "part_\0", mi, info.name_p, info.name_len)
+            jw_cstr(jbb, ",\"mesh\":\0")
+            jw_dec(jbb, emit_idx)
+            jw_byte(jbb, 125)
+            emit_idx += 1
+        end
+        mi += 1
+    end
+
+    // Light nodes
+    local node_seen: u64 = ctx.active_meshes
+    local li: u64 = 0
+    while li < ctx.light_count do
+        local ld: GlbLightDesc
+        local _pl = smem.copy((&ld) as *u8, ((ctx.lights as usize) + (li as usize) * sizeof(GlbLightDesc)) as *const u8, sizeof(GlbLightDesc))
+        local lc: GlbLightCalc
+        calc_light(&ld, &lc)
+        if node_seen > 0 then jw_byte(jbb, 44) end
+        jw_cstr(jbb, "{\"name\":\"light_\0")
+        jw_dec(jbb, li)
+        jw_byte(jbb, 34)
+        jw_cstr(jbb, ",\"translation\":\0")
+        jw_vec3(jbb, lc.pos[0], lc.pos[1], lc.pos[2])
+        if lc.gltf_kind ~= 0 then
+            jw_cstr(jbb, ",\"rotation\":\0")
+            jw_vec4(jbb, lc.q[0], lc.q[1], lc.q[2], lc.q[3])
+        end
+        jw_cstr(jbb, ",\"extensions\":{\"KHR_lights_punctual\":{\"light\":\0")
+        jw_dec(jbb, li)
+        jw_cstr(jbb, "}}}\0")
+        node_seen += 1
+        li += 1
+    end
+
+    // Camera node
+    if ctx.cam_enabled ~= 0 then
+        local cam: GlbCameraDesc
+        local _pc = smem.copy((&cam) as *u8, ctx.camera as *const u8, sizeof(GlbCameraDesc))
+        local cpx: f64 = clean_f64(cam.pos[0])
+        local cpy: f64 = clean_f64(cam.pos[2])
+        local cpz: f64 = 0.0 - clean_f64(cam.pos[1])
+        local ctxp: f64 = clean_f64(cam.target[0])
+        local ctyp: f64 = clean_f64(cam.target[2])
+        local ctzp: f64 = 0.0 - clean_f64(cam.target[1])
+        local cq: [4]f64
+        quat_look_dir(ctxp - cpx, ctyp - cpy, ctzp - cpz, &cq[0])
+        if node_seen > 0 then jw_byte(jbb, 44) end
+        jw_cstr(jbb, "{\"name\":\"camera\",\"camera\":0,\"translation\":\0")
+        jw_vec3(jbb, cpx, cpy, cpz)
+        jw_cstr(jbb, ",\"rotation\":\0")
+        jw_vec4(jbb, cq[0], cq[1], cq[2], cq[3])
+        jw_byte(jbb, 125)
+    end
+    jw_cstr(jbb, "],\"meshes\":[\0")
+
+    // Meshes
+    emit_idx = 0
+    mi = 0
+    while mi < ctx.mesh_count do
+        local info: *const GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *const GlbMeshInfo
+        if info.active ~= 0 then
+            if emit_idx > 0 then jw_byte(jbb, 44) end
+            jw_cstr(jbb, "{\"name\":\0")
+            jw_named(jbb, "part_\0", mi, info.name_p, info.name_len)
+            jw_cstr(jbb, ",\"primitives\":[{\"attributes\":{\"POSITION\":\0")
+            jw_dec(jbb, info.acc_base as u64)
+            jw_cstr(jbb, ",\"NORMAL\":\0")
+            jw_dec(jbb, (info.acc_base + 1) as u64)
+            if info.has_uv ~= 0 then
+                jw_cstr(jbb, ",\"TEXCOORD_0\":\0")
+                jw_dec(jbb, (info.acc_base + 2) as u64)
+            end
+            jw_cstr(jbb, "},\"indices\":\0")
+            jw_dec(jbb, (info.acc_base + 2 + info.has_uv) as u64)
+            jw_cstr(jbb, ",\"material\":\0")
+            jw_dec(jbb, emit_idx)
+            jw_cstr(jbb, "}]}\0")
+            emit_idx += 1
+        end
+        mi += 1
+    end
+    jw_cstr(jbb, "],\"materials\":[\0")
+
+    // Materials
+    emit_idx = 0
+    mi = 0
+    while mi < ctx.mesh_count do
+        local info: *const GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *const GlbMeshInfo
+        if info.active ~= 0 then
+            if emit_idx > 0 then jw_byte(jbb, 44) end
+            local m: RegiEditMesh
+            read_mesh(ctx, mi, &m)
+            local rgba: u32 = m.mat_rgba
+            local mr: u32 = m.mat_mr
+            local alpha_u8: u32 = (rgba >> 24) & 0xFF
+
+            local has_ext_struct: bool = ctx.mat_exts ~= (0 as *const GlbMatExtDesc)
+            local ext: GlbMatExtDesc
+            if has_ext_struct then
+                local _pe = smem.copy((&ext) as *u8, ((ctx.mat_exts as usize) + (mi as usize) * sizeof(GlbMatExtDesc)) as *const u8, sizeof(GlbMatExtDesc))
+            else
+                local _ze = smem.zero((&ext) as *u8, sizeof(GlbMatExtDesc))
+            end
+
+            local tr: f64 = clamp_f64(clean_f64(ext.transmission), 0.0, 1.0)
+            local ior: f64 = clean_f64(ext.ior)
+            if ior <= 0.0 then ior = 1.5 end
+            local cc: f64 = clamp_f64(clean_f64(ext.clearcoat), 0.0, 1.0)
+            local ccr: f64 = clamp_f64(clean_f64(ext.clearcoat_rough), 0.0, 1.0)
+            local shr: f64 = clamp_f64(clean_f64(ext.sheen_rgb[0]), 0.0, 1.0)
+            local shg: f64 = clamp_f64(clean_f64(ext.sheen_rgb[1]), 0.0, 1.0)
+            local shb: f64 = clamp_f64(clean_f64(ext.sheen_rgb[2]), 0.0, 1.0)
+            local shrough: f64 = clamp_f64(clean_f64(ext.sheen_rough), 0.0, 1.0)
+            local emr: f64 = clamp_f64(clean_f64(ext.emissive_rgb[0]), 0.0, 1.0)
+            local emg: f64 = clamp_f64(clean_f64(ext.emissive_rgb[1]), 0.0, 1.0)
+            local emb: f64 = clamp_f64(clean_f64(ext.emissive_rgb[2]), 0.0, 1.0)
+            local ems: f64 = clean_f64(ext.emissive_strength)
+            if ems < 0.0 then ems = 0.0 end
+            local has_em: bool = emr > 0.0 or emg > 0.0 or emb > 0.0
+            local has_sh: bool = shr > 0.0 or shg > 0.0 or shb > 0.0
+            local has_tr: bool = tr > 0.0 or alpha_u8 < 255
+            local has_cc: bool = cc > 0.0
+            local has_em_ext: bool = ems > 0.0 and ems ~= 1.0 and has_em
+
+            jw_cstr(jbb, "{\"name\":\0")
+            jw_named(jbb, "material_\0", mi, info.name_p, info.name_len)
+            jw_cstr(jbb, ",\"pbrMetallicRoughness\":{\"baseColorFactor\":[\0")
+            jw_num(jbb, srgb_u8_to_linear_f64(rgba))
+            jw_byte(jbb, 44)
+            jw_num(jbb, srgb_u8_to_linear_f64(rgba >> 8))
+            jw_byte(jbb, 44)
+            jw_num(jbb, srgb_u8_to_linear_f64(rgba >> 16))
+            jw_byte(jbb, 44)
+            jw_num(jbb, (alpha_u8 as f64) / 255.0)
+            jw_cstr(jbb, "],\"metallicFactor\":\0")
+            local metal: f64 = 0.0
+            local rough: f64 = 0.5
+            if mr ~= 0 then
+                metal = ((mr & 0xFFFF) as f64) / 65535.0
+                rough = (((mr >> 16) & 0xFFFF) as f64) / 65535.0
+            end
+            jw_num(jbb, metal)
+            jw_cstr(jbb, ",\"roughnessFactor\":\0")
+            jw_num(jbb, rough)
+            jw_byte(jbb, 125)
+
+            if alpha_u8 < 255 then
+                jw_cstr(jbb, ",\"alphaMode\":\"BLEND\"\0")
+            end
+            if has_em then
+                jw_cstr(jbb, ",\"emissiveFactor\":\0")
+                jw_vec3(jbb, emr, emg, emb)
+            end
+            if has_tr or has_cc or has_sh or has_em_ext then
+                jw_cstr(jbb, ",\"extensions\":{\0")
+                local ext_cnt: u32 = 0
+                if has_tr then
+                    if ext_cnt > 0 then jw_byte(jbb, 44) end
+                    jw_cstr(jbb, "\"KHR_materials_transmission\":{\"transmissionFactor\":\0")
+                    jw_num(jbb, tr)
+                    jw_byte(jbb, 125)
+                    ext_cnt += 1
+                    if ext_cnt > 0 then jw_byte(jbb, 44) end
+                    jw_cstr(jbb, "\"KHR_materials_ior\":{\"ior\":\0")
+                    jw_num(jbb, ior)
+                    jw_byte(jbb, 125)
+                    ext_cnt += 1
+                end
+                if has_cc then
+                    if ext_cnt > 0 then jw_byte(jbb, 44) end
+                    jw_cstr(jbb, "\"KHR_materials_clearcoat\":{\"clearcoatFactor\":\0")
+                    jw_num(jbb, cc)
+                    jw_cstr(jbb, ",\"clearcoatRoughnessFactor\":\0")
+                    jw_num(jbb, ccr)
+                    jw_byte(jbb, 125)
+                    ext_cnt += 1
+                end
+                if has_sh then
+                    if ext_cnt > 0 then jw_byte(jbb, 44) end
+                    jw_cstr(jbb, "\"KHR_materials_sheen\":{\"sheenColorFactor\":\0")
+                    jw_vec3(jbb, shr, shg, shb)
+                    jw_cstr(jbb, ",\"sheenRoughnessFactor\":\0")
+                    jw_num(jbb, shrough)
+                    jw_byte(jbb, 125)
+                    ext_cnt += 1
+                end
+                if has_em_ext then
+                    if ext_cnt > 0 then jw_byte(jbb, 44) end
+                    jw_cstr(jbb, "\"KHR_materials_emissive_strength\":{\"emissiveStrength\":\0")
+                    jw_num(jbb, ems)
+                    jw_byte(jbb, 125)
+                    ext_cnt += 1
+                end
+                jw_byte(jbb, 125)
+            end
+            jw_byte(jbb, 125)
+            emit_idx += 1
+        end
+        mi += 1
+    end
+    jw_cstr(jbb, "],\"accessors\":[\0")
+
+    // Accessors
+    emit_idx = 0
+    mi = 0
+    while mi < ctx.mesh_count do
+        local info: *const GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *const GlbMeshInfo
+        if info.active ~= 0 then
+            if emit_idx > 0 then jw_byte(jbb, 44) end
+            // POSITION
+            jw_cstr(jbb, "{\"bufferView\":\0")
+            jw_dec(jbb, info.bv_base as u64)
+            jw_cstr(jbb, ",\"componentType\":5126,\"count\":\0")
+            jw_dec(jbb, info.evc)
+            jw_cstr(jbb, ",\"type\":\"VEC3\",\"min\":[\0")
+            jw_num(jbb, info.min_x)
+            jw_byte(jbb, 44)
+            jw_num(jbb, info.min_y)
+            jw_byte(jbb, 44)
+            jw_num(jbb, info.min_z)
+            jw_cstr(jbb, "],\"max\":[\0")
+            jw_num(jbb, info.max_x)
+            jw_byte(jbb, 44)
+            jw_num(jbb, info.max_y)
+            jw_byte(jbb, 44)
+            jw_num(jbb, info.max_z)
+            jw_byte(jbb, 93)
+            jw_byte(jbb, 125)
+            // NORMAL
+            jw_byte(jbb, 44)
+            jw_cstr(jbb, "{\"bufferView\":\0")
+            jw_dec(jbb, (info.bv_base + 1) as u64)
+            jw_cstr(jbb, ",\"componentType\":5126,\"count\":\0")
+            jw_dec(jbb, info.evc)
+            jw_cstr(jbb, ",\"type\":\"VEC3\"\0")
+            jw_byte(jbb, 125)
+            if info.has_uv ~= 0 then
+                jw_byte(jbb, 44)
+                jw_cstr(jbb, "{\"bufferView\":\0")
+                jw_dec(jbb, (info.bv_base + 2) as u64)
+                jw_cstr(jbb, ",\"componentType\":5126,\"count\":\0")
+                jw_dec(jbb, info.evc)
+                jw_cstr(jbb, ",\"type\":\"VEC2\"\0")
+                jw_byte(jbb, 125)
+            end
+            // INDICES
+            jw_byte(jbb, 44)
+            jw_cstr(jbb, "{\"bufferView\":\0")
+            jw_dec(jbb, (info.bv_base + 2 + info.has_uv) as u64)
+            if info.idx_is16 ~= 0 then
+                jw_cstr(jbb, ",\"componentType\":5123,\"count\":\0")
+            else
+                jw_cstr(jbb, ",\"componentType\":5125,\"count\":\0")
+            end
+            jw_dec(jbb, info.evc)
+            jw_cstr(jbb, ",\"type\":\"SCALAR\"\0")
+            jw_byte(jbb, 125)
+            emit_idx += 1
+        end
+        mi += 1
+    end
+    jw_cstr(jbb, "],\"bufferViews\":[\0")
+
+    // BufferViews
+    emit_idx = 0
+    mi = 0
+    while mi < ctx.mesh_count do
+        local info: *const GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *const GlbMeshInfo
+        if info.active ~= 0 then
+            if emit_idx > 0 then jw_byte(jbb, 44) end
+            // POS
+            jw_cstr(jbb, "{\"buffer\":0,\"byteOffset\":\0")
+            jw_dec(jbb, info.pos_off)
+            jw_cstr(jbb, ",\"byteLength\":\0")
+            jw_dec(jbb, info.pos_len)
+            jw_cstr(jbb, ",\"target\":34962}\0")
+            // NRM
+            jw_byte(jbb, 44)
+            jw_cstr(jbb, "{\"buffer\":0,\"byteOffset\":\0")
+            jw_dec(jbb, info.nrm_off)
+            jw_cstr(jbb, ",\"byteLength\":\0")
+            jw_dec(jbb, info.nrm_len)
+            jw_cstr(jbb, ",\"target\":34962}\0")
+            if info.has_uv ~= 0 then
+                jw_byte(jbb, 44)
+                jw_cstr(jbb, "{\"buffer\":0,\"byteOffset\":\0")
+                jw_dec(jbb, info.uv_off)
+                jw_cstr(jbb, ",\"byteLength\":\0")
+                jw_dec(jbb, info.uv_len)
+                jw_cstr(jbb, ",\"target\":34962}\0")
+            end
+            // IDX
+            jw_byte(jbb, 44)
+            jw_cstr(jbb, "{\"buffer\":0,\"byteOffset\":\0")
+            jw_dec(jbb, info.idx_off)
+            jw_cstr(jbb, ",\"byteLength\":\0")
+            jw_dec(jbb, info.idx_len)
+            jw_cstr(jbb, ",\"target\":34963}\0")
+            emit_idx += 1
+        end
+        mi += 1
+    end
+    jw_cstr(jbb, "],\"buffers\":[{\"byteLength\":\0")
+    jw_dec(jbb, ctx.bin_len)
+    jw_cstr(jbb, "}]\0")
+
+    // Optional cameras
+    if ctx.cam_enabled ~= 0 then
+        local cam: GlbCameraDesc
+        local _pc = smem.copy((&cam) as *u8, ctx.camera as *const u8, sizeof(GlbCameraDesc))
+        local yfov_deg: f64 = clean_f64(cam.yfov_deg)
+        if yfov_deg <= 0.0 then yfov_deg = 45.0 end
+        local aspect: f64 = clean_f64(cam.aspect)
+        if aspect <= 0.0 then aspect = 1.333333 end
+        local znear: f64 = clean_f64(cam.znear)
+        if znear <= 0.0 then znear = 0.01 end
+        jw_cstr(jbb, ",\"cameras\":[{\"name\":\"camera\",\"type\":\"perspective\",\"perspective\":{\"yfov\":\0")
+        jw_num(jbb, yfov_deg * DEG2RAD_F64)
+        jw_cstr(jbb, ",\"znear\":\0")
+        jw_num(jbb, znear)
+        jw_cstr(jbb, ",\"aspectRatio\":\0")
+        jw_num(jbb, aspect)
+        jw_cstr(jbb, "}}]\0")
+    end
+
+    // Optional extensionsUsed
+    if ctx.used_ext ~= 0 then
+        jw_cstr(jbb, ",\"extensionsUsed\":[\0")
+        local ec: u32 = 0
+        if (ctx.used_ext & 1) ~= 0 then
+            if ec > 0 then jw_byte(jbb, 44) end
+            jw_cstr(jbb, "\"KHR_materials_transmission\"\0")
+            ec += 1
+            if ec > 0 then jw_byte(jbb, 44) end
+            jw_cstr(jbb, "\"KHR_materials_ior\"\0")
+            ec += 1
+        end
+        if (ctx.used_ext & 2) ~= 0 then
+            if ec > 0 then jw_byte(jbb, 44) end
+            jw_cstr(jbb, "\"KHR_materials_clearcoat\"\0")
+            ec += 1
+        end
+        if (ctx.used_ext & 4) ~= 0 then
+            if ec > 0 then jw_byte(jbb, 44) end
+            jw_cstr(jbb, "\"KHR_materials_sheen\"\0")
+            ec += 1
+        end
+        if (ctx.used_ext & 8) ~= 0 then
+            if ec > 0 then jw_byte(jbb, 44) end
+            jw_cstr(jbb, "\"KHR_materials_emissive_strength\"\0")
+            ec += 1
+        end
+        if (ctx.used_ext & 16) ~= 0 then
+            if ec > 0 then jw_byte(jbb, 44) end
+            jw_cstr(jbb, "\"KHR_lights_punctual\"\0")
+            ec += 1
+        end
+        jw_byte(jbb, 93)
+    end
+
+    // Optional KHR_lights_punctual lights array
+    if ctx.light_count > 0 then
+        jw_cstr(jbb, ",\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[\0")
+        local li: u64 = 0
+        while li < ctx.light_count do
+            if li > 0 then jw_byte(jbb, 44) end
+            local ld: GlbLightDesc
+            local _pl = smem.copy((&ld) as *u8, ((ctx.lights as usize) + (li as usize) * sizeof(GlbLightDesc)) as *const u8, sizeof(GlbLightDesc))
+            local lc: GlbLightCalc
+            calc_light(&ld, &lc)
+            jw_cstr(jbb, "{\"name\":\"light_\0")
+            jw_dec(jbb, li)
+            jw_byte(jbb, 34)
+            if lc.gltf_kind == 2 then
+                jw_cstr(jbb, ",\"type\":\"directional\"\0")
+            elseif lc.gltf_kind == 1 then
+                jw_cstr(jbb, ",\"type\":\"spot\"\0")
+            else
+                jw_cstr(jbb, ",\"type\":\"point\"\0")
+            end
+            jw_cstr(jbb, ",\"color\":\0")
+            jw_vec3(jbb, lc.color[0], lc.color[1], lc.color[2])
+            jw_cstr(jbb, ",\"intensity\":\0")
+            jw_num(jbb, lc.intensity)
+            if lc.gltf_kind == 1 then
+                jw_cstr(jbb, ",\"spot\":{\"innerConeAngle\":\0")
+                jw_num(jbb, lc.inner)
+                jw_cstr(jbb, ",\"outerConeAngle\":\0")
+                jw_num(jbb, lc.outer)
+                jw_byte(jbb, 125)
+            end
+            jw_byte(jbb, 125)
+            li += 1
+        end
+        jw_cstr(jbb, "]}}\0")
+    end
+
+    jw_byte(jbb, 125)
+
+    if bb.error(jbb) ~= 0 then
+        return REGI_ERR_CAP
+    end
+
+    // Pad JSON with spaces to 4-byte boundary
+    local pad: usize = (4 - (bb.len(jbb) & 3)) & 3
+    local pk: usize = 0
+    while pk < pad do
+        jw_byte(jbb, 32)
+        pk += 1
+    end
+    if bb.error(jbb) ~= 0 then
+        return REGI_ERR_CAP
+    end
+    return REGI_OK
+end
+
+// ---- Pass 3: Assemble GLB Container ----
+
+function glb_assemble(ctx: *GlbCtx, outb: *bb.ByteBuf): i64
+    local jlen: u64 = ctx.json_len
+    local total: u64 = 12
+    if total > GLB_MAX_LEN - 8 then return REGI_ERR_CAP end
+    total += 8
+    if total > GLB_MAX_LEN - jlen then return REGI_ERR_CAP end
+    total += jlen
+    if total > GLB_MAX_LEN - 8 then return REGI_ERR_CAP end
+    total += 8
+    if total > GLB_MAX_LEN - ctx.bin_len then return REGI_ERR_CAP end
+    total += ctx.bin_len
+    if total > GLB_MAX_LEN then return REGI_ERR_CAP end
+    if total > outb.cap then return REGI_ERR_CAP end
+
+    local ow: bb.ByteBuf
+    local _in = bb.init(&ow, outb.data as *u8, outb.cap as usize)
+    local _p0 = bb.push_u32_le(&ow, GLB_MAGIC)
+    local _p1 = bb.push_u32_le(&ow, GLB_VERSION)
+    local _p2 = bb.push_u32_le(&ow, total as u32)
+    local _p3 = bb.push_u32_le(&ow, jlen as u32)
+    local _p4 = bb.push_u32_le(&ow, GLB_CHUNK_JSON)
+    local _p5 = bb.push_bytes(&ow, ctx.json_p, jlen as usize)
+    local _p6 = bb.push_u32_le(&ow, ctx.bin_len as u32)
+    local _p7 = bb.push_u32_le(&ow, GLB_CHUNK_BIN)
+    local _p8 = bb.push_bytes(&ow, ctx.bin_p, ctx.bin_len as usize)
+    if bb.error(&ow) ~= 0 then return REGI_ERR_CAP end
+    outb.len = total
+    outb.err = 0
+    return REGI_OK
+end
+
+// ============================================================================
+// Public Exported Entry Point
+// ============================================================================
+
+export function export_glb_scene(desc_p: *const GlbSceneDesc, out_bb: *u8): i64
+    if desc_p == (0 as *const GlbSceneDesc) or out_bb == (0 as *u8) then
+        return REGI_ERR_INVAL
+    end
+    local d: GlbSceneDesc
+    local _pd = smem.copy((&d) as *u8, desc_p as *const u8, sizeof(GlbSceneDesc))
+    if d.mesh_count > 0 and d.meshes == (0 as **const u8) then
+        return REGI_ERR_INVAL
+    end
+    if d.light_count > 0 and d.lights == (0 as *const GlbLightDesc) then
+        return REGI_ERR_INVAL
+    end
+
+    local outb: bb.ByteBuf
+    local _pb = smem.copy((&outb) as *u8, out_bb, sizeof(bb.ByteBuf))
+    if outb.data == 0 or outb.cap == 0 then
+        return REGI_ERR_INVAL
+    end
+
+    local ctx: GlbCtx
+    local _zc = smem.zero((&ctx) as *u8, sizeof(GlbCtx))
+    ctx.meshes = d.meshes
+    ctx.mesh_count = d.mesh_count
+    ctx.mat_exts = d.mat_exts
+    ctx.lights = d.lights
+    ctx.light_count = d.light_count
+    ctx.camera = d.camera
+
+    // Allocate metadata array (proportional to mesh_count)
+    local meta_p: *u8 = 0 as *u8
+    if ctx.mesh_count > 0 then
+        if ctx.mesh_count > (0xFFFFFFFFFFFFFFFF / (sizeof(GlbMeshInfo) as u64)) then
+            return REGI_ERR_CAP
+        end
+        local meta_bytes: u64 = ctx.mesh_count * (sizeof(GlbMeshInfo) as u64)
+        if meta_bytes > (0xFFFFFFFFFFFFFFFF - 4096) then return REGI_ERR_CAP end
+        local meta_alloc: *u8 = alloc_dyn(meta_bytes, &ctx.meta_sz)
+        if meta_alloc == (0 as *u8) then return REGI_ERR_OOM end
+        meta_p = meta_alloc
+        ctx.meta_p = meta_p
+        local _zm = smem.zero(meta_p, meta_bytes as usize)
+    else
+        ctx.meta_p = 0 as *u8
+        ctx.meta_sz = 0
+    end
+    defer free_buf_if(meta_p, ctx.meta_sz)
+
+    local scan_rc: i64 = glb_scan(&ctx)
+    if scan_rc ~= REGI_OK then return scan_rc end
+
+    // Allocate JSON scratch (proportional to mesh/light/camera/name counts)
+    local json_p: *u8 = alloc_dyn(ctx.json_bound, &ctx.json_sz)
+    if json_p == (0 as *u8) then return REGI_ERR_OOM end
+    ctx.json_p = json_p
+    defer free_buf_if(json_p, ctx.json_sz)
+
+    // Allocate BIN scratch (exact size, min 4 zero bytes for empty scenes)
+    local bin_p: *u8 = alloc_dyn(ctx.bin_len, &ctx.bin_sz)
+    if bin_p == (0 as *u8) then return REGI_ERR_OOM end
+    ctx.bin_p = bin_p
+    defer free_buf_if(bin_p, ctx.bin_sz)
+    local _zb = smem.zero(bin_p, ctx.bin_len as usize)
+
+    local bin_rc: i64 = glb_write_bin(&ctx)
+    if bin_rc ~= REGI_OK then return bin_rc end
+
+    local jbb: bb.ByteBuf
+    local json_rc: i64 = glb_write_json(&ctx, &jbb)
+    if json_rc ~= REGI_OK then return json_rc end
+    ctx.json_len = bb.len(&jbb) as u64
+
+    local asm_rc: i64 = glb_assemble(&ctx, &outb)
+    if asm_rc ~= REGI_OK then return asm_rc end
+
+    local _po = smem.copy(out_bb, (&outb) as *const u8, sizeof(bb.ByteBuf))
+    return REGI_OK
+end
+
+end // region text

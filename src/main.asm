@@ -115,6 +115,7 @@ import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.asm" as pngds
 import "l6_io/anim_export.asm" as animx
+import "l6_io/glb_scene.asm" as glbs
 import "std/gfx/mex.asm" as mex_core
 import "std/gfx/mex_mat.asm" as mex_mat
 import "std/gfx/mex_text.asm" as mex_text
@@ -1219,6 +1220,7 @@ emit usdc.text
 emit imgio.text
 emit pngds.text
 emit animx.text
+emit glbs.text
 emit mex_core.text
 emit mex_mat.text
 emit mex_text.text
@@ -1363,6 +1365,7 @@ emit step.rodata
 emit blnd.rodata
 emit usdc.rodata
 emit imgio.rodata
+emit glbs.rodata
 emit mex_text.rodata
 emit cmex.rodata
 emit acli.rodata
