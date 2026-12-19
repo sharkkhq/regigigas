@@ -5,16 +5,16 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
-import "std/simd/mem.asm" as smem
+import "std/mem_simd.asm" as smem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
-import "std/math_ops.asm" as mops
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/ops.asm" as mops
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/deflate.asm" as def
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l3_domain/sdf/grid_sdf.asm" as gsdf
@@ -1059,7 +1059,6 @@ s_out_path: byte "/tmp/opencode/studio_quad.png", 0
 s_pass:     byte "PASS: test_studio (512x512 4-view PNG + quad labels + sharp dihedral edges + 8-nb silhouette/SSAO + BACK/LEFT + translucent alpha + tight 2D framing + workspaces + 8-worker QuadJob)\n"
 s_pass_end:
 	emit def.rodata
-	emit png.rodata
 
 align 0x1000
 ro_end:

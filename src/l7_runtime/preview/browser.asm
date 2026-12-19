@@ -25,7 +25,6 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/ds/bytebuf.asm" as bb
-import "std/gfx/png.asm" as png
 import "std/json.asm" as js
 import "std/net/http.asm" as http
 import "std/net/ws.asm" as ws
@@ -1253,7 +1252,7 @@ _brw_send_frame:
 						a4 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_cap]
 						a5 = bsrv
 						a5 += BrowserPreview.fb + studio.Framebuffer.png_scratch
-						invoke png.encode
+						invoke studio.encode_png_rgba8
 						if r1 ~= 0 then
 							mem64[stack + frame.enc_len] = r0
 							t0 = mem64[bsrv + BrowserPreview.fb + studio.Framebuffer.png_out]

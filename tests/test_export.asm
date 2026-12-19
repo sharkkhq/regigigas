@@ -9,14 +9,14 @@ import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
 import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "std/ds/bytebuf.asm" as bb
 import "std/crypto/blake3.asm" as blake3
 import "l2_core/f64_ops.asm" as fm
@@ -1115,7 +1115,6 @@ d_cube_idx:
 	word 0, 1, 5, 0, 5, 4
 
 emit def.rodata
-emit png.rodata
 emit iou.rodata
 emit exp.rodata
 emit iglb.rodata

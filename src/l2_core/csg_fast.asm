@@ -3,7 +3,7 @@
 module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "l2_core/modeling_ops.asm" as cad_ops
 REGI_OK = 0
 REGI_ERR_OOM = -1
@@ -97637,11 +97637,11 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=csg_fast.hydro ver=1.0.0 blake3=7c009e8a07e3fcd46227c9b3328bef3dee832565faa94fbfe27c83f3df62937f
-// @hydro-input kind=asm path=modeling_ops.asm ver=1.0.0 blake3=7f1ca530cec345918bdd267b21470ee82db21ba3bf49f123202047f448118acd
+// @hydro-input kind=hydro path=csg_fast.hydro ver=1.0.0 blake3=f54d9d02920d70713dc83249b932814ad03b6b11f6321c7ec2f51fa3d1be341d
+// @hydro-input kind=asm path=modeling_ops.asm ver=1.0.0 blake3=f97eb48b0e0c9ca9b7ab7d5090f585c6686e6d1bea4280c4700c42b4833f2cf2
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
-// @hydro-input kind=asm path=std/math_f64.asm ver=1.0.0 blake3=7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace
-// @hydro-input kind=asm path=std/math_f64_bits.asm ver=1.0.0 blake3=bff23530d766f4a51b234506f4da27164651d1fa10f144f08b10d567aa2ef7ae
+// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=68906101a9837d13835a955c0d5c460b5a3500f70147502cb0dc6879bec129ad
+// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=49fa3d7bd6488ed9df8b2ce6c99968c867ccd0e7420eacc17045f9cabb08ba54
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
 // @hydro-provenance-end

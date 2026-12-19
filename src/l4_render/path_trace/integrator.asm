@@ -11,12 +11,13 @@ import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/compositor/compositor.asm" as comp
 import "l3_domain/sequencer/sequencer.asm" as seq
-import "std/simd/mem.asm" as smem
+import "std/mem_simd.asm" as smem
 import "std/atomic.asm" as atom
 import "std/os/vm.asm" as vm
 import "std/os/thread_linux.asm" as thr
-import "std/gfx/png.asm" as png
-import "std/gfx/env_sky.asm" as env_sky
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
+import "std/scene/env_sky.asm" as env_sky
 import "l4_render/path_trace/pt_shading.asm" as pt_sh
 import "l4_render/path_trace/pt_fast.asm" as pt_fast
 
@@ -4204,7 +4205,7 @@ _pt_render_png_core:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], lcfg: u8[24], ov_p: u64, out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64, cerr: u64, re_tm: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], ed: u8[80], cimg: u8[32], stl: u8[48], strips: u8[192], lcfg: u8[24], ov_p: u64, out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64, cerr: u64, re_tm: u64), align 16
 			let sc @ abi.s0, cfg @ abi.s1, wbase @ abi.s2, k @ abi.s3
 			sc = a0
 			cfg = a1
@@ -4541,22 +4542,39 @@ _pt_render_png_core:
 					r0 = 0
 					r1 = mem64[stack + frame.cerr]
 				else
-					// ---- Encode PNG via std/gfx/png.asm (reuse wbase[0 .. rgba_p - wbase) as PngScratch!) ----
-					addr_stack @t0, frame.pscr
-					mem64[t0 + png.PngScratch.buf] = wbase
+					// ---- Encode PNG via std/image/png.asm (reuse wbase[0 .. rgba_p - wbase) as scratch!) ----
+					addr_stack @t0, frame.ed
 					t1 = mem64[stack + frame.rgba_p]
+					mem64[t0 + it.EncodeDesc.src] = t1
+					a0 = mem64[stack + frame.out_p]
+					mem64[t0 + it.EncodeDesc.dst] = a0
+					a0 = mem64[stack + frame.out_c]
+					mem64[t0 + it.EncodeDesc.dst_capacity] = a0
+					mem64[t0 + it.EncodeDesc.scratch_ptr] = wbase
 					t1 -= wbase
-					mem64[t0 + png.PngScratch.cap] = t1
-
-					a0 = mem64[stack + frame.rgba_p]
+					mem64[t0 + it.EncodeDesc.scratch_len] = t1
+					a0 = 0
+					mem64[stack + frame.idx] = a0
+					addr_stack @a1, frame.idx
+					mem64[t0 + it.EncodeDesc.out_bytes] = a1
 					a1 = mem64[stack + frame.w]
+					mem32[t0 + it.EncodeDesc.width] = a1:32
 					a2 = mem64[stack + frame.h]
-					a3 = mem64[stack + frame.out_p]
-					a4 = mem64[stack + frame.out_c]
-					addr_stack @a5, frame.pscr
+					mem32[t0 + it.EncodeDesc.height] = a2:32
+					a1 <<= 2
+					mem32[t0 + it.EncodeDesc.stride_bytes] = a1:32
+					a1 = it.FMT_RGBA8
+					mem32[t0 + it.EncodeDesc.src_format] = a1:32
+					mem32[t0 + it.EncodeDesc.quality] = a0:32
+					mem32[t0 + it.EncodeDesc.flags] = a0:32
+					mem64[t0 + it.EncodeDesc.color_space] = a0
+					a0 = t0
 					invoke png.encode
-					mem64[stack + frame.idx] = r0
-					mem64[stack + frame.s] = r1
+					t1 = 0
+					if r0 == it.OK then
+						t1 = 1
+					end
+					mem64[stack + frame.s] = t1
 
 					// Free accumulation buffer cleanly via pt_accum_destroy!
 					addr_stack @a0, frame.acc

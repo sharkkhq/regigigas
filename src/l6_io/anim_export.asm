@@ -4,8 +4,8 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
-import "std/gfx/gif_anim.asm" as gif
-import "std/gfx/y4m.asm" as y4m
+import "std/video/gif_anim.asm" as gif
+import "std/video/y4m.asm" as y4m
 ANIM_KIND_GIF = 0
 ANIM_KIND_Y4M = 1
 struct AnimEncoder, layout=c
@@ -1114,12 +1114,12 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=anim_export.hydro ver=1.0.0 blake3=a6e7b19c5ee2648d05f284bceff631c5e86b7689980653b0be2d6fb2e9e0aaef
+// @hydro-input kind=hydro path=anim_export.hydro ver=1.0.0 blake3=775f2ce83ca029167a8115b9e74d6f61fb383f16297d6e199e1f502e52660763
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/ds/bytebuf.asm ver=1.0.0 blake3=a925d37be2055a16f27f5cd5c6b591160e349179ba22514fdbece0646b529145
 // @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488
-// @hydro-input kind=asm path=std/gfx/gif_anim.asm ver=1.0.0 blake3=dde741f58a1393986cbdaa02e603c7245b9d3d1c13ddc76dda8fa9f11ad4f859
-// @hydro-input kind=asm path=std/gfx/y4m.asm ver=1.0.0 blake3=78817862c01964883a2b1c4c86ee7cff3f7c7bb3ac9bfb204c8a6b56e0e6650f
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
+// @hydro-input kind=asm path=std/video/gif_anim.asm ver=1.0.0 blake3=9c6d212092da5baf230583bc19d9f3db392444a51c6c88bbbef43ebc9d61e73e
+// @hydro-input kind=asm path=std/video/y4m.asm ver=1.0.0 blake3=abee0cdf9d9a7af755ada80799a8420802ee1d2e1fb8c45f4bc8b0cd2a084bc8
 // @hydro-provenance-end

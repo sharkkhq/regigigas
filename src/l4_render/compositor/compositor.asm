@@ -9,9 +9,9 @@
 // Mix Multiply, and 3x3 Unsharp-Mask Sharpen. Unimplemented IDs return REGI_ERR_UNSUP.
 
 import "l0_abi/core.asm" as abi0
-import "std/math_f64_bits.asm" as fb
-import "std/simd/mem.asm" as smem
-import "std/simd/pixel.asm" as spix
+import "std/math/f64_bits.asm" as fb
+import "std/mem_simd.asm" as smem
+import "std/draw2d/pixel.asm" as spix
 import "std/os/vm.asm" as vm
 
 NODE_COUNT      = 87

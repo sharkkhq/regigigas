@@ -9,8 +9,8 @@ import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/ds/bytebuf.asm" as bb

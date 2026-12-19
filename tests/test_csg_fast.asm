@@ -11,10 +11,10 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/str.asm" as strings
 import "std/fmt.asm" as fmt
-import "std/math_ops.asm" as mops
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
-import "std/gfx/noise.asm" as noise
+import "std/math/ops.asm" as mops
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
+import "std/math/noise.asm" as noise
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm

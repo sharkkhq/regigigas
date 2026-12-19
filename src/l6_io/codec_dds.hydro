@@ -13,8 +13,8 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_mip.asm" as tmip
+import "std/image/tex.asm" as tex
+import "std/image/tex_mip.asm" as tmip
 import "l0_abi/core.asm" as abi0
 import "l6_io/codec_tex.asm" as ctex
 

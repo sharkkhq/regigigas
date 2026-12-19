@@ -8,10 +8,10 @@ import "std/os/time.asm" as time
 import "std/ds/bytebuf.asm" as bb
 import "std/gfx/png.asm" as png
 import "std/compress/zstd.asm" as zstd
-import "std/gfx/mex.asm" as mex
-import "std/gfx/mex_filter.asm" as mflt
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_mip.asm" as tmip
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_filter.asm" as mflt
+import "std/image/tex.asm" as tex
+import "std/image/tex_mip.asm" as tmip
 import "std/storage/spk.asm" as spk
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex

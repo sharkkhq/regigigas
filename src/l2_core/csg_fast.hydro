@@ -7,7 +7,7 @@ module_version 1, 0, 0
 
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "l2_core/modeling_ops.asm" as cad_ops
 
 // ============================================================================

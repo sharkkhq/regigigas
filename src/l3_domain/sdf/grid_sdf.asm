@@ -8,7 +8,7 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "std/mem.asm" as mem
-import "std/math_ops.asm" as mops
+import "std/math/ops.asm" as mops
 import "std/os/vm.asm" as vm
 
 // ---- Sparse 256^3 Brick Volume Constants ----

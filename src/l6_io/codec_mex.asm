@@ -4,9 +4,9 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/crypto/blake3.asm" as blake3
-import "std/gfx/mex.asm" as mex
-import "std/gfx/mex_mat.asm" as mmat
-import "std/gfx/mex_text.asm" as mtxt
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_mat.asm" as mmat
+import "std/scene/mex_text.asm" as mtxt
 REGI_OK = 0
 REGI_ERR_OOM = -1
 REGI_ERR_INVAL = -2
@@ -23149,13 +23149,13 @@ _hstr_12297:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=codec_mex.hydro ver=1.0.0 blake3=0578b6844c007af65826b51ef6f1ad73fbab25792fd60550a18028624fe0484e
+// @hydro-input kind=hydro path=codec_mex.hydro ver=1.0.0 blake3=b4ab5a89537984234cea61720331199fffcbeeee048095669fa4bf5de785c182
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
-// @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=2864bce1f675eaf23ca1b4b7d934cd5bfac42e3006e91498cb2873ecb02c117b
-// @hydro-input kind=asm path=std/gfx/mex.asm ver=1.0.0 blake3=4e3d890d77622f89ba9c01169d72c583b5c9b908a6b6c40420464557e9b8dbe3
-// @hydro-input kind=asm path=std/gfx/mex_mat.asm ver=1.0.0 blake3=bdfd074310e5ecec50ea7e152b3a15bcaa651f772bf547e3d7a66a70f2414243
-// @hydro-input kind=asm path=std/gfx/mex_text.asm ver=1.0.0 blake3=ea343c237ef8219366337725d66ada6ce2c7f133f165c447a0d4ceaa81fc3adc
+// @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=5b3a127ee789c7424268bafe70c9ffbad9437cbf3587f31ee547329a9586d7bf
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
+// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=2e7d0981c140d841d1c0c5c6c5533a37192859af2f0f342989ea0246ac303e10
+// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=145eb398499ba1dac1aecdae804f0324024078213ab07b8b73dd5bd9497fcab1
+// @hydro-input kind=asm path=std/scene/mex_text.asm ver=1.0.0 blake3=a2dd5c02d1d58d809a3ebebcef495cf89e1a944609ed22a91c33e17854afa238
 // @hydro-provenance-end

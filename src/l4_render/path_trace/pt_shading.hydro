@@ -10,8 +10,8 @@
 
 module_version 1, 0, 0
 
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/noise.asm" as noise
+import "std/math/f64_bits.asm" as fb
+import "std/math/noise.asm" as noise
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/atomic.asm" as atom

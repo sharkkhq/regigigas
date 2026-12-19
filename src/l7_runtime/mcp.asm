@@ -28,8 +28,8 @@ import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.asm" as pngds
 import "l6_io/anim_export.asm" as animx
 import "l6_io/glb_scene.asm" as glbs
-import "std/gfx/tex.asm" as tex_core
-import "std/gfx/tex_mip.asm" as tex_mip
+import "std/image/tex.asm" as tex_core
+import "std/image/tex_mip.asm" as tex_mip
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
 import "l6_io/codec_spk.asm" as cspk
@@ -43,7 +43,6 @@ import "std/io.asm" as io
 import "std/json.asm" as js
 import "std/ds/bytebuf.asm" as bb
 import "std/enc/codec.asm" as codec
-import "std/gfx/png.asm" as png
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 
@@ -1652,7 +1651,7 @@ _mcp_render_angle_png:
 				a3 = mem64[fb + studio.Framebuffer.png_out]
 				a5 = fb
 				a5 += studio.Framebuffer.png_scratch
-				invoke png.encode
+				invoke studio.encode_png_rgba8
 				if r1 == 0 then
 					r0 = 0
 					r1 = abi0.REGI_ERR_IO

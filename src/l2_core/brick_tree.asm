@@ -14,8 +14,8 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "std/mem.asm" as mem
-import "std/slab.asm" as slab
-import "std/math_f16.asm" as f16
+import "std/alloc/slab.asm" as slab
+import "std/math/f16.asm" as f16
 import "std/os/vm.asm" as vm
 
 // ---- BrickTree Constants ----

@@ -11,8 +11,9 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "std/mem.asm" as mem
 import "std/json.asm" as js
-import "std/gfx/math3d_f64.asm" as m3d
-import "std/gfx/png.asm" as png
+import "std/math/math3d_f64.asm" as m3d
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 import "std/os/vm.asm" as vm
 import "l6_io/io_util.asm" as iou
 
@@ -3594,7 +3595,7 @@ load_png_texture_slot_jailed:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(pinfo: u8[16], pscr: u8[16], m_p: u64, m_sz: u64, nread: u64, scr_p: u64, tex_p: u64, tex_sz: u64, slot: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(pinfo: u8[64], dd: u8[80], m_p: u64, m_sz: u64, nread: u64, scr_p: u64, tex_p: u64, tex_sz: u64, slot: u64), align 16
 			let rfd @ abi.s0, mp @ abi.s1, res @ abi.s2
 			rfd = a0
 			mp = a3
@@ -3672,20 +3673,31 @@ load_png_texture_slot_jailed:
 								invoke vm.alloc_rw
 								if r0 ~= 0 then
 									mem64[stack + frame.tex_p] = r0
-									addr_stack @t0, frame.pscr
+									addr_stack @t0, frame.dd
+									t1 = mem64[stack + frame.m_p]
+									mem64[t0 + it.DecodeDesc.src] = t1
+									t1 = mem64[stack + frame.nread]
+									mem64[t0 + it.DecodeDesc.src_len] = t1
+									t1 = mem64[stack + frame.tex_p]
+									mem64[t0 + it.DecodeDesc.dst] = t1
+									t1 = mem64[stack + frame.tex_sz]
+									mem64[t0 + it.DecodeDesc.dst_capacity] = t1
 									t1 = mem64[stack + frame.scr_p]
-									mem64[t0 + png.PngScratch.buf] = t1
+									mem64[t0 + it.DecodeDesc.scratch_ptr] = t1
 									movi @t1, 4194304
-									mem64[t0 + png.PngScratch.cap] = t1
-
-									a0 = mem64[stack + frame.m_p]
-									a1 = mem64[stack + frame.nread]
-									a2 = mem64[stack + frame.tex_p]
-									a3 = mem64[stack + frame.tex_sz]
-									addr_stack @a4, frame.pinfo
-									addr_stack @a5, frame.pscr
+									mem64[t0 + it.DecodeDesc.scratch_len] = t1
+									addr_stack @t1, frame.pinfo
+									mem64[t0 + it.DecodeDesc.info_out] = t1
+									t1 = 0
+									mem64[t0 + it.DecodeDesc.frame_out] = t1
+									mem32[t0 + it.DecodeDesc.frame_index] = t1:32
+									a1 = it.FMT_RGBA8
+									mem32[t0 + it.DecodeDesc.desired_format] = a1:32
+									mem32[t0 + it.DecodeDesc.mip_level] = t1:32
+									mem32[t0 + it.DecodeDesc.flags] = t1:32
+									a0 = t0
 									invoke png.decode
-									if r0 ~= 0 then
+									if r0 == it.OK then
 										t0 = mem64[mp + abi0.EditMesh.name_off]
 										a1 = mem64[stack + frame.slot]
 										if a1 == 0 then
@@ -3700,9 +3712,9 @@ load_png_texture_slot_jailed:
 											t1 = mem64[stack + frame.tex_p]
 											mem64[t0 + abi0.MeshExtra.tex_rgba] = t1
 											addr_stack @a0, frame.pinfo
-											t1 = mem32[a0 + png.PngInfo.width]
+											t1 = mem32[a0 + it.ImageInfo.width]
 											mem32[t0 + abi0.MeshExtra.tex_w] = t1:32
-											t1 = mem32[a0 + png.PngInfo.height]
+											t1 = mem32[a0 + it.ImageInfo.height]
 											mem32[t0 + abi0.MeshExtra.tex_h] = t1:32
 											t1 = mem64[stack + frame.tex_sz]
 											mem64[t0 + abi0.MeshExtra.tex_map_size] = t1
@@ -3730,9 +3742,9 @@ load_png_texture_slot_jailed:
 											t1 = mem64[stack + frame.tex_p]
 											mem64[t0 + 0] = t1
 											addr_stack @a0, frame.pinfo
-											t1 = mem32[a0 + png.PngInfo.width]
+											t1 = mem32[a0 + it.ImageInfo.width]
 											mem32[t0 + 8] = t1:32
-											t1 = mem32[a0 + png.PngInfo.height]
+											t1 = mem32[a0 + it.ImageInfo.height]
 											mem32[t0 + 12] = t1:32
 											t1 = mem64[stack + frame.tex_sz]
 											mem64[t0 + 16] = t1

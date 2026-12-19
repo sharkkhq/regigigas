@@ -6,8 +6,8 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm

@@ -14,10 +14,11 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l3_domain/sdf/grid_sdf.asm" as gsdf
 import "std/mem.asm" as mem
-import "std/simd/mem.asm" as smem
-import "std/math_ops.asm" as mops
+import "std/mem_simd.asm" as smem
+import "std/math/ops.asm" as mops
 import "std/os/vm.asm" as vm
-import "std/gfx/png.asm" as png
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 
 // ---- Studio Camera View Presets ----
 enum ViewPreset
@@ -181,6 +182,14 @@ struct QuadCam, layout=c
 	_res:   u64                         // +56..63
 end
 assert QuadCam.SIZE == 64
+
+contract encode_png_rgba8
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
 
 contract quad_cams_init
 	inputs    abi.arg0
@@ -538,9 +547,9 @@ fb_init:
 				base += t0
 				mem64[fb + Framebuffer.zbuf] = base
 				base += t0
-				mem64[fb + Framebuffer.png_scratch + png.PngScratch.buf] = base
+				mem64[fb + Framebuffer.png_scratch + it.ScratchSlice.data] = base
 				t0 = mem64[stack + frame.scr_sz]
-				mem64[fb + Framebuffer.png_scratch + png.PngScratch.cap] = t0
+				mem64[fb + Framebuffer.png_scratch + it.ScratchSlice.length] = t0
 				base += t0
 				mem64[fb + Framebuffer.png_out] = base
 				t0 = mem64[stack + frame.png_sz]
@@ -4194,7 +4203,7 @@ render_single_png:
 				a3 = mem64[fb + Framebuffer.png_out]
 				a5 = fb
 				a5 += Framebuffer.png_scratch
-				invoke png.encode
+				invoke encode_png_rgba8
 				if r1 == 0 then
 					r0 = 0
 					r1 = abi0.REGI_ERR_IO
@@ -4393,13 +4402,57 @@ render_quad_png:
 				a3 = mem64[fb + Framebuffer.png_out]
 				a5 = fb
 				a5 += Framebuffer.png_scratch
-				invoke png.encode
+				invoke encode_png_rgba8
 				if r1 == 0 then
 					r0 = 0
 					r1 = abi0.REGI_ERR_IO
 				else
 					r1 = abi0.REGI_OK
 				end
+			end
+		end
+		ret
+	end
+
+// encode_png_rgba8(arg0=*u8 rgba, arg1=w, arg2=h, arg3=*u8 dst, arg4=dst_cap, arg5=*it.ScratchSlice)
+//   -> (ret0=out_bytes, ret1=1 ok | 0 err)
+align 4
+encode_png_rgba8:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, locals(ed: u8[80], out_n: u64), align 16
+			addr_stack @t0, frame.ed
+			mem64[t0 + it.EncodeDesc.src] = a0
+			mem64[t0 + it.EncodeDesc.dst] = a3
+			mem64[t0 + it.EncodeDesc.dst_capacity] = a4
+			t1 = mem64[a5 + it.ScratchSlice.data]
+			mem64[t0 + it.EncodeDesc.scratch_ptr] = t1
+			t1 = mem64[a5 + it.ScratchSlice.length]
+			mem64[t0 + it.EncodeDesc.scratch_len] = t1
+			addr_stack @t1, frame.out_n
+			a0 = 0
+			mem64[t1] = a0
+			mem64[t0 + it.EncodeDesc.out_bytes] = t1
+			mem32[t0 + it.EncodeDesc.width] = a1:32
+			mem32[t0 + it.EncodeDesc.height] = a2:32
+			a1 <<= 2
+			mem32[t0 + it.EncodeDesc.stride_bytes] = a1:32
+			a1 = it.FMT_RGBA8
+			mem32[t0 + it.EncodeDesc.src_format] = a1:32
+			mem32[t0 + it.EncodeDesc.quality] = a0:32
+			mem32[t0 + it.EncodeDesc.flags] = a0:32
+			mem64[t0 + it.EncodeDesc.color_space] = a0
+			a0 = t0
+			invoke png.encode
+			if r0 == it.OK then
+				r0 = mem64[stack + frame.out_n]
+				r1 = 1
+			else
+				r0 = 0
+				r1 = 0
 			end
 		end
 		ret

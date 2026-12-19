@@ -26,8 +26,8 @@ import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
-import "std/math_ops.asm" as mops
-import "std/gfx/font5x7.asm" as f57
+import "std/math/ops.asm" as mops
+import "std/font/font5x7.asm" as f57
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/epoll_linux.asm" as epl

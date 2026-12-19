@@ -3,8 +3,8 @@
 // Regions: text (callers emitting fm.text must also emit fb.text and m3d.text)
 // Pure portable `do ... end` with zero-byte `alias` delegation — ZERO `if_arch`.
 
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
 
 // ---- Canonical IEEE-754 f64 Bit Constants ----
 F64_ZERO       = fb.ZERO

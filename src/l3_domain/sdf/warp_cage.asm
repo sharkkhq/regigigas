@@ -8,7 +8,7 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l3_domain/sdf/mesh_sdf.asm" as msdf
 import "std/mem.asm" as mem
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/math3d_f64.asm" as m3d
 
 // ---- Error & Certification Constants ----
 SDF_WARP_UNCERTIFIED = -19

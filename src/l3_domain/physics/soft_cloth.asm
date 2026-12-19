@@ -13,7 +13,7 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
 

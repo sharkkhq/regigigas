@@ -49,7 +49,7 @@ import "l6_io/codec_mex.asm" as cmex
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
 import "std/parse.asm" as prs

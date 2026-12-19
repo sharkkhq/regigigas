@@ -13,9 +13,9 @@ import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/compress/corphish.asm" as corphish
 import "l0_abi/core.asm" as abi0
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_mip.asm" as tmip
-import "std/gfx/tex_codec.asm" as tcod
+import "std/image/tex.asm" as tex
+import "std/image/tex_mip.asm" as tmip
+import "std/image/tex_codec.asm" as tcod
 
 export struct TexExportCfg
     w:            u32

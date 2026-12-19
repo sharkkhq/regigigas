@@ -15,11 +15,11 @@ import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
 import "std/os/io.asm" as osio
 import "std/fmt.asm" as fmt
-import "std/math_ops.asm" as mops
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/ops.asm" as mops
+import "std/math/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/deflate.asm" as def
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/driver_cpu.asm" as cpu_drv
 import "l2_core/f64_ops.asm" as fm
@@ -705,7 +705,6 @@ rx_end:
 
 ro_start:
 	emit def.rodata
-	emit png.rodata
 	emit bstudio.rodata
 s_b3_rgba:
 	byte "B3_RGBA_128="

@@ -12,8 +12,8 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
@@ -22,7 +22,7 @@ import "std/ds/bytebuf.asm" as bb
 import "std/crypto/blake3.asm" as blake3
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/gfx/noise.asm" as noise
+import "std/math/noise.asm" as noise
 import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg_fast.asm" as csg_fast
 import "l2_core/csg.asm" as csg

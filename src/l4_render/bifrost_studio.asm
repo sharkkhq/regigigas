@@ -8,7 +8,8 @@
 import "l0_abi/core.asm" as abi0
 import "std/mem.asm" as mem
 import "std/os/vm.asm" as vm
-import "std/gfx/png.asm" as png
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
@@ -1304,7 +1305,7 @@ render_meshes:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let dev @ abi.s0, out_p @ abi.s1, tmp_base @ abi.s2, mi @ abi.s3, err @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64, mcnt: u64, cfg: u64, w: u64, h: u64, flags: u64, bg: u64, tot_tris: u64, max_mt: u64, tot_edges: u64, ht_cap: u64, tmp_len: u64, out_base: u64, out_len: u64, rgba_off: u64, pick_off: u64, scr_off: u64, scr_cap: u64, png_off: u64, png_cap: u64, ranges_p: u64, norms_p: u64, ht_p: u64, dev_open: u64, has_tri_buf: u64, has_edge_buf: u64, has_tex_c: u64, has_tex_p: u64, has_tex_d: u64, has_p_clay: u64, has_p_edge: u64, push_buf: u32[20], d: bt.Device, dd: bt.DeviceDesc, bd: bt.BufferDesc, td: bt.TextureDesc, gd: bt.GfxDesc, pass: bt.Pass, dr: bt.Draw, cmd: bt.Cmd, fence: bt.Fence, tri_buf: bt.Buffer, edge_buf: bt.Buffer, tex_c: bt.Texture, tex_p: bt.Texture, tex_d: bt.Texture, p_clay: bt.Handle, p_edge: bt.Handle, b_vs: bt.ProgramEntry[2], b_clay: bt.ProgramEntry[2], b_edge: bt.ProgramEntry[2], pscr: png.PngScratch), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meshes: u64, mcnt: u64, cfg: u64, w: u64, h: u64, flags: u64, bg: u64, tot_tris: u64, max_mt: u64, tot_edges: u64, ht_cap: u64, tmp_len: u64, out_base: u64, out_len: u64, rgba_off: u64, pick_off: u64, scr_off: u64, scr_cap: u64, png_off: u64, png_cap: u64, ranges_p: u64, norms_p: u64, ht_p: u64, dev_open: u64, has_tri_buf: u64, has_edge_buf: u64, has_tex_c: u64, has_tex_p: u64, has_tex_d: u64, has_p_clay: u64, has_p_edge: u64, push_buf: u32[20], d: bt.Device, dd: bt.DeviceDesc, bd: bt.BufferDesc, td: bt.TextureDesc, gd: bt.GfxDesc, pass: bt.Pass, dr: bt.Draw, cmd: bt.Cmd, fence: bt.Fence, tri_buf: bt.Buffer, edge_buf: bt.Buffer, tex_c: bt.Texture, tex_p: bt.Texture, tex_d: bt.Texture, p_clay: bt.Handle, p_edge: bt.Handle, b_vs: bt.ProgramEntry[2], b_clay: bt.ProgramEntry[2], b_edge: bt.ProgramEntry[2], ed: u8[80], out_n: u64), align 16
 			if a3 == 0 then
 				r0 = abi0.REGI_ERR_INVAL
 				goto .ret_direct
@@ -2105,27 +2106,41 @@ render_meshes:
 			goto .copy_lp
 			.copy_done:
 
-			// Encode RFC 2083 PNG via std/gfx/png.asm
+			// Encode RFC 2083 PNG via std/image/png.asm
+			addr_stack @a0, frame.ed
 			t0 = mem64[stack + frame.out_base]
+			mem64[a0 + it.EncodeDesc.src] = t0
+			t1 = mem64[stack + frame.png_off]
+			t1 += t0
+			mem64[a0 + it.EncodeDesc.dst] = t1
+			t1 = mem64[stack + frame.png_cap]
+			mem64[a0 + it.EncodeDesc.dst_capacity] = t1
 			t1 = mem64[stack + frame.scr_off]
-			t0 += t1
-			mem64[stack + frame.pscr + png.PngScratch.buf] = t0
-			t0 = mem64[stack + frame.scr_cap]
-			mem64[stack + frame.pscr + png.PngScratch.cap] = t0
-
-			a0 = mem64[stack + frame.out_base]
-			a1 = mem64[stack + frame.w]
-			a2 = mem64[stack + frame.h]
-			a3 = mem64[stack + frame.out_base]
-			t0 = mem64[stack + frame.png_off]
-			a3 += t0
-			a4 = mem64[stack + frame.png_cap]
-			addr_stack @a5, frame.pscr
+			t1 += t0
+			mem64[a0 + it.EncodeDesc.scratch_ptr] = t1
+			t1 = mem64[stack + frame.scr_cap]
+			mem64[a0 + it.EncodeDesc.scratch_len] = t1
+			t0 = 0
+			mem64[stack + frame.out_n] = t0
+			addr_stack @t1, frame.out_n
+			mem64[a0 + it.EncodeDesc.out_bytes] = t1
+			t1 = mem64[stack + frame.w]
+			mem32[a0 + it.EncodeDesc.width] = t1:32
+			a1 = mem64[stack + frame.h]
+			mem32[a0 + it.EncodeDesc.height] = a1:32
+			t1 <<= 2
+			mem32[a0 + it.EncodeDesc.stride_bytes] = t1:32
+			t1 = it.FMT_RGBA8
+			mem32[a0 + it.EncodeDesc.src_format] = t1:32
+			mem32[a0 + it.EncodeDesc.quality] = t0:32
+			mem32[a0 + it.EncodeDesc.flags] = t0:32
+			mem64[a0 + it.EncodeDesc.color_space] = t0
 			invoke png.encode
-			if r1 == 0 then
+			if r0 ~= it.OK then
 				err = abi0.REGI_ERR_IO
 				goto .cleanup
 			end
+			r0 = mem64[stack + frame.out_n]
 
 			// Populate BifrostStudioOut (ownership of out_base transfers to caller!)
 			t0 = mem64[stack + frame.out_base]

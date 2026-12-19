@@ -13,8 +13,8 @@ import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/compress/corphish.asm" as corphish
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_mip.asm" as tmip
+import "std/image/tex.asm" as tex
+import "std/image/tex_mip.asm" as tmip
 import "std/storage/spk.asm" as spk
 import "std/image/types.asm" as it
 import "std/image/png.asm" as png

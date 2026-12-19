@@ -7,7 +7,7 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
-import "std/slab.asm" as slab
+import "std/alloc/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/spsc.asm" as spsc
 import "std/crypto/blake3.asm" as blake3

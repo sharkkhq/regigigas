@@ -6,10 +6,10 @@ org 0x400000
 import "std/elf64_exe.asm" as elf_exe
 import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
-import "std/slab.asm" as slab
-import "std/math_f16.asm" as f16
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/alloc/slab.asm" as slab
+import "std/math/f16.asm" as f16
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm

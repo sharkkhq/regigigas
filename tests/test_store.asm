@@ -9,7 +9,7 @@ import "std/mem.asm" as mem
 import "std/atomic.asm" as atom
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
-import "std/slab.asm" as slab
+import "std/alloc/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/crypto/blake3.asm" as blake3
 import "l2_core/store.asm" as store

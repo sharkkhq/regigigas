@@ -9,7 +9,7 @@
 
 module_version 1, 0, 0
 
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 
 // ---- Layout-Matched Views of scene_bvh.asm & render_core.asm structs ----
 

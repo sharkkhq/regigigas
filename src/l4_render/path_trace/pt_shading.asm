@@ -9,8 +9,8 @@ contract _hydro_cb_149
 	end
 
 	module_version 1, 0, 0
-	import "std/math_f64_bits.asm" as fb
-	import "std/gfx/noise.asm" as noise
+	import "std/math/f64_bits.asm" as fb
+	import "std/math/noise.asm" as noise
 	import "std/mem.asm" as smem
 	import "std/os/vm.asm" as vm
 	import "std/atomic.asm" as atom
@@ -38644,13 +38644,13 @@ contract _hydro_cb_149
 
 	// @hydro-provenance v1
 	// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-	// @hydro-input kind=asm path=pt_fast.asm ver=1.0.0 blake3=253d2a427f787480799b21d7ac167cccad5160cfb96c989b7a0feb91f767e913
-	// @hydro-input kind=hydro path=pt_shading.hydro ver=1.0.0 blake3=3efc6def6031b823eee22907b11675878837a7f9b0f68ac237a0edb9e3e4766e
+	// @hydro-input kind=asm path=pt_fast.asm ver=1.0.0 blake3=0efd2a063163b78768bb6d16903a05959da47c35e962438b5a28fe963ffae796
+	// @hydro-input kind=hydro path=pt_shading.hydro ver=1.0.0 blake3=7007a7d76b3e953e6c8e2659d0d02c0eb67ae278a9e695693ebeb41f20587a92
 	// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 	// @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=608c5233af7a15885bf147a7730c5dd30b9a0789d99f6e869b136f9c3cc18d9f
-	// @hydro-input kind=asm path=std/gfx/noise.asm ver=1.0.0 blake3=5b3e12eccbdfcd6e8e8648a1ade2e36df6f0729cf23e04453d610608152246e2
-	// @hydro-input kind=asm path=std/math_f64.asm ver=1.0.0 blake3=7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace
-	// @hydro-input kind=asm path=std/math_f64_bits.asm ver=1.0.0 blake3=bff23530d766f4a51b234506f4da27164651d1fa10f144f08b10d567aa2ef7ae
+	// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=68906101a9837d13835a955c0d5c460b5a3500f70147502cb0dc6879bec129ad
+	// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=49fa3d7bd6488ed9df8b2ce6c99968c867ccd0e7420eacc17045f9cabb08ba54
+	// @hydro-input kind=asm path=std/math/noise.asm ver=1.0.0 blake3=8fd1f0bdbd09f1f567f7fc73d45e27dd92b6c60e8fe2900c35fd49cc97a88528
 	// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 	// @hydro-input kind=asm path=std/os/sync_linux.asm ver=1.0.0 blake3=dbde987dd7d403c5aab8568f24e53321c5f71b364e2d398393fc6f546fc3f217
 	// @hydro-input kind=asm path=std/os/thread_linux.asm ver=1.0.0 blake3=221f16b6c391189836eda94c29f520c76f148ba1548050538df68d05f8a5b631

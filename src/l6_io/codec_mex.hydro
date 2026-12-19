@@ -7,9 +7,9 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/crypto/blake3.asm" as blake3
-import "std/gfx/mex.asm" as mex
-import "std/gfx/mex_mat.asm" as mmat
-import "std/gfx/mex_text.asm" as mtxt
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_mat.asm" as mmat
+import "std/scene/mex_text.asm" as mtxt
 
 // ============================================================================
 // Regigigas ABI Error Codes & Mirror Structs (0 dependency on non-Hydro core.asm)

@@ -18,12 +18,12 @@ import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
 import "std/mem.asm" as mem
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/f64_bits.asm" as fb
+import "std/math/math3d_f64.asm" as m3d
 import "std/parse.asm" as prs
 import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
@@ -1711,7 +1711,6 @@ s_pass: byte "PASS: test_import_glb (TEXCOORD_0..3 uv4_ptr, multi-material metad
 s_pass_end:
 
 emit def.rodata
-emit png.rodata
 emit iou.rodata
 emit iglb.rodata
 

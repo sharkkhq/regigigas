@@ -9,20 +9,20 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/simd/mem.asm" as smem
-import "std/simd/pixel.asm" as spix
+import "std/mem_simd.asm" as smem
+import "std/draw2d/pixel.asm" as spix
 import "std/algo.asm" as algo
 import "std/atomic.asm" as atom
-import "std/slab.asm" as slab
-import "std/math_f16.asm" as f16
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/noise.asm" as noise
-import "std/gfx/env_sky.asm" as env_sky
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/alloc/slab.asm" as slab
+import "std/math/f16.asm" as f16
+import "std/math/f64_bits.asm" as fb
+import "std/math/noise.asm" as noise
+import "std/scene/env_sky.asm" as env_sky
+import "std/math/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/ds/bytebuf.asm" as bb
 import "std/compress/deflate.asm" as def
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
@@ -2394,7 +2394,6 @@ s_pass_end:
 
 emit spix.rodata
 emit def.rodata
-emit png.rodata
 emit seq.rodata
 
 align 0x1000

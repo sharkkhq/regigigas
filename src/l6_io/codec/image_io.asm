@@ -9,12 +9,13 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/math_f16.asm" as f16
+import "std/math/f16.asm" as f16
 import "std/ds/bytebuf.asm" as bb
-import "std/gfx/qoi.asm" as qoi
+import "std/image/types.asm" as it
+import "std/image/qoi.asm" as qoi
 
 // ---- Format Magic Constants ----
-QOI_MAGIC_BE        = qoi.MAGIC_BE      // "qoif" big-endian
+QOI_MAGIC_BE        = 0x716F6966        // "qoif" big-endian
 QOI_MAGIC_LE        = 0x66696F71        // "qoif" little-endian
 
 EXR_MAGIC_LE        = 0x01312F76        // OpenEXR 2.0 magic: 76 2F 31 01
@@ -248,7 +249,7 @@ qoi_encode_rgba8:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ed: u8[80], out_n: u64), align 16
 			let src_p @ abi.s0, img_w @ abi.s1, img_h @ abi.s2, out_b @ abi.s3, dst_p @ abi.s4
 			src_p = a0
 			img_w = a1
@@ -311,20 +312,36 @@ qoi_encode_rgba8:
 							invoke bb.ensure_capacity
 							r0 = abi0.REGI_ERR_CAP
 						else
-							a0 = src_p
-							a1 = img_w
-							a2 = img_h
-							a3 = dst_p
-							a4 = t0
-							invoke qoi.encode_rgba8
-							if r1 == 0 then
+							addr_stack @a0, frame.ed
+							t1 = 0
+							mem64[a0 + it.EncodeDesc.src] = src_p
+							mem64[a0 + it.EncodeDesc.dst] = dst_p
+							mem64[a0 + it.EncodeDesc.dst_capacity] = t0
+							mem64[a0 + it.EncodeDesc.scratch_ptr] = t1
+							mem64[a0 + it.EncodeDesc.scratch_len] = t1
+							addr_stack @a1, frame.out_n
+							mem64[a1] = t1
+							mem64[a0 + it.EncodeDesc.out_bytes] = a1
+							mem32[a0 + it.EncodeDesc.width] = img_w:32
+							mem32[a0 + it.EncodeDesc.height] = img_h:32
+							a2 = img_w
+							a2 <<= 2
+							mem32[a0 + it.EncodeDesc.stride_bytes] = a2:32
+							a2 = it.FMT_RGBA8
+							mem32[a0 + it.EncodeDesc.src_format] = a2:32
+							mem32[a0 + it.EncodeDesc.quality] = t1:32
+							mem32[a0 + it.EncodeDesc.flags] = t1:32
+							mem64[a0 + it.EncodeDesc.color_space] = t1
+							invoke qoi.encode
+							if r0 ~= it.OK then
 								t0 = mem32[out_b + bb.ByteBuf.err]
 								t0 |= bb.ERR_OVERFLOW
 								mem32[out_b + bb.ByteBuf.err] = t0:32
 								r0 = abi0.REGI_ERR_CAP
 							else
 								t0 = mem64[out_b + bb.ByteBuf.len]
-								t0 += r0
+								t1 = mem64[stack + frame.out_n]
+								t0 += t1
 								mem64[out_b + bb.ByteBuf.len] = t0
 								r0 = abi0.REGI_OK
 							end
@@ -344,7 +361,7 @@ qoi_decode_rgba8:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, locals(info: qoi.QoiInfo), align 16
+		frame save abi.lr, locals(dd: u8[80], info: u8[64]), align 16
 			// Convert max_pixels -> dst_cap in bytes (saturating if max_pixels >= 2^62)
 			t0 = a3
 			t0 >>= 62
@@ -354,16 +371,32 @@ qoi_decode_rgba8:
 				a3 <<= 2
 			end
 
-			addr_stack @a4, frame.info
-			invoke qoi.decode_rgba8
-			if r0 == 0 then
+			addr_stack @t1, frame.dd
+			mem64[t1 + it.DecodeDesc.src] = a0
+			mem64[t1 + it.DecodeDesc.src_len] = a1
+			mem64[t1 + it.DecodeDesc.dst] = a2
+			mem64[t1 + it.DecodeDesc.dst_capacity] = a3
+			a4 = 0
+			mem64[t1 + it.DecodeDesc.scratch_ptr] = a4
+			mem64[t1 + it.DecodeDesc.scratch_len] = a4
+			addr_stack @a0, frame.info
+			mem64[t1 + it.DecodeDesc.info_out] = a0
+			mem64[t1 + it.DecodeDesc.frame_out] = a4
+			mem32[t1 + it.DecodeDesc.frame_index] = a4:32
+			a0 = it.FMT_RGBA8
+			mem32[t1 + it.DecodeDesc.desired_format] = a0:32
+			mem32[t1 + it.DecodeDesc.mip_level] = a4:32
+			mem32[t1 + it.DecodeDesc.flags] = a4:32
+			a0 = t1
+			invoke qoi.decode
+			if r0 ~= it.OK then
 				r0 = 0
 				r1 = abi0.REGI_ERR_INVAL
 			else
 				addr_stack @a0, frame.info
-				t0 = mem32[a0 + qoi.QoiInfo.height]
+				t0 = mem32[a0 + it.ImageInfo.height]
 				t0 <<= 32
-				t1 = mem32[a0 + qoi.QoiInfo.width]
+				t1 = mem32[a0 + it.ImageInfo.width]
 				t0 |= t1
 				r0 = t0
 				r1 = abi0.REGI_OK

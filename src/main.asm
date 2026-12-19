@@ -12,17 +12,17 @@ import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "std/simd/mem.asm" as smem
-import "std/simd/pixel.asm" as spix
+import "std/mem_simd.asm" as smem
+import "std/draw2d/pixel.asm" as spix
 import "std/str.asm" as strings
 import "std/algo.asm" as algo
 import "std/io.asm" as io
-import "std/slab.asm" as slab
+import "std/alloc/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/spsc.asm" as spsc
 import "std/ds/bytebuf.asm" as bb
-import "std/math_f16.asm" as f16
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/f16.asm" as f16
+import "std/math/math3d_f64.asm" as m3d
 import "std/fmt.asm" as fmt
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
@@ -32,14 +32,12 @@ import "std/compress/deflate.asm" as def
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/compress/corphish.asm" as corphish
-import "std/gfx/png.asm" as png
-import "std/gfx/gif_anim.asm" as gif_anim
-import "std/gfx/y4m.asm" as y4m
-import "std/gfx/jpeg.asm" as gjpeg
+import "std/video/gif_anim.asm" as gif_anim
+import "std/video/y4m.asm" as y4m
+import "std/image/jpeg_core.asm" as gjpeg
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/driver_cpu.asm" as cpu_drv
-import "std/gfx/qoi.asm" as qoi
-import "std/gfx/font5x7.asm" as f57
+import "std/font/font5x7.asm" as f57
 import "std/parse/riff.asm" as riff
 import "std/parse/tiff_ifd.asm" as itif
 import "std/image/pixel.asm" as ipx
@@ -72,8 +70,8 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
-import "std/math_f64_bits.asm" as fb
-import "std/gfx/noise.asm" as noise
+import "std/math/f64_bits.asm" as fb
+import "std/math/noise.asm" as noise
 import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg_fast.asm" as csg_fast
 import "l2_core/csg.asm" as csg
@@ -83,7 +81,7 @@ import "l3_domain/sdf/field.asm" as sdf
 import "l3_domain/sdf/mesh_sdf.asm" as msdf
 import "l3_domain/sdf/grid_sdf.asm" as gsdf
 import "l3_domain/sdf/to_mesh.asm" as tm
-import "std/math_ops.asm" as mops
+import "std/math/ops.asm" as mops
 import "l3_domain/remesh.asm" as rm
 import "l3_domain/sculpt/sculpt.asm" as sc
 import "l3_domain/uv/uv.asm" as uv
@@ -104,7 +102,7 @@ import "l4_render/bifrost_studio.asm" as bstudio
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
 import "l4_render/path_trace/scene_bvh.asm" as bvh
-import "std/gfx/env_sky.asm" as env_sky
+import "std/scene/env_sky.asm" as env_sky
 import "l4_render/path_trace/pt_fast.asm" as pt_fast
 import "l4_render/path_trace/pt_shading.asm" as pt_sh
 import "l4_render/path_trace/integrator.asm" as pt
@@ -123,12 +121,12 @@ import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.asm" as pngds
 import "l6_io/anim_export.asm" as animx
 import "l6_io/glb_scene.asm" as glbs
-import "std/gfx/mex.asm" as mex_core
-import "std/gfx/mex_mat.asm" as mex_mat
-import "std/gfx/mex_text.asm" as mex_text
-import "std/gfx/tex.asm" as tex_core
-import "std/gfx/tex_mip.asm" as tex_mip
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/scene/mex.asm" as mex_core
+import "std/scene/mex_mat.asm" as mex_mat
+import "std/scene/mex_text.asm" as mex_text
+import "std/image/tex.asm" as tex_core
+import "std/image/tex_mip.asm" as tex_mip
+import "std/image/tex_codec.asm" as tex_codec
 import "std/storage/spk.asm" as spk_core
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
@@ -1172,11 +1170,9 @@ emit lz4.text
 emit zstd.text
 emit_once crc32c.text
 emit corphish.text
-emit png.text
 emit gif_anim.text
 emit y4m.text
 emit gjpeg.text
-emit qoi.text
 emit f57.text
 emit riff.text
 emit itif.text
@@ -1397,7 +1393,7 @@ emit codec.rodata
 emit def.rodata
 emit_once crc32c.rodata
 emit corphish.rodata
-emit png.rodata
+emit gif_anim.rodata
 emit y4m.rodata
 emit bstudio.rodata
 emit ws.rodata

@@ -14,14 +14,15 @@ import "std/str.asm" as strings
 import "std/atomic.asm" as atom
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
-import "std/slab.asm" as slab
+import "std/alloc/slab.asm" as slab
 import "std/ds/seqlock.asm" as seqlock
 import "std/ds/bytebuf.asm" as bb
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
 import "std/json.asm" as js
 import "std/compress/deflate.asm" as def
-import "std/gfx/png.asm" as png
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 import "std/crypto/blake3.asm" as blake3
 
 // ---- 3-Segment Strict W^X ELF64 Header (RX + RO + RW + NX-Stack) ----
@@ -135,33 +136,63 @@ run_tests:
 													if r0 == 0 then
 														r0 = 23
 													else
-														// ==== Test 3: Official std/gfx/png.asm encode + decode round-trip ====
-														addr @tmp_s, g_png_scratch
+														// ==== Test 3: Official std/image/png.asm encode + decode round-trip ====
+														addr @tmp_s, g_png_ed
+														addr @t0, g_rgba_2x2
+														mem64[tmp_s + it.EncodeDesc.src] = t0
+														addr @t0, g_png_out
+														mem64[tmp_s + it.EncodeDesc.dst] = t0
+														movi @t0, 1024
+														mem64[tmp_s + it.EncodeDesc.dst_capacity] = t0
 														addr @t0, g_png_scratch_buf
-														mem64[tmp_s + png.PngScratch.buf] = t0
+														mem64[tmp_s + it.EncodeDesc.scratch_ptr] = t0
 														movi @t0, 16384
-														mem64[tmp_s + png.PngScratch.cap] = t0
-
-														addr @a0, g_rgba_2x2
-														a1 = 2
-														a2 = 2
-														addr @a3, g_png_out
-														a4 = 1024
-														a5 = tmp_s
+														mem64[tmp_s + it.EncodeDesc.scratch_len] = t0
+														addr_stack @t0, frame.png_len
+														t1 = 0
+														mem64[t0] = t1
+														mem64[tmp_s + it.EncodeDesc.out_bytes] = t0
+														t0 = 2
+														mem32[tmp_s + it.EncodeDesc.width] = t0:32
+														mem32[tmp_s + it.EncodeDesc.height] = t0:32
+														t0 = 8
+														mem32[tmp_s + it.EncodeDesc.stride_bytes] = t0:32
+														t0 = it.FMT_RGBA8
+														mem32[tmp_s + it.EncodeDesc.src_format] = t0:32
+														mem32[tmp_s + it.EncodeDesc.quality] = t1:32
+														mem32[tmp_s + it.EncodeDesc.flags] = t1:32
+														mem64[tmp_s + it.EncodeDesc.color_space] = t1
+														a0 = tmp_s
 														invoke png.encode
-														if r1 == 0 then
+														if r0 ~= it.OK then
 															r0 = 30
 														else
-															mem64[stack + frame.png_len] = r0
 															// Decode back and verify pixel-identical round-trip!
-															a1 = r0                 // copy r0 BEFORE addr @a0 (x0==r0 on aapcs64!)
-															addr @a0, g_png_out
-															addr @a2, g_rgba_dec
-															a3 = 16
-															addr @a4, g_png_info
-															addr @a5, g_png_scratch
+															addr @tmp_s, g_png_dd
+															addr @t0, g_png_out
+															mem64[tmp_s + it.DecodeDesc.src] = t0
+															t0 = mem64[stack + frame.png_len]
+															mem64[tmp_s + it.DecodeDesc.src_len] = t0
+															addr @t0, g_rgba_dec
+															mem64[tmp_s + it.DecodeDesc.dst] = t0
+															t0 = 16
+															mem64[tmp_s + it.DecodeDesc.dst_capacity] = t0
+															addr @t0, g_png_scratch_buf
+															mem64[tmp_s + it.DecodeDesc.scratch_ptr] = t0
+															movi @t0, 16384
+															mem64[tmp_s + it.DecodeDesc.scratch_len] = t0
+															addr @t0, g_png_info
+															mem64[tmp_s + it.DecodeDesc.info_out] = t0
+															t1 = 0
+															mem64[tmp_s + it.DecodeDesc.frame_out] = t1
+															mem32[tmp_s + it.DecodeDesc.frame_index] = t1:32
+															t0 = it.FMT_RGBA8
+															mem32[tmp_s + it.DecodeDesc.desired_format] = t0:32
+															mem32[tmp_s + it.DecodeDesc.mip_level] = t1:32
+															mem32[tmp_s + it.DecodeDesc.flags] = t1:32
+															a0 = tmp_s
 															invoke png.decode
-															if r0 == 0 then
+															if r0 ~= it.OK then
 																r0 = 31
 															else
 																addr @a0, g_rgba_2x2
@@ -263,7 +294,6 @@ s_pass:      byte "PASS: test_foundation (L0 ABI + std/slab + Ryu f64 + std/gfx/
 s_pass_end:
 
 emit def.rodata
-emit png.rodata
 
 align 0x1000
 ro_end:
@@ -275,8 +305,9 @@ g_pool:            reserve slab.SlabPool, align=64
 g_seq:             reserve seqlock.Seqlock, align=64
 g_bb:              reserve bb.ByteBuf, align=8
 g_jw:              reserve js.JsonWriter, align=8
-g_png_scratch:     reserve png.PngScratch, align=8
-g_png_info:        reserve png.PngInfo, align=4
+g_png_ed:          reserve it.EncodeDesc, align=8
+g_png_dd:          reserve it.DecodeDesc, align=8
+g_png_info:        reserve it.ImageInfo, align=8
 g_b3_ctx:          reserve blake3.Blake3Ctx, align=8
 g_hash_out:        reserve u8[32], align=8
 g_jbuf:            reserve u8[128], align=8

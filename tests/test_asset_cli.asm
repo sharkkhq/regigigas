@@ -17,10 +17,10 @@ import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/compress/deflate.asm" as deflate
 import "std/compress/corphish.asm" as corphish
-import "std/gfx/tex.asm" as tex_core
-import "std/gfx/tex_mip.asm" as tex_mip
-import "std/gfx/tex_codec.asm" as tex_codec
-import "std/gfx/jpeg.asm" as gjpeg
+import "std/image/tex.asm" as tex_core
+import "std/image/tex_mip.asm" as tex_mip
+import "std/image/tex_codec.asm" as tex_codec
+import "std/image/jpeg_core.asm" as gjpeg
 import "std/parse/riff.asm" as riff
 import "std/parse/tiff_ifd.asm" as tif
 import "std/storage/spk.asm" as spk_core

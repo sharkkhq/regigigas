@@ -15,7 +15,7 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/brick_tree.asm" as bt
-import "std/simd/mem.asm" as smem
+import "std/mem_simd.asm" as smem
 import "std/os/vm.asm" as vm
 
 // ---- Canonical 35 Volume / Grid Operation IDs (1..35; 0 = invalid) ----

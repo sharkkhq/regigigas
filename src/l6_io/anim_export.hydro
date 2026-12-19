@@ -7,8 +7,8 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
-import "std/gfx/gif_anim.asm" as gif
-import "std/gfx/y4m.asm" as y4m
+import "std/video/gif_anim.asm" as gif
+import "std/video/y4m.asm" as y4m
 
 export const ANIM_KIND_GIF: u32 = 0
 export const ANIM_KIND_Y4M: u32 = 1

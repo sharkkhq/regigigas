@@ -6,7 +6,7 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "std/mem.asm" as mem
-import "std/gfx/math3d_f64.asm" as m3d
+import "std/math/math3d_f64.asm" as m3d
 
 F64_ZERO    = 0x0000000000000000
 F64_HALF    = 0x3FE0000000000000
