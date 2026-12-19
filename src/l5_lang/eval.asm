@@ -328,6 +328,14 @@ contract collect_meshes
 	stack_net 0
 end
 
+contract _inv_bbox_diag
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 128
+	stack_net 0
+end
+
 contract observe_revision
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -993,6 +1001,10 @@ s_obs_arrow:     byte " <-> "
 s_obs_touch:     byte ": touching gap="
 s_obs_sep:       byte ": separated gap="
 s_obs_over:      byte ": overlapping gap="
+s_obs_near_pre:  byte "warning: near-miss "
+s_obs_near_gap:  byte ": gap="
+s_obs_near_hint: byte " (join with union() or move one)\n"
+s_obs_near_hint_end:
 s_lint_ok:       byte "lint: OK (0 issues)\n"
 s_lint_ok_end:
 s_lint_bad:      byte "lint: FAIL "
@@ -2718,6 +2730,53 @@ collect_meshes:
 
 // ---- ?observe() & ?lint() on Any Revision ----
 
+// _inv_bbox_diag(arg0=*MeshInvariants) -> ret0=bbox_diag_f64
+align 4
+_inv_bbox_diag:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let inv @ abi.s0, acc @ abi.s1
+			inv = a0
+			a0 = mem64[inv + abi0.MeshInvariants.bbox_max_x]
+			a1 = mem64[inv + abi0.MeshInvariants.bbox_min_x]
+			r0 = f64_sub(a0, a1)
+			a0 := r0
+			a1 = a0
+			acc = f64_mul(a0, a1)
+
+			a0 = mem64[inv + abi0.MeshInvariants.bbox_max_y]
+			a1 = mem64[inv + abi0.MeshInvariants.bbox_min_y]
+			r0 = f64_sub(a0, a1)
+			a0 := r0
+			a1 = a0
+			r0 = f64_mul(a0, a1)
+			a1 := r0
+			a0 = acc
+			acc = f64_add(a0, a1)
+
+			a0 = mem64[inv + abi0.MeshInvariants.bbox_max_z]
+			a1 = mem64[inv + abi0.MeshInvariants.bbox_min_z]
+			r0 = f64_sub(a0, a1)
+			a0 := r0
+			a1 = a0
+			r0 = f64_mul(a0, a1)
+			a1 := r0
+			a0 = acc
+			r0 = f64_add(a0, a1)
+			a0 := r0
+			t0 = 0
+			a1 = t0
+			r0 = f64_max(a0, a1)
+			a0 := r0
+			r0 = f64_sqrt(a0)
+		end
+		ret
+	end
+
 // eval_observe_rev(arg0=*Revision, arg1=*ByteBuf out_bb, arg2=is_lint_u64) -> ret0=REGI_OK / REGI_ERR_OOM
 align 4
 observe_revision:
@@ -3099,6 +3158,77 @@ observe_revision:
 							a0 = outb
 							a1 = 10
 							invoke bb.push_u8
+						else
+							// Near-miss warning: separated parts within 2% of smaller bbox diagonal
+							mem64[stack + frame.i0] = r1
+							a0 = r1
+							movi @a1, 0x3EB0C6F7A0B5ED8D    // 1e-6 m floor
+							r0 = f64_cmp_lt(a1, a0)
+							if r0 ~= 0 then
+								// diag_a from invs[p_idx * 96]
+								t0 = mem64[stack + frame.p_idx]
+								t1 = t0
+								t1 <<= 6
+								t0 <<= 5
+								t1 += t0
+								a0 = mem64[stack + frame.invs_p]
+								a0 += t1
+								invoke _inv_bbox_diag
+								mem64[stack + frame.i1] = r0
+
+								// diag_b from invs[q_idx * 96]
+								t0 = mem64[stack + frame.q_idx]
+								t1 = t0
+								t1 <<= 6
+								t0 <<= 5
+								t1 += t0
+								a0 = mem64[stack + frame.invs_p]
+								a0 += t1
+								invoke _inv_bbox_diag
+
+								// thresh = 0.02 * min(diag_a, diag_b)
+								a0 := r0
+								a1 = mem64[stack + frame.i1]
+								r0 = f64_min(a0, a1)
+								a0 := r0
+								movi @a1, 0x3F947AE147AE147B // 0.02
+								r0 = f64_mul(a0, a1)
+								a1 := r0                     // thresh
+								a0 = mem64[stack + frame.i0] // gap
+								r0 = f64_cmp_lt(a0, a1)
+								if r0 ~= 0 then
+									a0 = outb
+									addr @a1, s_obs_near_pre
+									a2 = 19
+									invoke bb.push_bytes
+									a0 = outb
+									a1 = rec
+									a1 += store.RecordChunk.name
+									a2 = mem32[rec + store.RecordChunk.name_len]
+									invoke bb.push_bytes
+									a0 = outb
+									addr @a1, s_obs_arrow
+									a2 = 5
+									invoke bb.push_bytes
+									a0 = outb
+									a1 = leaf
+									a1 += store.RecordChunk.name
+									a2 = mem32[leaf + store.RecordChunk.name_len]
+									invoke bb.push_bytes
+									a0 = outb
+									addr @a1, s_obs_near_gap
+									a2 = 6
+									invoke bb.push_bytes
+									a0 = outb
+									a1 = mem64[stack + frame.i0]
+									invoke iou.push_f64_short
+									a0 = outb
+									addr @a1, s_obs_near_hint
+									addr @a2, s_obs_near_hint_end
+									a2 -= a1
+									invoke bb.push_bytes
+								end
+							end
 						end
 
 						t0 = mem64[stack + frame.q_idx]

@@ -556,6 +556,7 @@ s_ev_export:       byte "export"
 s_ev_lint:         byte "lint"
 s_lint_fail_needle: byte "lint: FAIL"
 s_lint_over_needle: byte ": overlapping gap="
+s_lint_near_needle: byte "warning: near-miss"
 s_lint_pfx_needle:  byte "lint:"
 end
 
@@ -1170,6 +1171,13 @@ _mcp_check_lint_emit:
 					a3 = 18
 					invoke strings.find_substr
 				end
+				if r1 == 0 then
+					a0 = tptr
+					a1 = tlen
+					addr @a2, s_lint_near_needle
+					a3 = 18
+					invoke strings.find_substr
+				end
 				if r1 ~= 0 then
 					a0 = srv
 					a0 += McpServer.bus
@@ -1652,7 +1660,7 @@ _mcp_auto_lint:
 				invoke bb.data
 				mem64[stack + frame.lptr] = r0
 
-				// Fast check: any lint FAIL or overlapping contact?
+				// Fast check: any lint FAIL, overlapping contact, or near-miss warning?
 				a0 := r0
 				a1 = mem64[stack + frame.llen]
 				addr @a2, s_lint_fail_needle
@@ -1665,20 +1673,36 @@ _mcp_auto_lint:
 					a3 = 18
 					invoke strings.find_substr
 				end
+				if r1 == 0 then
+					a0 = mem64[stack + frame.lptr]
+					a1 = mem64[stack + frame.llen]
+					addr @a2, s_lint_near_needle
+					a3 = 18
+					invoke strings.find_substr
+				end
 				if r1 ~= 0 then
-					// Do not duplicate if user's script already emitted a lint: section
+					// Do not duplicate if user's script already emitted a lint: or warning: near-miss section
 					a0 = tbb
 					invoke bb.len
-					t0 = r0
+					cur = r0
 					r1 = 0
-					if t0 >u 0 then
+					if cur >u 0 then
 						a0 = tbb
 						invoke bb.data
 						a0 := r0
-						a1 = t0
+						a1 = cur
 						addr @a2, s_lint_pfx_needle
 						a3 = 5
 						invoke strings.find_substr
+						if r1 == 0 then
+							a0 = tbb
+							invoke bb.data
+							a0 := r0
+							a1 = cur
+							addr @a2, s_lint_near_needle
+							a3 = 18
+							invoke strings.find_substr
+						end
 					end
 					if r1 == 0 then
 						// Scan lint_bb line by line and append concise lint: warnings
@@ -1717,6 +1741,15 @@ _mcp_auto_lint:
 									a0 += t0
 									a1 = mem64[stack + frame.line_l]
 									addr @a2, s_lint_over_needle
+									a3 = 18
+									invoke strings.find_substr
+								end
+								if r1 == 0 then
+									a0 = mem64[stack + frame.lptr]
+									t0 = mem64[stack + frame.line_s]
+									a0 += t0
+									a1 = mem64[stack + frame.line_l]
+									addr @a2, s_lint_near_needle
 									a3 = 18
 									invoke strings.find_substr
 								end
