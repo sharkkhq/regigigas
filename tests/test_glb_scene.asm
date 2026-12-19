@@ -26,7 +26,7 @@ import "l6_io/glb_scene.asm" as cglb
 GLB_MAGIC      = 0x46546C67
 GLB_CHUNK_JSON = 0x4E4F534A
 GLB_CHUNK_BIN  = 0x004E4942
-GLB_BIN_LEN    = 1736
+GLB_BIN_LEN    = 1672
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)
@@ -186,6 +186,33 @@ end
 
 // verify_edge_cases() -> ret0=0 or error code
 contract verify_edge_cases
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 4096
+	stack_net 0
+end
+
+// print_bench_ms(arg0=prefix_cstr, arg1=elapsed_ns) -> ret0=0
+contract print_bench_ms
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1024
+	stack_net 0
+end
+
+// verify_sharp_box_creases() -> ret0=0 or error code
+contract verify_sharp_box_creases
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 4096
+	stack_net 0
+end
+
+// verify_grid_bench_and_indexed_vs_flat() -> ret0=0 or error code
+contract verify_grid_bench_and_indexed_vs_flat
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -1408,7 +1435,7 @@ verify_json_meshes:
 					mem64[stack + frame.t_accs] = r0
 				end
 			end
-			// accessors[0] POSITION count=15, type VEC3, bbox min/max exact
+			// accessors[0] POSITION count=13 (5 smooth + 8 sharp corners), type VEC3, bbox min/max exact
 			if rcv == 0 then
 				a0 = doc
 				a1 = mem64[stack + frame.t_accs]
@@ -1436,7 +1463,7 @@ verify_json_meshes:
 			if rcv == 0 then
 				a0 = doc
 				a1 = mem64[stack + frame.t_tmp]
-				a2 = 15
+				a2 = 13
 				invoke check_u32_eq
 				if r0 == 0 then
 					movi @t0, 123
@@ -1659,7 +1686,7 @@ verify_json_meshes:
 					rcv = t0
 				end
 			end
-			// buffers[0].byteLength == 1736
+			// buffers[0].byteLength == GLB_BIN_LEN (1672)
 			if rcv == 0 then
 				a0 = doc
 				a1 = 0
@@ -3389,9 +3416,11 @@ verify_bin:
 			rcv = t0
 
 			// All position/normal/uv f32s must be finite
+			// Mesh 0 (13 verts, 15 u16 idx): pos=0..155, nrm=156..311, uv=312..415, idx=416..445 (+2 pad = 448)
+			// Mesh 1 (36 verts, 36 u16 idx): pos=448..879, nrm=880..1311, uv=1312..1599, idx=1600..1671
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 45
+				a1 = 39
 				invoke bin_f32_finite
 				if r0 == 0 then
 					movi @t0, 330
@@ -3400,8 +3429,8 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a0 += 180
-				a1 = 45
+				a0 += 156
+				a1 = 39
 				invoke bin_f32_finite
 				if r0 == 0 then
 					movi @t0, 331
@@ -3410,7 +3439,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a0 += 512
+				a0 += 448
 				a1 = 108
 				invoke bin_f32_finite
 				if r0 == 0 then
@@ -3420,7 +3449,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a0 += 944
+				a0 += 880
 				a1 = 108
 				invoke bin_f32_finite
 				if r0 == 0 then
@@ -3430,8 +3459,8 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a0 += 360
-				a1 = 30
+				a0 += 312
+				a1 = 26
 				invoke bin_f32_finite
 				if r0 == 0 then
 					movi @t0, 334
@@ -3440,7 +3469,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a0 += 1376
+				a0 += 1312
 				a1 = 72
 				invoke bin_f32_finite
 				if r0 == 0 then
@@ -3449,11 +3478,10 @@ verify_bin:
 				end
 			end
 
-			// Mesh 0 Y-up positions: v0=(0,0.5,1), v1=(0,0.5,-1), v2=(-1,0.3,1)
+			// Mesh 0 Y-up positions: ov0=v2(-1,0.3,1), ov5=v0(0,0.5,1), ov6=v1(0,0.5,-1)
 			if rcv == 0 then
-				// batch helper calls via check_f32_span
 				a0 = mem64[stack + frame.binp]
-				a1 = 0
+				a1 = 60
 				addr @a2, d_pos0
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3463,7 +3491,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 12
+				a1 = 72
 				addr @a2, d_pos1
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3473,7 +3501,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 24
+				a1 = 0
 				addr @a2, d_pos2
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3483,11 +3511,11 @@ verify_bin:
 			end
 
 			// Mesh 0 smooth/crease normals:
-			// tri0 idx0/idx1 shared -> (0,1,0); idx2 left -> (-0.196,0.981,0)
-			// tri4 flap corners idx12..14 -> (1,0,0)
+			// ov5(v0 roof)/ov6(v1 roof) -> (0,1,0); ov0(v2 left) -> (-0.196,0.981,0)
+			// tri4 flap corners: ov11(v0 flap), ov4(v6 smooth flap), ov12(v1 flap) -> (1,0,0)
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 180
+				a1 = 156 + 5 * 12
 				addr @a2, d_nrm_shared
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3497,7 +3525,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 180 + 12
+				a1 = 156 + 6 * 12
 				addr @a2, d_nrm_shared
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3507,7 +3535,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 180 + 24
+				a1 = 156
 				addr @a2, d_nrm_left
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3517,7 +3545,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 180 + 12 * 12
+				a1 = 156 + 11 * 12
 				addr @a2, d_nrm_flap
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3527,7 +3555,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 180 + 13 * 12
+				a1 = 156 + 4 * 12
 				addr @a2, d_nrm_flap
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3537,7 +3565,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 180 + 14 * 12
+				a1 = 156 + 12 * 12
 				addr @a2, d_nrm_flap
 				invoke check_f32_triple
 				if r0 == 0 then
@@ -3549,7 +3577,7 @@ verify_bin:
 			// V-flipped UVs: mesh0 uv0 = (0.25, 0.75); mesh1 corner uv0 = (0.125, 0.75)
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 360
+				a1 = 312
 				movi @a2, 0x3FD0000000000000
 				movi @a3, 0x3F1A36E2EB1C432D
 				invoke check_f32_val
@@ -3560,7 +3588,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 364
+				a1 = 316
 				movi @a2, 0x3FE8000000000000
 				movi @a3, 0x3F1A36E2EB1C432D
 				invoke check_f32_val
@@ -3571,7 +3599,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 1376
+				a1 = 1312
 				movi @a2, 0x3FC0000000000000
 				movi @a3, 0x3F1A36E2EB1C432D
 				invoke check_f32_val
@@ -3582,7 +3610,7 @@ verify_bin:
 			end
 			if rcv == 0 then
 				a0 = mem64[stack + frame.binp]
-				a1 = 1380
+				a1 = 1316
 				movi @a2, 0x3FE8000000000000
 				movi @a3, 0x3F1A36E2EB1C432D
 				invoke check_f32_val
@@ -3996,6 +4024,983 @@ verify_edge_cases:
 		ret
 	end
 
+// ---- Timing Print Helper ----
+
+align 4
+print_bench_ms:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, locals(b: u8[32], buf: u8[128]), align 16
+			let pfx @ abi.s0, ns @ abi.s1
+			pfx = a0
+			ns = a1
+
+			addr_stack @a0, frame.b
+			addr_stack @a1, frame.buf
+			a2 = 128
+			invoke bb.init
+
+			addr_stack @a0, frame.b
+			a1 = pfx
+			invoke bb.push_cstr
+
+			a0 = ns
+			invoke fm.from_i64
+			a0 := r0
+			movi @a1, 0x412E848000000000
+			invoke fm.div
+			a1 := r0
+			addr_stack @a0, frame.b
+			invoke bb.push_f64_short
+
+			addr_stack @a0, frame.b
+			addr @a1, s_ms_nl
+			invoke bb.push_cstr
+
+			addr_stack @a0, frame.b
+			invoke bb.len
+			a2 := r0
+			a0 = 1
+			addr_stack @a1, frame.buf
+			invoke linux.write_all
+			r0 = 0
+		end
+		ret
+	end
+
+// ---- Sharp-Box Crease Normal Verification (8 verts, 12 tris, smooth=35deg, no corner UV) ----
+
+align 4
+verify_sharp_box_creases:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(chunks: u8[32], doc: u8[32], t_accs: i64, t_acc: i64, t_tmp: i64, binp: u64, nrm_i: u64, sum_abs: u64), align 16
+			let p @ abi.s0, rcv @ abi.s1, bbp @ abi.s2
+			rcv = 0
+			addr @bbp, g_bb
+
+			addr @a0, g_box
+			movi @a1, 0x4010000000000000
+			movi @a2, 0x4008000000000000
+			movi @a3, 0x3FF8000000000000
+			invoke em.make_box
+
+			addr @p, g_mesh_arr
+			addr @t0, g_box
+			mem64[p] = t0
+
+			addr @a0, g_mat_exts
+			a1 = cglb.GlbMatExtDesc.SIZE
+			invoke mem.zero
+			addr @p, g_mat_exts
+			movi @t0, 0x4041800000000000
+			mem64[p + cglb.GlbMatExtDesc.smooth_angle_deg] = t0
+
+			addr @a0, g_desc
+			a1 = cglb.GlbSceneDesc.SIZE
+			invoke mem.zero
+			addr @p, g_desc
+			addr @t0, g_mesh_arr
+			mem64[p + cglb.GlbSceneDesc.meshes] = t0
+			movi @t0, 1
+			mem64[p + cglb.GlbSceneDesc.mesh_count] = t0
+			addr @t0, g_mat_exts
+			mem64[p + cglb.GlbSceneDesc.mat_exts] = t0
+
+			a0 = bbp
+			addr @a1, g_out_buf
+			movi @a2, 131072
+			invoke bb.init
+
+			addr @a0, g_desc
+			a1 = bbp
+			invoke cglb.export_glb_scene
+			if r0 ~= 0 then
+				movi @t0, 440
+				rcv = t0
+			end
+			if rcv == 0 then
+				a0 = bbp
+				invoke bb.len
+				a1 := r0
+				addr @a0, g_out_buf
+				addr_stack @a2, frame.chunks
+				invoke iou.parse_glb_chunks
+				if r0 == 0 then
+					movi @t0, 441
+					rcv = t0
+				end
+			end
+			if rcv == 0 then
+				addr_stack @t0, frame.chunks
+				a0 = mem64[t0 + iou.GlbChunks.json_ptr]
+				a1 = mem64[t0 + iou.GlbChunks.json_len]
+				addr @a2, g_json_toks
+				movi @a3, 8192
+				addr_stack @a4, frame.doc
+				invoke js.parse
+				if r0 == 0 then
+					movi @t0, 442
+					rcv = t0
+				end
+			end
+			// POSITION accessor[0].count == 36 (all 8 box corners are 90deg sharp -> split)
+			if rcv == 0 then
+				addr_stack @a0, frame.doc
+				a1 = 0
+				addr @a2, s_k_accessors
+				invoke js.object_get
+				if r0 <s 0 then
+					movi @t0, 443
+					rcv = t0
+				else
+					mem64[stack + frame.t_accs] = r0
+				end
+			end
+			if rcv == 0 then
+				addr_stack @a0, frame.doc
+				a1 = mem64[stack + frame.t_accs]
+				a2 = 0
+				invoke js.array_get
+				if r0 <s 0 then
+					movi @t0, 444
+					rcv = t0
+				else
+					mem64[stack + frame.t_acc] = r0
+				end
+			end
+			if rcv == 0 then
+				addr_stack @a0, frame.doc
+				a1 = mem64[stack + frame.t_acc]
+				addr @a2, s_k_count
+				invoke js.object_get
+				if r0 <s 0 then
+					movi @t0, 445
+					rcv = t0
+				else
+					mem64[stack + frame.t_tmp] = r0
+				end
+			end
+			if rcv == 0 then
+				addr_stack @a0, frame.doc
+				a1 = mem64[stack + frame.t_tmp]
+				a2 = 36
+				invoke check_u32_eq
+				if r0 == 0 then
+					movi @t0, 446
+					rcv = t0
+				end
+			end
+			// Verify all 36 normals at bin+432 are axis-aligned: |nx|+|ny|+|nz| in [0.999, 1.001]
+			if rcv == 0 then
+				addr_stack @t0, frame.chunks
+				t1 = mem64[t0 + iou.GlbChunks.bin_ptr]
+				mem64[stack + frame.binp] = t1
+				a0 = t1
+				a0 += 432
+				a1 = 108
+				invoke bin_f32_finite
+				if r0 == 0 then
+					movi @t0, 447
+					rcv = t0
+				end
+			end
+			if rcv == 0 then
+				t0 = 0
+				mem64[stack + frame.nrm_i] = t0
+				while t0 <u 36 do
+					t1 = t0
+					a0 = 12
+					t1 *= a0
+					t1 += 432
+					p = mem64[stack + frame.binp]
+					p += t1
+					a0 = mem32[p]
+					invoke fm.from_f32
+					a0 := r0
+					invoke fm.abs
+					mem64[stack + frame.sum_abs] = r0
+					a0 = mem32[p + 4]
+					invoke fm.from_f32
+					a0 := r0
+					invoke fm.abs
+					a0 := r0
+					a1 = mem64[stack + frame.sum_abs]
+					invoke fm.add
+					mem64[stack + frame.sum_abs] = r0
+					a0 = mem32[p + 8]
+					invoke fm.from_f32
+					a0 := r0
+					invoke fm.abs
+					a0 := r0
+					a1 = mem64[stack + frame.sum_abs]
+					invoke fm.add
+					a0 := r0
+					movi @a1, 0x3FF0000000000000
+					movi @a2, 0x3F50624DD2F1A9FC
+					invoke check_close
+					if r0 == 0 then
+						movi @t0, 448
+						rcv = t0
+						break
+					end
+					t0 = mem64[stack + frame.nrm_i]
+					t0 += 1
+					mem64[stack + frame.nrm_i] = t0
+				end
+			end
+
+			addr @a0, g_box
+			invoke em.free
+			r0 = rcv
+		end
+		ret
+	end
+
+// ---- 34K-tri Smooth Grid Benchmark + Indexed-vs-Flat + 2.8K-tri Mixed Crease Benchmark ----
+
+align 4
+verify_grid_bench_and_indexed_vs_flat:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(chunks: u8[32], doc: u8[32], ts0: u8[16], ts1: u8[16], mesh: u8[96], out_p: u64, out_sz: u64, vx_p: u64, vy_p: u64, vz_p: u64, i0_p: u64, i1_p: u64, i2_p: u64, t_accs: i64, t_acc: i64, t_tmp: i64, smooth_min: u64[3], smooth_max: u64[3], ix: u64, iy: u64, ti: u64, vi: u64, grid_n: u64, grid_vc: u64, grid_tc: u64), align 16
+			let p @ abi.s0, rcv @ abi.s1, bbp @ abi.s2, slab @ abi.s3
+			rcv = 0
+			addr @bbp, g_bb
+
+			// Allocate 8 MiB output buffer + 2 MiB mesh scratch slab
+			movi @a0, 8388608
+			mem64[stack + frame.out_sz] = a0
+			invoke vm.alloc_rw
+			mem64[stack + frame.out_p] = r0
+			if r0 == 0 then
+				r0 = 460
+			else
+				movi @a0, 2097152
+				invoke vm.alloc_rw
+				slab = r0
+				if slab == 0 then
+					a0 = mem64[stack + frame.out_p]
+					a1 = mem64[stack + frame.out_sz]
+					invoke vm.free
+					r0 = 461
+				else
+					// Sub-allocate vx, vy, vz (17424*8 = 139392 each) and i0, i1, i2 (34322*4 = 137288 each)
+					t0 = slab
+					movi @t1, 147456
+					mem64[stack + frame.vx_p] = t0
+					t0 += t1
+					mem64[stack + frame.vy_p] = t0
+					t0 += t1
+					mem64[stack + frame.vz_p] = t0
+					t0 += t1
+					mem64[stack + frame.i0_p] = t0
+					t0 += t1
+					mem64[stack + frame.i1_p] = t0
+					t0 += t1
+					mem64[stack + frame.i2_p] = t0
+
+					// Build 132x132 smooth terrain grid (17424 verts, 34322 tris)
+					// z = 0.0005 * ((ix - 65)^2 + (iy - 65)^2) -> gentle parabola, slopes < 5 deg
+					movi @t0, 132
+					mem64[stack + frame.grid_n] = t0
+					movi @t0, 17424
+					mem64[stack + frame.grid_vc] = t0
+					movi @t0, 34322
+					mem64[stack + frame.grid_tc] = t0
+
+					t0 = 0
+					mem64[stack + frame.iy] = t0
+					mem64[stack + frame.vi] = t0
+					while t0 <u 132 do
+						t1 = 0
+						mem64[stack + frame.ix] = t1
+						while t1 <u 132 do
+							// vx = ix, vy = iy
+							a0 = t1
+							invoke fm.from_i64
+							t0 = mem64[stack + frame.vi]
+							t0 <<= 3
+							p = mem64[stack + frame.vx_p]
+							mem64[p + t0] = r0
+
+							a0 = mem64[stack + frame.iy]
+							invoke fm.from_i64
+							t0 = mem64[stack + frame.vi]
+							t0 <<= 3
+							p = mem64[stack + frame.vy_p]
+							mem64[p + t0] = r0
+
+							// vz = ((ix-65)^2 + (iy-65)^2) * 0.0005
+							t0 = mem64[stack + frame.ix]
+							t0 -= 65
+							t0 *= t0
+							t1 = mem64[stack + frame.iy]
+							t1 -= 65
+							t1 *= t1
+							t0 += t1
+							a0 = t0
+							invoke fm.from_i64
+							a0 := r0
+							movi @a1, 0x3F40624DD2F1A9FC
+							invoke fm.mul
+							t0 = mem64[stack + frame.vi]
+							t0 <<= 3
+							p = mem64[stack + frame.vz_p]
+							mem64[p + t0] = r0
+
+							t0 = mem64[stack + frame.vi]
+							t0 += 1
+							mem64[stack + frame.vi] = t0
+							t1 = mem64[stack + frame.ix]
+							t1 += 1
+							mem64[stack + frame.ix] = t1
+						end
+						t0 = mem64[stack + frame.iy]
+						t0 += 1
+						mem64[stack + frame.iy] = t0
+					end
+
+					// Fill 131*131*2 = 34322 triangles
+					t0 = 0
+					mem64[stack + frame.iy] = t0
+					mem64[stack + frame.ti] = t0
+					while t0 <u 131 do
+						t1 = 0
+						mem64[stack + frame.ix] = t1
+						while t1 <u 131 do
+							// v00 = iy*132 + ix
+							a0 = mem64[stack + frame.iy]
+							a1 = 132
+							a0 *= a1
+							a0 += t1
+							a1 = a0
+							a1 += 1
+							a2 = a0
+							a2 += 132
+							a3 = a2
+							a3 += 1
+							a4 = mem64[stack + frame.ti]
+							a4 <<= 2
+							// tri A: (v00, v10, v11)
+							p = mem64[stack + frame.i0_p]
+							mem32[p + a4] = a0:32
+							p = mem64[stack + frame.i1_p]
+							mem32[p + a4] = a1:32
+							p = mem64[stack + frame.i2_p]
+							mem32[p + a4] = a3:32
+							// tri B: (v00, v11, v01)
+							a4 += 4
+							p = mem64[stack + frame.i0_p]
+							mem32[p + a4] = a0:32
+							p = mem64[stack + frame.i1_p]
+							mem32[p + a4] = a3:32
+							p = mem64[stack + frame.i2_p]
+							mem32[p + a4] = a2:32
+
+							t0 = mem64[stack + frame.ti]
+							t0 += 2
+							mem64[stack + frame.ti] = t0
+							t1 = mem64[stack + frame.ix]
+							t1 += 1
+							mem64[stack + frame.ix] = t1
+						end
+						t0 = mem64[stack + frame.iy]
+						t0 += 1
+						mem64[stack + frame.iy] = t0
+					end
+
+					// Setup EditMesh struct
+					addr_stack @a0, frame.mesh
+					a1 = abi0.EditMesh.SIZE
+					invoke mem.zero
+					addr_stack @p, frame.mesh
+					t0 = mem64[stack + frame.vx_p]
+					mem64[p + abi0.EditMesh.verts_x] = t0
+					t0 = mem64[stack + frame.vy_p]
+					mem64[p + abi0.EditMesh.verts_y] = t0
+					t0 = mem64[stack + frame.vz_p]
+					mem64[p + abi0.EditMesh.verts_z] = t0
+					t0 = mem64[stack + frame.i0_p]
+					mem64[p + abi0.EditMesh.tris_i0] = t0
+					t0 = mem64[stack + frame.i1_p]
+					mem64[p + abi0.EditMesh.tris_i1] = t0
+					t0 = mem64[stack + frame.i2_p]
+					mem64[p + abi0.EditMesh.tris_i2] = t0
+					movi @t0, 17424
+					mem32[p + abi0.EditMesh.vert_count] = t0:32
+					movi @t0, 34322
+					mem32[p + abi0.EditMesh.tri_count] = t0:32
+					movi @t0, 0xFF80A060
+					mem32[p + abi0.EditMesh.mat_rgba] = t0:32
+
+					addr @p, g_mesh_arr
+					addr_stack @t0, frame.mesh
+					mem64[p] = t0
+
+					addr @a0, g_mat_exts
+					a1 = cglb.GlbMatExtDesc.SIZE
+					invoke mem.zero
+					addr @p, g_mat_exts
+					movi @t0, 0x4041800000000000
+					mem64[p + cglb.GlbMatExtDesc.smooth_angle_deg] = t0
+
+					addr @a0, g_desc
+					a1 = cglb.GlbSceneDesc.SIZE
+					invoke mem.zero
+					addr @p, g_desc
+					addr @t0, g_mesh_arr
+					mem64[p + cglb.GlbSceneDesc.meshes] = t0
+					movi @t0, 1
+					mem64[p + cglb.GlbSceneDesc.mesh_count] = t0
+					addr @t0, g_mat_exts
+					mem64[p + cglb.GlbSceneDesc.mat_exts] = t0
+
+					// Warm-up run
+					a0 = bbp
+					a1 = mem64[stack + frame.out_p]
+					a2 = mem64[stack + frame.out_sz]
+					invoke bb.init
+					addr @a0, g_desc
+					a1 = bbp
+					invoke cglb.export_glb_scene
+					if r0 ~= 0 then
+						movi @t0, 462
+						rcv = t0
+					end
+
+					// Timed run: 34,322-tri smooth terrain GLB export
+					if rcv == 0 then
+						a0 = bbp
+						a1 = mem64[stack + frame.out_p]
+						a2 = mem64[stack + frame.out_sz]
+						invoke bb.init
+						a0 = 1
+						addr_stack @a1, frame.ts0
+						invoke linux.clock_gettime
+						addr @a0, g_desc
+						a1 = bbp
+						invoke cglb.export_glb_scene
+						if r0 ~= 0 then
+							movi @t0, 463
+							rcv = t0
+						end
+						a0 = 1
+						addr_stack @a1, frame.ts1
+						invoke linux.clock_gettime
+					end
+					if rcv == 0 then
+						t0 = mem64[stack + frame.ts1 + 0]
+						t1 = mem64[stack + frame.ts0 + 0]
+						t0 -= t1
+						movi @t1, 1000000000
+						t0 *= t1
+						t1 = mem64[stack + frame.ts1 + 8]
+						t0 += t1
+						t1 = mem64[stack + frame.ts0 + 8]
+						t0 -= t1
+						addr @a0, s_bench_34k
+						a1 = t0
+						invoke print_bench_ms
+					end
+
+					// Verify Case A indexed smooth terrain GLB: POSITION.count==17424, INDICES.count==102966, u16 (5123), all finite
+					if rcv == 0 then
+						a0 = bbp
+						invoke bb.len
+						a1 := r0
+						a0 = mem64[stack + frame.out_p]
+						addr_stack @a2, frame.chunks
+						invoke iou.parse_glb_chunks
+						if r0 == 0 then
+							movi @t0, 464
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @t0, frame.chunks
+						a0 = mem64[t0 + iou.GlbChunks.json_ptr]
+						a1 = mem64[t0 + iou.GlbChunks.json_len]
+						addr @a2, g_json_toks
+						movi @a3, 8192
+						addr_stack @a4, frame.doc
+						invoke js.parse
+						if r0 == 0 then
+							movi @t0, 465
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = 0
+						addr @a2, s_k_accessors
+						invoke js.object_get
+						if r0 <s 0 then
+							movi @t0, 466
+							rcv = t0
+						else
+							mem64[stack + frame.t_accs] = r0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = mem64[stack + frame.t_accs]
+						a2 = 0
+						invoke js.array_get
+						mem64[stack + frame.t_acc] = r0
+						a1 := r0
+						addr_stack @a0, frame.doc
+						addr @a2, s_k_count
+						invoke js.object_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						movi @a2, 17424
+						invoke check_u32_eq
+						if r0 == 0 then
+							movi @t0, 467
+							rcv = t0
+						end
+					end
+					// Save smooth min/max[0..2] for indexed-vs-flat comparison
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = mem64[stack + frame.t_acc]
+						addr @a2, s_k_min
+						invoke js.object_get
+						mem64[stack + frame.t_tmp] = r0
+						t0 = 0
+						mem64[stack + frame.ix] = t0
+						while t0 <u 3 do
+							addr_stack @a0, frame.doc
+							a1 = mem64[stack + frame.t_tmp]
+							a2 = t0
+							invoke js.array_get
+							a1 := r0
+							addr_stack @a0, frame.doc
+							invoke js.as_f64_bits
+							t0 = mem64[stack + frame.ix]
+							t1 = t0
+							t1 <<= 3
+							addr_stack @p, frame.smooth_min
+							mem64[p + t1] = r0
+							t0 += 1
+							mem64[stack + frame.ix] = t0
+						end
+						addr_stack @a0, frame.doc
+						a1 = mem64[stack + frame.t_acc]
+						addr @a2, s_k_max
+						invoke js.object_get
+						mem64[stack + frame.t_tmp] = r0
+						t0 = 0
+						mem64[stack + frame.ix] = t0
+						while t0 <u 3 do
+							addr_stack @a0, frame.doc
+							a1 = mem64[stack + frame.t_tmp]
+							a2 = t0
+							invoke js.array_get
+							a1 := r0
+							addr_stack @a0, frame.doc
+							invoke js.as_f64_bits
+							t0 = mem64[stack + frame.ix]
+							t1 = t0
+							t1 <<= 3
+							addr_stack @p, frame.smooth_max
+							mem64[p + t1] = r0
+							t0 += 1
+							mem64[stack + frame.ix] = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = mem64[stack + frame.t_accs]
+						a2 = 2
+						invoke js.array_get
+						mem64[stack + frame.t_acc] = r0
+						a1 := r0
+						addr_stack @a0, frame.doc
+						addr @a2, s_k_count
+						invoke js.object_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						movi @a2, 102966
+						invoke check_u32_eq
+						if r0 == 0 then
+							movi @t0, 468
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = mem64[stack + frame.t_acc]
+						addr @a2, s_k_comp_type
+						invoke js.object_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						a2 = 5123
+						invoke check_u32_eq
+						if r0 == 0 then
+							movi @t0, 469
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @t0, frame.chunks
+						a0 = mem64[t0 + iou.GlbChunks.bin_ptr]
+						movi @a1, 104544
+						invoke bin_f32_finite
+						if r0 == 0 then
+							movi @t0, 470
+							rcv = t0
+						end
+					end
+
+					// Indexed-vs-Flat validity check on the SAME 34,322-tri grid (smooth_angle = 0.0)
+					if rcv == 0 then
+						addr @p, g_mat_exts
+						t0 = 0
+						mem64[p + cglb.GlbMatExtDesc.smooth_angle_deg] = t0
+						a0 = bbp
+						a1 = mem64[stack + frame.out_p]
+						a2 = mem64[stack + frame.out_sz]
+						invoke bb.init
+						addr @a0, g_desc
+						a1 = bbp
+						invoke cglb.export_glb_scene
+						if r0 ~= 0 then
+							movi @t0, 471
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						a0 = bbp
+						invoke bb.len
+						a1 := r0
+						a0 = mem64[stack + frame.out_p]
+						addr_stack @a2, frame.chunks
+						invoke iou.parse_glb_chunks
+						if r0 == 0 then
+							movi @t0, 472
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @t0, frame.chunks
+						a0 = mem64[t0 + iou.GlbChunks.json_ptr]
+						a1 = mem64[t0 + iou.GlbChunks.json_len]
+						addr @a2, g_json_toks
+						movi @a3, 8192
+						addr_stack @a4, frame.doc
+						invoke js.parse
+						if r0 == 0 then
+							movi @t0, 473
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = 0
+						addr @a2, s_k_accessors
+						invoke js.object_get
+						mem64[stack + frame.t_accs] = r0
+						a1 := r0
+						addr_stack @a0, frame.doc
+						a2 = 0
+						invoke js.array_get
+						mem64[stack + frame.t_acc] = r0
+						a1 := r0
+						addr_stack @a0, frame.doc
+						addr @a2, s_k_count
+						invoke js.object_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						movi @a2, 102966
+						invoke check_u32_eq
+						if r0 == 0 then
+							movi @t0, 474
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = mem64[stack + frame.t_acc]
+						addr @a2, s_k_min
+						invoke js.object_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						addr_stack @a2, frame.smooth_min
+						a3 = 3
+						movi @a4, 0x3F1A36E2EB1C432D
+						invoke check_f64_array_close
+						if r0 == 0 then
+							movi @t0, 475
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = mem64[stack + frame.t_acc]
+						addr @a2, s_k_max
+						invoke js.object_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						addr_stack @a2, frame.smooth_max
+						a3 = 3
+						movi @a4, 0x3F1A36E2EB1C432D
+						invoke check_f64_array_close
+						if r0 == 0 then
+							movi @t0, 476
+							rcv = t0
+						end
+					end
+
+					// 2,888-tri mixed smooth+sharp ridge mesh (39x39 = 1521 verts, 38*38*2 = 2888 tris)
+					// z = |ix - 19| * 0.5 -> sharp 53deg ridge along ix==19, smooth everywhere else (Case B!)
+					if rcv == 0 then
+						t0 = 0
+						mem64[stack + frame.iy] = t0
+						mem64[stack + frame.vi] = t0
+						while t0 <u 39 do
+							t1 = 0
+							mem64[stack + frame.ix] = t1
+							while t1 <u 39 do
+								a0 = t1
+								invoke fm.from_i64
+								t0 = mem64[stack + frame.vi]
+								t0 <<= 3
+								p = mem64[stack + frame.vx_p]
+								mem64[p + t0] = r0
+
+								a0 = mem64[stack + frame.iy]
+								invoke fm.from_i64
+								t0 = mem64[stack + frame.vi]
+								t0 <<= 3
+								p = mem64[stack + frame.vy_p]
+								mem64[p + t0] = r0
+
+								t0 = mem64[stack + frame.ix]
+								if t0 >=u 19 then
+									t0 -= 19
+								else
+									t1 = 19
+									t1 -= t0
+									t0 = t1
+								end
+								a0 = t0
+								invoke fm.from_i64
+								a0 := r0
+								movi @a1, 0x3FE0000000000000
+								invoke fm.mul
+								t0 = mem64[stack + frame.vi]
+								t0 <<= 3
+								p = mem64[stack + frame.vz_p]
+								mem64[p + t0] = r0
+
+								t0 = mem64[stack + frame.vi]
+								t0 += 1
+								mem64[stack + frame.vi] = t0
+								t1 = mem64[stack + frame.ix]
+								t1 += 1
+								mem64[stack + frame.ix] = t1
+							end
+							t0 = mem64[stack + frame.iy]
+							t0 += 1
+							mem64[stack + frame.iy] = t0
+						end
+
+						t0 = 0
+						mem64[stack + frame.iy] = t0
+						mem64[stack + frame.ti] = t0
+						while t0 <u 38 do
+							t1 = 0
+							mem64[stack + frame.ix] = t1
+							while t1 <u 38 do
+								a0 = mem64[stack + frame.iy]
+								a1 = 39
+								a0 *= a1
+								a0 += t1
+								a1 = a0
+								a1 += 1
+								a2 = a0
+								a2 += 39
+								a3 = a2
+								a3 += 1
+								a4 = mem64[stack + frame.ti]
+								a4 <<= 2
+								p = mem64[stack + frame.i0_p]
+								mem32[p + a4] = a0:32
+								p = mem64[stack + frame.i1_p]
+								mem32[p + a4] = a1:32
+								p = mem64[stack + frame.i2_p]
+								mem32[p + a4] = a3:32
+								a4 += 4
+								p = mem64[stack + frame.i0_p]
+								mem32[p + a4] = a0:32
+								p = mem64[stack + frame.i1_p]
+								mem32[p + a4] = a3:32
+								p = mem64[stack + frame.i2_p]
+								mem32[p + a4] = a2:32
+
+								t0 = mem64[stack + frame.ti]
+								t0 += 2
+								mem64[stack + frame.ti] = t0
+								t1 = mem64[stack + frame.ix]
+								t1 += 1
+								mem64[stack + frame.ix] = t1
+							end
+							t0 = mem64[stack + frame.iy]
+							t0 += 1
+							mem64[stack + frame.iy] = t0
+						end
+
+						addr_stack @p, frame.mesh
+						movi @t0, 1521
+						mem32[p + abi0.EditMesh.vert_count] = t0:32
+						movi @t0, 2888
+						mem32[p + abi0.EditMesh.tri_count] = t0:32
+						addr @p, g_mat_exts
+						movi @t0, 0x4041800000000000
+						mem64[p + cglb.GlbMatExtDesc.smooth_angle_deg] = t0
+
+						// Warm-up + timed run for 2,888-tri mixed crease mesh
+						a0 = bbp
+						a1 = mem64[stack + frame.out_p]
+						a2 = mem64[stack + frame.out_sz]
+						invoke bb.init
+						addr @a0, g_desc
+						a1 = bbp
+						invoke cglb.export_glb_scene
+						if r0 ~= 0 then
+							movi @t0, 480
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						a0 = bbp
+						a1 = mem64[stack + frame.out_p]
+						a2 = mem64[stack + frame.out_sz]
+						invoke bb.init
+						a0 = 1
+						addr_stack @a1, frame.ts0
+						invoke linux.clock_gettime
+						addr @a0, g_desc
+						a1 = bbp
+						invoke cglb.export_glb_scene
+						if r0 ~= 0 then
+							movi @t0, 481
+							rcv = t0
+						end
+						a0 = 1
+						addr_stack @a1, frame.ts1
+						invoke linux.clock_gettime
+					end
+					if rcv == 0 then
+						t0 = mem64[stack + frame.ts1 + 0]
+						t1 = mem64[stack + frame.ts0 + 0]
+						t0 -= t1
+						movi @t1, 1000000000
+						t0 *= t1
+						t1 = mem64[stack + frame.ts1 + 8]
+						t0 += t1
+						t1 = mem64[stack + frame.ts0 + 8]
+						t0 -= t1
+						addr @a0, s_bench_2k8
+						a1 = t0
+						invoke print_bench_ms
+
+						a0 = bbp
+						invoke bb.len
+						a1 := r0
+						a0 = mem64[stack + frame.out_p]
+						addr_stack @a2, frame.chunks
+						invoke iou.parse_glb_chunks
+						if r0 == 0 then
+							movi @t0, 482
+							rcv = t0
+						end
+					end
+					if rcv == 0 then
+						addr_stack @t0, frame.chunks
+						a0 = mem64[t0 + iou.GlbChunks.json_ptr]
+						a1 = mem64[t0 + iou.GlbChunks.json_len]
+						addr @a2, g_json_toks
+						movi @a3, 8192
+						addr_stack @a4, frame.doc
+						invoke js.parse
+						if r0 == 0 then
+							movi @t0, 483
+							rcv = t0
+						end
+					end
+					// Verify Case B vertex sharing: 1521 < POSITION.count < 8664 and INDICES.count == 8664
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = 0
+						addr @a2, s_k_accessors
+						invoke js.object_get
+						mem64[stack + frame.t_accs] = r0
+						a1 := r0
+						addr_stack @a0, frame.doc
+						a2 = 0
+						invoke js.array_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						addr @a2, s_k_count
+						invoke js.object_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						invoke js.as_u32
+						if r0 == 0 then
+							movi @t0, 484
+							rcv = t0
+						else
+							movi @t0, 1521
+							movi @t1, 8664
+							if r1 <=u t0 then
+								movi @t0, 485
+								rcv = t0
+							elseif r1 >=u t1 then
+								movi @t0, 486
+								rcv = t0
+							end
+						end
+					end
+					if rcv == 0 then
+						addr_stack @a0, frame.doc
+						a1 = mem64[stack + frame.t_accs]
+						a2 = 2
+						invoke js.array_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						addr @a2, s_k_count
+						invoke js.object_get
+						a1 := r0
+						addr_stack @a0, frame.doc
+						movi @a2, 8664
+						invoke check_u32_eq
+						if r0 == 0 then
+							movi @t0, 487
+							rcv = t0
+						end
+					end
+
+					a0 = slab
+					movi @a1, 2097152
+					invoke vm.free
+					a0 = mem64[stack + frame.out_p]
+					a1 = mem64[stack + frame.out_sz]
+					invoke vm.free
+					r0 = rcv
+				end
+			end
+		end
+		ret
+	end
+
 // ---- Main Test Driver ----
 
 align 4
@@ -4127,6 +5132,22 @@ run_tests:
 				end
 			end
 
+			// Sharp-box crease normal verification (90deg corners split, axis-aligned normals)
+			if rcv == 0 then
+				invoke verify_sharp_box_creases
+				if r0 ~= 0 then
+					rcv = r0
+				end
+			end
+
+			// 34K-tri smooth grid benchmark + indexed-vs-flat check + 2.8K-tri mixed crease benchmark
+			if rcv == 0 then
+				invoke verify_grid_bench_and_indexed_vs_flat
+				if r0 ~= 0 then
+					rcv = r0
+				end
+			end
+
 			t0 = rcv
 			if t0 == 0 then
 				a0 = 1
@@ -4144,6 +5165,7 @@ run_tests:
 
 emit mem.text
 emit linux.text
+emit linux.ipc
 emit vm.text
 emit fb.text
 emit m3d.text
@@ -4167,6 +5189,9 @@ ro_start:
 s_pass:
 	byte "PASS: test_glb_scene (multi-mesh GLB, Y-up, crease smooth normals 35deg, V-flip+corner UV, dynamic extensionsUsed, KHR_materials_*, lights point/spot/area/sun, camera quaternion, bbox min/max, exact chunks/padding)\n"
 s_pass_end:
+s_ms_nl:      byte " ms\n", 0
+s_bench_34k:  byte "BENCH: 34322-tri smooth terrain GLB = ", 0
+s_bench_2k8:  byte "BENCH: 2888-tri mixed crease GLB = ", 0
 
 // JSON keys and string values
 s_k_nodes:          byte "nodes", 0

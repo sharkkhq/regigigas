@@ -174,6 +174,7 @@ struct GlbMeshInfo
     idx_is16:      u32
     orig_idx:      u32
     evc:           u64
+    idx_cnt:       u64
     pos_off:       u64
     nrm_off:       u64
     uv_off:        u64
@@ -196,7 +197,7 @@ struct GlbMeshInfo
     name_len:      u32
     _pad:          u32
 end
-const assert(sizeof(GlbMeshInfo) == 168)
+const assert(sizeof(GlbMeshInfo) == 176)
 
 struct GlbCtx
     meshes:        **const u8
@@ -251,18 +252,6 @@ function bits_to_f64(b: u64): f64
     return p.*
 end
 
-function f32_to_bits(x: f32): u32
-    local v: f32 = x
-    local p: *const u32 = (&v as *const u8) as *const u32
-    return p.*
-end
-
-function bits_to_f32(b: u32): f32
-    local v: u32 = b
-    local p: *const f32 = (&v as *const u8) as *const f32
-    return p.*
-end
-
 function f64_is_finite(x: f64): bool
     local b: u64 = f64_to_bits(x)
     return (b & 0x7FF0000000000000) ~= 0x7FF0000000000000
@@ -285,27 +274,41 @@ function clamp_f64(v: f64, lo: f64, hi: f64): f64
 end
 
 function safe_f32(x: f64): f32
-    local cf: f64 = clean_f64(x)
-    local f: f32 = cf as f32
-    local b: u32 = f32_to_bits(f)
-    if (b & 0x7F800000) == 0x7F800000 then return 0.0 end
-    if f == 0.0 then return 0.0 end
-    return f
+    if x >= -3.4028234e38 and x <= 3.4028234e38 then
+        local f: f32 = x as f32
+        return f + (0.0 as f32)
+    end
+    return 0.0 as f32
+end
+
+function safe_f32_from_f32(x: f32): f32
+    if x >= (-3.4028234e38 as f32) and x <= (3.4028234e38 as f32) then
+        return x + (0.0 as f32)
+    end
+    return 0.0 as f32
 end
 
 function f64_sqrt(xd: f64): f64
-    if not f64_is_finite(xd) or xd <= 0.0 then
+    if not (xd > 0.0 and xd <= 1.7976931348623157e308) then
         return 0.0
     end
-    local bits: u64 = f64_to_bits(xd)
-    local guess_bits: u64 = (bits >> 1) + 0x1FF8000000000000
-    local g: f64 = bits_to_f64(guess_bits)
-    local i: u32 = 0
-    while i < 6 do
-        g = 0.5 * (g + xd / g)
-        i += 1
-    end
-    return g
+    local res: f64 = 0.0
+    asm portable (
+        in(v = xd @ abi.arg0),
+        out(o = res @ abi.ret0),
+        clobber(abi.arg0, abi.ret0, abi.farg0, flags)
+    ) [=[
+        if_arch aarch64
+            fmov d0, @v
+            fsqrt d0, d0
+            fmov @o, d0
+        elseif_arch x86_64
+            movq xmm0, @v
+            sqrtsd xmm0, xmm0
+            movq @o, xmm0
+        end
+    ]=]
+    return res
 end
 
 function f64_ln(x: f64): f64
@@ -467,15 +470,6 @@ function mat_ext_used_flags(m: *const RegiEditMesh, ext: *const GlbMatExtDesc): 
         flags |= 8
     end
     return flags
-end
-
-function bbox_add(b: *f64, x: f64, y: f64, z: f64)
-    if x < b[0] then b[0] = x end
-    if y < b[1] then b[1] = y end
-    if z < b[2] then b[2] = z end
-    if x > b[3] then b[3] = x end
-    if y > b[4] then b[4] = y end
-    if z > b[5] then b[5] = z end
 end
 
 // Quaternion that rotates local -Z onto forward F=(fx,fy,fz) in glTF Y-up space,
@@ -653,36 +647,46 @@ function write_flat_normals(m: *const RegiEditMesh, out_nrm: *u8): i64
         local i0: u32 = ti0[ti]
         local i1: u32 = ti1[ti]
         local i2: u32 = ti2[ti]
-        local nx: f64 = 0.0
-        local ny: f64 = 0.0
-        local nz: f64 = 1.0
+        local gx: f32 = 0.0 as f32
+        local gy: f32 = 1.0 as f32
+        local gz: f32 = 0.0 as f32
         if i0 < vc and i1 < vc and i2 < vc then
-            local p0x: f64 = clean_f64(vx[i0])
-            local p0y: f64 = clean_f64(vy[i0])
-            local p0z: f64 = clean_f64(vz[i0])
-            local e1x: f64 = clean_f64(vx[i1]) - p0x
-            local e1y: f64 = clean_f64(vy[i1]) - p0y
-            local e1z: f64 = clean_f64(vz[i1]) - p0z
-            local e2x: f64 = clean_f64(vx[i2]) - p0x
-            local e2y: f64 = clean_f64(vy[i2]) - p0y
-            local e2z: f64 = clean_f64(vz[i2]) - p0z
+            local p0x: f64 = vx[i0]
+            local p0y: f64 = vy[i0]
+            local p0z: f64 = vz[i0]
+            local e1x: f64 = vx[i1] - p0x
+            local e1y: f64 = vy[i1] - p0y
+            local e1z: f64 = vz[i1] - p0z
+            local e2x: f64 = vx[i2] - p0x
+            local e2y: f64 = vy[i2] - p0y
+            local e2z: f64 = vz[i2] - p0z
             local cx: f64 = e1y * e2z - e1z * e2y
             local cy: f64 = e1z * e2x - e1x * e2z
             local cz: f64 = e1x * e2y - e1y * e2x
-            local cl: f64 = f64_sqrt(cx * cx + cy * cy + cz * cz)
-            if cl > 1.0e-20 and f64_is_finite(cl) then
-                nx = cx / cl
-                ny = cy / cl
-                nz = cz / cl
-            else
-                nx = 0.0
-                ny = 0.0
-                nz = 1.0
+            local cl2: f64 = cx * cx + cy * cy + cz * cz
+            if cl2 > 1.0e-40 and cl2 <= 1.7976931348623157e308 then
+                local cl: f64 = 0.0
+                asm portable (
+                    in(v = cl2 @ abi.arg0),
+                    out(o = cl @ abi.ret0),
+                    clobber(abi.arg0, abi.ret0, abi.farg0, flags)
+                ) [=[
+                    if_arch aarch64
+                        fmov d0, @v
+                        fsqrt d0, d0
+                        fmov @o, d0
+                    elseif_arch x86_64
+                        movq xmm0, @v
+                        sqrtsd xmm0, xmm0
+                        movq @o, xmm0
+                    end
+                ]=]
+                local inv_l: f64 = 1.0 / cl
+                gx = ((cx * inv_l) as f32) + (0.0 as f32)
+                gy = ((cz * inv_l) as f32) + (0.0 as f32)
+                gz = ((0.0 - cy * inv_l) as f32) + (0.0 as f32)
             end
         end
-        local gx: f32 = safe_f32(nx)
-        local gy: f32 = safe_f32(nz)
-        local gz: f32 = safe_f32(0.0 - ny)
         local base: usize = (ti as usize) * 9
         out[base + 0] = gx
         out[base + 1] = gy
@@ -890,10 +894,10 @@ function write_smooth_normals(m: *const RegiEditMesh, out_nrm: *u8, angle_deg: f
     return REGI_OK
 end
 
-// ---- Pass 0: Scan Scene / Compute Offsets & Bounds ----
+// ---- Pass 0: Scan Scene / Compute Upper-Bound BIN & JSON Sizes ----
 
 function glb_scan(ctx: *GlbCtx): i64
-    local bin_used: u64 = 0
+    local max_bin_bytes: u64 = 0
     local active: u64 = 0
     local used_ext: u32 = 0
     local json_bound: u64 = 2048
@@ -926,6 +930,7 @@ function glb_scan(ctx: *GlbCtx): i64
         info.idx_is16 = 0
         info.orig_idx = mi as u32
         info.evc = 0
+        info.idx_cnt = 0
         info.pos_off = 0
         info.nrm_off = 0
         info.uv_off = 0
@@ -953,7 +958,7 @@ function glb_scan(ctx: *GlbCtx): i64
             if vc == 0 or m.verts_x == 0 or m.verts_y == 0 or m.verts_z == 0 or m.tris_i0 == 0 or m.tris_i1 == 0 or m.tris_i2 == 0 then
                 return REGI_ERR_INVAL
             end
-            local evc: u64 = tc * 3
+            local idx_cnt: u64 = tc * 3
 
             local ex: RegiMeshExtra
             local has_ex: bool = mesh_read_extra(&m, &ex)
@@ -976,33 +981,20 @@ function glb_scan(ctx: *GlbCtx): i64
                 used_ext |= mat_ext_used_flags(&m, 0 as *const GlbMatExtDesc)
             end
 
-            local pos_len: u64 = evc * 12
-            local nrm_len: u64 = evc * 12
-            local uv_len: u64 = 0
-            if has_uv ~= 0 then uv_len = evc * 8 end
-            local idx_is16: u32 = 0
-            if evc <= 65535 then idx_is16 = 1 end
-            local idx_len: u64 = evc * 2
-            if idx_is16 == 0 then idx_len = evc * 4 end
-
-            info.pos_off = bin_used
-            if not cap_add(&bin_used, pos_len) then return REGI_ERR_CAP end
-            info.pos_len = pos_len
-            info.nrm_off = bin_used
-            if not cap_add(&bin_used, nrm_len) then return REGI_ERR_CAP end
-            info.nrm_len = nrm_len
-            if has_uv ~= 0 then
-                info.uv_off = bin_used
-                if not cap_add(&bin_used, uv_len) then return REGI_ERR_CAP end
-                info.uv_len = uv_len
-            end
-            info.idx_off = bin_used
-            if not cap_add(&bin_used, idx_len) then return REGI_ERR_CAP end
-            info.idx_len = idx_len
-            local rem: u64 = bin_used & 3
-            if rem ~= 0 then
-                if not cap_add(&bin_used, 4 - rem) then return REGI_ERR_CAP end
-            end
+            // Upper-bound BIN reservation (demand-paged anonymous mmap: unused tail costs 0 physical pages).
+            // Covers every emission path, including unreferenced vertices:
+            //   Case A smooth: out_vc = vc
+            //   Case B mixed:  out_vc = smooth_count + sharp_corners <= vc + 3*tc = vc + idx_cnt
+            //   Fallback flat: out_vc = 3*tc <= vc + idx_cnt
+            local max_vc: u64 = vc + idx_cnt
+            local per_v_bytes: u64 = 24
+            if has_uv ~= 0 then per_v_bytes = 32 end
+            if max_vc > (GLB_MAX_LEN / per_v_bytes) then return REGI_ERR_CAP end
+            local mesh_max_bytes: u64 = max_vc * per_v_bytes
+            local max_idx_bytes: u64 = idx_cnt * 4
+            if not cap_add(&max_bin_bytes, mesh_max_bytes) then return REGI_ERR_CAP end
+            if not cap_add(&max_bin_bytes, max_idx_bytes) then return REGI_ERR_CAP end
+            if not cap_add(&max_bin_bytes, 4) then return REGI_ERR_CAP end
 
             if acc_total > 0xFFFFFFFF or bv_total > 0xFFFFFFFF then return REGI_ERR_CAP end
             info.acc_base = acc_total as u32
@@ -1010,9 +1002,8 @@ function glb_scan(ctx: *GlbCtx): i64
             acc_total += 3 + (has_uv as u64)
             bv_total += 3 + (has_uv as u64)
 
-            info.evc = evc
+            info.idx_cnt = idx_cnt
             info.has_uv = has_uv
-            info.idx_is16 = idx_is16
             info.active = 1
             active += 1
             if not cap_add(&json_bound, 4096) then return REGI_ERR_CAP end
@@ -1020,10 +1011,10 @@ function glb_scan(ctx: *GlbCtx): i64
         mi += 1
     end
 
-    local bl: u64 = (bin_used + 3) & (~(3 as u64))
+    local bl: u64 = (max_bin_bytes + 3) & (~(3 as u64))
     if bl == 0 then bl = 4 end
     if bl > GLB_MAX_LEN or json_bound > GLB_MAX_LEN then return REGI_ERR_CAP end
-    ctx.bin_used = bin_used
+    ctx.bin_used = 0
     ctx.bin_len = bl
     ctx.active_meshes = active
     ctx.used_ext = used_ext
@@ -1032,12 +1023,1107 @@ function glb_scan(ctx: *GlbCtx): i64
     return REGI_OK
 end
 
-// ---- Pass 1: Write BIN Geometry + Normals ----
+// ---- Pass 1: Write BIN Geometry + Normals (Fast Indexed Smooth + Crease-Split + Fallback) ----
+
+function reserve_mesh_bin(info: *GlbMeshInfo, bin_p: *u8, bin_cursor: *u64, out_vc: u64, idx_cnt: u64, bin_cap: u64): i64
+    local has_uv: u32 = info.has_uv
+    local pos_len: u64 = out_vc * 12
+    local nrm_len: u64 = out_vc * 12
+    local uv_len: u64 = 0
+    if has_uv ~= 0 then uv_len = out_vc * 8 end
+    local idx_is16: u32 = 0
+    // glTF 2.0 reserves 0xFFFF as primitive restart for UNSIGNED_SHORT, so
+    // vertex count 65535 (max index 65534) is the largest u16-indexed mesh.
+    if out_vc <= 65535 then idx_is16 = 1 end
+    local idx_len: u64 = idx_cnt * 2
+    if idx_is16 == 0 then idx_len = idx_cnt * 4 end
+
+    local cur: u64 = bin_cursor.*
+    local endp: u64 = cur
+    if not cap_add(&endp, pos_len) then return REGI_ERR_CAP end
+    local nrm_off: u64 = endp
+    if not cap_add(&endp, nrm_len) then return REGI_ERR_CAP end
+    local uv_off: u64 = 0
+    if has_uv ~= 0 then
+        uv_off = endp
+        if not cap_add(&endp, uv_len) then return REGI_ERR_CAP end
+    end
+    local idx_off: u64 = endp
+    if not cap_add(&endp, idx_len) then return REGI_ERR_CAP end
+
+    local rem: u64 = endp & 3
+    local pad: u64 = 0
+    if rem ~= 0 then
+        pad = 4 - rem
+        if not cap_add(&endp, pad) then return REGI_ERR_CAP end
+    end
+    if endp > bin_cap then return REGI_ERR_CAP end
+
+    info.pos_off = cur
+    info.pos_len = pos_len
+    info.nrm_off = nrm_off
+    info.nrm_len = nrm_len
+    if has_uv ~= 0 then
+        info.uv_off = uv_off
+        info.uv_len = uv_len
+    else
+        info.uv_off = 0
+        info.uv_len = 0
+    end
+    info.idx_off = idx_off
+    info.idx_len = idx_len
+
+    if pad ~= 0 then
+        local pk: u64 = 0
+        local pad_off: usize = (endp - pad) as usize
+        while pk < pad do
+            bin_p[pad_off + (pk as usize)] = 0
+            pk += 1
+        end
+    end
+
+    info.evc = out_vc
+    info.idx_cnt = idx_cnt
+    info.idx_is16 = idx_is16
+    bin_cursor.* = endp
+    return REGI_OK
+end
+
+struct FastPassArgs
+    pos:      u64
+    ti0:      u64
+    ti1:      u64
+    ti2:      u64
+    fn_p:     u64
+    sn_p:     u64
+    sharp_p:  u64
+    vc:       u64
+    tc:       u64
+    cos_bits: u64
+end
+const assert(sizeof(FastPassArgs) == 80)
+
+function fast_pass1_face_normals(args: *const FastPassArgs): u64
+    local res: u64 = 0
+    asm portable (
+        in(ap = args @ abi.arg0),
+        out(out_f = res @ abi.ret0),
+        clobber(abi.volatile, flags)
+    ) [=[
+        if_arch x86_64
+            // rdi = args, rsi = pos, r8 = fn_p, r9 = sn_p, r10 = ti, r11 = tc
+            mov rsi, [rdi + 0]
+            mov r8,  [rdi + 32]
+            mov r9,  [rdi + 40]
+            xor r10d, r10d
+            mov r11, [rdi + 64]
+            mov eax, 0x0DA24260
+            movd xmm12, eax            // 1.0e-30f
+            mov eax, 0x7F7FFFFF
+            movd xmm13, eax            // max finite f32
+            mov eax, 0x3F800000
+            movd xmm14, eax            // 1.0f
+            xorps xmm15, xmm15         // any_sharp flag (mirrors a64 x11)
+        .p1_x64_loop:
+            cmp r10, r11
+            jae .p1_x64_done
+            mov rax, [rdi + 8]
+            mov eax, dword [rax + r10 * 4]
+            mov rcx, [rdi + 16]
+            mov ecx, dword [rcx + r10 * 4]
+            mov rdx, [rdi + 24]
+            mov edx, dword [rdx + r10 * 4]
+            cmp rax, [rdi + 56]
+            jae .p1_x64_oob
+            cmp rcx, [rdi + 56]
+            jae .p1_x64_oob
+            cmp rdx, [rdi + 56]
+            jae .p1_x64_oob
+            lea rax, [rax + rax * 2]
+            shl rax, 2
+            lea rcx, [rcx + rcx * 2]
+            shl rcx, 2
+            lea rdx, [rdx + rdx * 2]
+            shl rdx, 2
+            movss xmm0, [rsi + rax]
+            movss xmm1, [rsi + rax + 4]
+            movss xmm2, [rsi + rax + 8]
+            movss xmm3, [rsi + rcx]
+            subss xmm3, xmm0
+            movss xmm4, [rsi + rcx + 4]
+            subss xmm4, xmm1
+            movss xmm5, [rsi + rcx + 8]
+            subss xmm5, xmm2
+            movss xmm6, [rsi + rdx]
+            subss xmm6, xmm0
+            movss xmm7, [rsi + rdx + 4]
+            subss xmm7, xmm1
+            movss xmm8, [rsi + rdx + 8]
+            subss xmm8, xmm2
+            // cx = e1y*e2z - e1z*e2y
+            movss xmm9, xmm4
+            mulss xmm9, xmm8
+            movss xmm0, xmm5
+            mulss xmm0, xmm7
+            subss xmm9, xmm0
+            // cy = e1z*e2x - e1x*e2z
+            movss xmm10, xmm5
+            mulss xmm10, xmm6
+            movss xmm0, xmm3
+            mulss xmm0, xmm8
+            subss xmm10, xmm0
+            // cz = e1x*e2y - e1y*e2x
+            movss xmm11, xmm3
+            mulss xmm11, xmm7
+            movss xmm0, xmm4
+            mulss xmm0, xmm6
+            subss xmm11, xmm0
+            // cl2 = cx*cx + cy*cy + cz*cz
+            movss xmm0, xmm9
+            mulss xmm0, xmm9
+            movss xmm1, xmm10
+            mulss xmm1, xmm10
+            addss xmm0, xmm1
+            movss xmm2, xmm11
+            mulss xmm2, xmm11
+            addss xmm0, xmm2
+            ucomiss xmm0, xmm12
+            jbe .p1_x64_degen
+            ucomiss xmm0, xmm13
+            ja .p1_x64_degen
+            sqrtss xmm0, xmm0
+            movss xmm1, xmm14
+            divss xmm1, xmm0
+            mulss xmm9, xmm1
+            mulss xmm10, xmm1
+            mulss xmm11, xmm1
+            movss [r8], xmm9
+            movss [r8 + 4], xmm10
+            movss [r8 + 8], xmm11
+            // sn[i0] += n
+            movss xmm0, [r9 + rax]
+            addss xmm0, xmm9
+            movss [r9 + rax], xmm0
+            movss xmm1, [r9 + rax + 4]
+            addss xmm1, xmm10
+            movss [r9 + rax + 4], xmm1
+            movss xmm2, [r9 + rax + 8]
+            addss xmm2, xmm11
+            movss [r9 + rax + 8], xmm2
+            // sn[i1] += n
+            movss xmm0, [r9 + rcx]
+            addss xmm0, xmm9
+            movss [r9 + rcx], xmm0
+            movss xmm1, [r9 + rcx + 4]
+            addss xmm1, xmm10
+            movss [r9 + rcx + 4], xmm1
+            movss xmm2, [r9 + rcx + 8]
+            addss xmm2, xmm11
+            movss [r9 + rcx + 8], xmm2
+            // sn[i2] += n
+            movss xmm0, [r9 + rdx]
+            addss xmm0, xmm9
+            movss [r9 + rdx], xmm0
+            movss xmm1, [r9 + rdx + 4]
+            addss xmm1, xmm10
+            movss [r9 + rdx + 4], xmm1
+            movss xmm2, [r9 + rdx + 8]
+            addss xmm2, xmm11
+            movss [r9 + rdx + 8], xmm2
+            add r8, 12
+            inc r10
+            jmp .p1_x64_loop
+        .p1_x64_degen:
+            mov rcx, [rdi + 48]
+            mov rax, [rdi + 8]
+            mov eax, dword [rax + r10 * 4]
+            mov byte [rcx + rax], 1
+            mov rax, [rdi + 16]
+            mov eax, dword [rax + r10 * 4]
+            mov byte [rcx + rax], 1
+            mov rax, [rdi + 24]
+            mov eax, dword [rax + r10 * 4]
+            mov byte [rcx + rax], 1
+            mov eax, 1
+            movd xmm15, eax
+            add r8, 12
+            inc r10
+            jmp .p1_x64_loop
+        .p1_x64_oob:
+            mov eax, 2
+            jmp .p1_x64_ret
+        .p1_x64_done:
+            movd eax, xmm15
+        .p1_x64_ret:
+        elseif_arch aarch64
+            // x0 = args, x1 = pos, x2 = ti0, x3 = ti1, x4 = ti2, x5 = fn_p, x6 = sn_p
+            // x7 = sharp_p, x8 = vc, x9 = tc, x10 = ti, x11 = any_sharp
+            ldr x1,  [x0, #0]
+            ldr x2,  [x0, #8]
+            ldr x3,  [x0, #16]
+            ldr x4,  [x0, #24]
+            ldr x5,  [x0, #32]
+            ldr x6,  [x0, #40]
+            ldr x7,  [x0, #48]
+            ldr x8,  [x0, #56]
+            ldr x9,  [x0, #64]
+            mov x10, #0
+            mov x11, #0
+            movz w12, #0x4260
+            movk w12, #0x0DA2, lsl #16
+            fmov s20, w12              // 1.0e-30f
+            movz w12, #0xFFFF
+            movk w12, #0x7F7F, lsl #16
+            fmov s21, w12              // max finite f32
+            fmov s22, #1.0
+        .p1_a64_loop:
+            cmp x10, x9
+            b.hs .p1_a64_done
+            ldr w12, [x2, x10, lsl #2]
+            ldr w13, [x3, x10, lsl #2]
+            ldr w14, [x4, x10, lsl #2]
+            cmp x12, x8
+            b.hs .p1_a64_oob
+            cmp x13, x8
+            b.hs .p1_a64_oob
+            cmp x14, x8
+            b.hs .p1_a64_oob
+            add x15, x12, x12, lsl #1
+            lsl x15, x15, #2
+            add x16, x13, x13, lsl #1
+            lsl x16, x16, #2
+            add x17, x14, x14, lsl #1
+            lsl x17, x17, #2
+            add x0, x1, x15
+            ldr s0, [x0, #0]
+            ldr s1, [x0, #4]
+            ldr s2, [x0, #8]
+            add x0, x1, x16
+            ldr s3, [x0, #0]
+            ldr s4, [x0, #4]
+            ldr s5, [x0, #8]
+            fsub s3, s3, s0
+            fsub s4, s4, s1
+            fsub s5, s5, s2
+            add x0, x1, x17
+            ldr s6, [x0, #0]
+            ldr s7, [x0, #4]
+            ldr s16, [x0, #8]
+            fsub s6, s6, s0
+            fsub s7, s7, s1
+            fsub s16, s16, s2
+            // cx = e1y*e2z - e1z*e2y
+            fmul s17, s4, s16
+            fmul s0,  s5, s7
+            fsub s17, s17, s0
+            // cy = e1z*e2x - e1x*e2z
+            fmul s18, s5, s6
+            fmul s0,  s3, s16
+            fsub s18, s18, s0
+            // cz = e1x*e2y - e1y*e2x
+            fmul s19, s3, s7
+            fmul s0,  s4, s6
+            fsub s19, s19, s0
+            // cl2
+            fmul s0, s17, s17
+            fmul s1, s18, s18
+            fadd s0, s0, s1
+            fmul s2, s19, s19
+            fadd s0, s0, s2
+            fcmp s0, s20
+            b.vs .p1_a64_degen
+            b.ls .p1_a64_degen
+            fcmp s0, s21
+            b.hi .p1_a64_degen
+            fsqrt s0, s0
+            fdiv s0, s22, s0
+            fmul s17, s17, s0
+            fmul s18, s18, s0
+            fmul s19, s19, s0
+            str s17, [x5, #0]
+            str s18, [x5, #4]
+            str s19, [x5, #8]
+            add x0, x6, x15
+            ldr s0, [x0, #0]
+            ldr s1, [x0, #4]
+            ldr s2, [x0, #8]
+            fadd s0, s0, s17
+            fadd s1, s1, s18
+            fadd s2, s2, s19
+            str s0, [x0, #0]
+            str s1, [x0, #4]
+            str s2, [x0, #8]
+            add x0, x6, x16
+            ldr s0, [x0, #0]
+            ldr s1, [x0, #4]
+            ldr s2, [x0, #8]
+            fadd s0, s0, s17
+            fadd s1, s1, s18
+            fadd s2, s2, s19
+            str s0, [x0, #0]
+            str s1, [x0, #4]
+            str s2, [x0, #8]
+            add x0, x6, x17
+            ldr s0, [x0, #0]
+            ldr s1, [x0, #4]
+            ldr s2, [x0, #8]
+            fadd s0, s0, s17
+            fadd s1, s1, s18
+            fadd s2, s2, s19
+            str s0, [x0, #0]
+            str s1, [x0, #4]
+            str s2, [x0, #8]
+            add x5, x5, #12
+            add x10, x10, #1
+            b .p1_a64_loop
+        .p1_a64_degen:
+            mov w0, #1
+            strb w0, [x7, x12]
+            strb w0, [x7, x13]
+            strb w0, [x7, x14]
+            mov x11, #1
+            add x5, x5, #12
+            add x10, x10, #1
+            b .p1_a64_loop
+        .p1_a64_oob:
+            mov x0, #2
+            b .p1_a64_ret
+        .p1_a64_done:
+            mov x0, x11
+        .p1_a64_ret:
+        end
+    ]=]
+    return res
+end
+
+function fast_pass2_norm_sn(sn: *f32, vc: u64)
+    asm portable (
+        in(snp = sn @ abi.arg0),
+        in(vcnt = vc @ abi.arg1),
+        clobber(abi.volatile, flags)
+    ) [=[
+        if_arch x86_64
+            // rdi = sn, rsi = vc
+            mov eax, 0x2B8CBCCC
+            movd xmm4, eax             // 1.0e-12f
+            mov eax, 0x3F800000
+            movd xmm5, eax             // 1.0f
+            xorps xmm6, xmm6           // +0.0f
+        .p2_x64_loop:
+            test rsi, rsi
+            jz .p2_x64_done
+            movss xmm0, [rdi]
+            movss xmm1, [rdi + 4]
+            movss xmm2, [rdi + 8]
+            movss xmm3, xmm0
+            mulss xmm3, xmm0
+            movss xmm7, xmm1
+            mulss xmm7, xmm1
+            addss xmm3, xmm7
+            movss xmm7, xmm2
+            mulss xmm7, xmm2
+            addss xmm3, xmm7
+            ucomiss xmm3, xmm4
+            jbe .p2_x64_zero
+            sqrtss xmm3, xmm3
+            movss xmm7, xmm5
+            divss xmm7, xmm3
+            mulss xmm0, xmm7
+            addss xmm0, xmm6
+            mulss xmm1, xmm7
+            addss xmm1, xmm6
+            mulss xmm2, xmm7
+            addss xmm2, xmm6
+            movss [rdi], xmm0
+            movss [rdi + 4], xmm1
+            movss [rdi + 8], xmm2
+            add rdi, 12
+            dec rsi
+            jmp .p2_x64_loop
+        .p2_x64_zero:
+            movss [rdi], xmm6
+            movss [rdi + 4], xmm5
+            movss [rdi + 8], xmm6
+            add rdi, 12
+            dec rsi
+            jmp .p2_x64_loop
+        .p2_x64_done:
+        elseif_arch aarch64
+            // x0 = sn, x1 = vc
+            movz w2, #0xBCCC
+            movk w2, #0x2B8C, lsl #16
+            fmov s4, w2                // 1.0e-12f
+            fmov s5, #1.0
+            fmov s6, wzr               // +0.0f
+        .p2_a64_loop:
+            cbz x1, .p2_a64_done
+            ldr s0, [x0, #0]
+            ldr s1, [x0, #4]
+            ldr s2, [x0, #8]
+            fmul s3, s0, s0
+            fmul s7, s1, s1
+            fadd s3, s3, s7
+            fmul s7, s2, s2
+            fadd s3, s3, s7
+            fcmp s3, s4
+            b.vs .p2_a64_zero
+            b.ls .p2_a64_zero
+            fsqrt s3, s3
+            fdiv s7, s5, s3
+            fmul s0, s0, s7
+            fadd s0, s0, s6
+            fmul s1, s1, s7
+            fadd s1, s1, s6
+            fmul s2, s2, s7
+            fadd s2, s2, s6
+            str s0, [x0, #0]
+            str s1, [x0, #4]
+            str s2, [x0, #8]
+            add x0, x0, #12
+            sub x1, x1, #1
+            b .p2_a64_loop
+        .p2_a64_zero:
+            str s6, [x0, #0]
+            str s5, [x0, #4]
+            str s6, [x0, #8]
+            add x0, x0, #12
+            sub x1, x1, #1
+            b .p2_a64_loop
+        .p2_a64_done:
+        end
+    ]=]
+end
+
+function fast_pass3_check_sharp(args: *const FastPassArgs): u64
+    local res: u64 = 0
+    asm portable (
+        in(ap = args @ abi.arg0),
+        out(out_s = res @ abi.ret0),
+        clobber(abi.volatile, flags)
+    ) [=[
+        if_arch x86_64
+            // rdi = args, rsi = sharp_p, r8 = fn_p, r9 = sn_p, r10 = ti, r11 = tc
+            mov rsi, [rdi + 48]
+            mov r8,  [rdi + 32]
+            mov r9,  [rdi + 40]
+            xor r10d, r10d
+            mov r11, [rdi + 64]
+            mov eax, dword [rdi + 72]
+            movd xmm4, eax             // cos_half
+            xor edx, edx               // any_sharp flag (mirrors a64 x9)
+        .p3_x64_loop:
+            cmp r10, r11
+            jae .p3_x64_done
+            movss xmm0, [r8]
+            movss xmm1, [r8 + 4]
+            movss xmm2, [r8 + 8]
+            // i0
+            mov rax, [rdi + 8]
+            mov eax, dword [rax + r10 * 4]
+            lea rcx, [rax + rax * 2]
+            shl rcx, 2
+            movss xmm3, xmm0
+            mulss xmm3, [r9 + rcx]
+            movss xmm5, xmm1
+            mulss xmm5, [r9 + rcx + 4]
+            addss xmm3, xmm5
+            movss xmm5, xmm2
+            mulss xmm5, [r9 + rcx + 8]
+            addss xmm3, xmm5
+            ucomiss xmm3, xmm4
+            jae .p3_x64_c1
+            mov byte [rsi + rax], 1
+            mov edx, 1
+        .p3_x64_c1:
+            mov rax, [rdi + 16]
+            mov eax, dword [rax + r10 * 4]
+            lea rcx, [rax + rax * 2]
+            shl rcx, 2
+            movss xmm3, xmm0
+            mulss xmm3, [r9 + rcx]
+            movss xmm5, xmm1
+            mulss xmm5, [r9 + rcx + 4]
+            addss xmm3, xmm5
+            movss xmm5, xmm2
+            mulss xmm5, [r9 + rcx + 8]
+            addss xmm3, xmm5
+            ucomiss xmm3, xmm4
+            jae .p3_x64_c2
+            mov byte [rsi + rax], 1
+            mov edx, 1
+        .p3_x64_c2:
+            mov rax, [rdi + 24]
+            mov eax, dword [rax + r10 * 4]
+            lea rcx, [rax + rax * 2]
+            shl rcx, 2
+            movss xmm3, xmm0
+            mulss xmm3, [r9 + rcx]
+            movss xmm5, xmm1
+            mulss xmm5, [r9 + rcx + 4]
+            addss xmm3, xmm5
+            movss xmm5, xmm2
+            mulss xmm5, [r9 + rcx + 8]
+            addss xmm3, xmm5
+            ucomiss xmm3, xmm4
+            jae .p3_x64_next
+            mov byte [rsi + rax], 1
+            mov edx, 1
+        .p3_x64_next:
+            add r8, 12
+            inc r10
+            jmp .p3_x64_loop
+        .p3_x64_done:
+            mov rax, rdx
+        elseif_arch aarch64
+            // x0 = args, x1 = ti0, x2 = ti1, x3 = ti2, x4 = fn_p, x5 = sn_p
+            // x6 = sharp_p, x7 = tc, x8 = ti, x9 = any_sharp
+            ldr x1, [x0, #8]
+            ldr x2, [x0, #16]
+            ldr x3, [x0, #24]
+            ldr x4, [x0, #32]
+            ldr x5, [x0, #40]
+            ldr x6, [x0, #48]
+            ldr x7, [x0, #64]
+            ldr w10, [x0, #72]
+            fmov s4, w10               // cos_half
+            mov x8, #0
+            mov x9, #0
+        .p3_a64_loop:
+            cmp x8, x7
+            b.hs .p3_a64_done
+            ldr s0, [x4, #0]
+            ldr s1, [x4, #4]
+            ldr s2, [x4, #8]
+            // i0
+            ldr w10, [x1, x8, lsl #2]
+            add x11, x10, x10, lsl #1
+            lsl x11, x11, #2
+            add x12, x5, x11
+            ldr s3, [x12, #0]
+            ldr s5, [x12, #4]
+            ldr s6, [x12, #8]
+            fmul s3, s0, s3
+            fmul s5, s1, s5
+            fadd s3, s3, s5
+            fmul s6, s2, s6
+            fadd s3, s3, s6
+            fcmp s3, s4
+            b.ge .p3_a64_c1
+            mov w12, #1
+            strb w12, [x6, x10]
+            mov x9, #1
+        .p3_a64_c1:
+            ldr w10, [x2, x8, lsl #2]
+            add x11, x10, x10, lsl #1
+            lsl x11, x11, #2
+            add x12, x5, x11
+            ldr s3, [x12, #0]
+            ldr s5, [x12, #4]
+            ldr s6, [x12, #8]
+            fmul s3, s0, s3
+            fmul s5, s1, s5
+            fadd s3, s3, s5
+            fmul s6, s2, s6
+            fadd s3, s3, s6
+            fcmp s3, s4
+            b.ge .p3_a64_c2
+            mov w12, #1
+            strb w12, [x6, x10]
+            mov x9, #1
+        .p3_a64_c2:
+            ldr w10, [x3, x8, lsl #2]
+            add x11, x10, x10, lsl #1
+            lsl x11, x11, #2
+            add x12, x5, x11
+            ldr s3, [x12, #0]
+            ldr s5, [x12, #4]
+            ldr s6, [x12, #8]
+            fmul s3, s0, s3
+            fmul s5, s1, s5
+            fadd s3, s3, s5
+            fmul s6, s2, s6
+            fadd s3, s3, s6
+            fcmp s3, s4
+            b.ge .p3_a64_next
+            mov w12, #1
+            strb w12, [x6, x10]
+            mov x9, #1
+        .p3_a64_next:
+            add x4, x4, #12
+            add x8, x8, #1
+            b .p3_a64_loop
+        .p3_a64_done:
+            mov x0, x9
+        end
+    ]=]
+    return res
+end
+
+// Fast indexed path for smooth_angle > 0.0, !corner_uv, !has_skin.
+function glb_write_mesh_indexed(
+    ctx: *const GlbCtx,
+    m: *const RegiEditMesh,
+    ex: *const RegiMeshExtra,
+    info: *GlbMeshInfo,
+    bin_cursor: *u64,
+    smooth_angle: f64
+): i64
+    local vc: u32 = m.vert_count
+    local tc: u32 = m.tri_count
+    local vc_s: usize = vc as usize
+    local tc_s: usize = tc as usize
+    local vx: *const f64 = m.verts_x as *const f64
+    local vy: *const f64 = m.verts_y as *const f64
+    local vz: *const f64 = m.verts_z as *const f64
+    local ti0: *const u32 = m.tris_i0 as *const u32
+    local ti1: *const u32 = m.tris_i1 as *const u32
+    local ti2: *const u32 = m.tris_i2 as *const u32
+    local has_uv: bool = info.has_uv ~= 0
+    local uv_u_p: *const f32 = ex.uv_u as *const f32
+    local uv_v_p: *const f32 = ex.uv_v as *const f32
+    local uv_max: u64 = vc as u64
+    if ex.vert_count > 0 then
+        local ex_vc: u64 = ex.vert_count as u64
+        if ex_vc < uv_max then uv_max = ex_vc end
+    end
+
+    local bin_p: *u8 = ctx.bin_p
+    local bin_cap: u64 = ctx.bin_len
+    local pos_base_off: u64 = bin_cursor.*
+    if pos_base_off > bin_cap or (vc as u64) * 12 > bin_cap - pos_base_off then
+        return REGI_ERR_CAP
+    end
+    local pos_base: *f32 = ((bin_p as usize) + (pos_base_off as usize)) as *f32
+
+    // Pass 0: convert vc vertex positions ONCE to packed Y-up f32[3] directly into bin_p + bin_cursor,
+    // computing exact f32 bbox in registers (0 function calls, already in-place for Case A!).
+    local minx: f32 = 3.4028234e38 as f32
+    local miny: f32 = 3.4028234e38 as f32
+    local minz: f32 = 3.4028234e38 as f32
+    local maxx: f32 = -3.4028234e38 as f32
+    local maxy: f32 = -3.4028234e38 as f32
+    local maxz: f32 = -3.4028234e38 as f32
+    local vi: u32 = 0
+    while vi < vc do
+        local x: f64 = vx[vi]
+        local y: f64 = vy[vi]
+        local z: f64 = vz[vi]
+        local px: f32 = 0.0 as f32
+        local py: f32 = 0.0 as f32
+        local pz: f32 = 0.0 as f32
+        if x >= -3.4028234e38 and x <= 3.4028234e38 then px = (x as f32) + (0.0 as f32) end
+        if z >= -3.4028234e38 and z <= 3.4028234e38 then py = (z as f32) + (0.0 as f32) end
+        local ny_d: f64 = 0.0 - y
+        if ny_d >= -3.4028234e38 and ny_d <= 3.4028234e38 then pz = (ny_d as f32) + (0.0 as f32) end
+        local o3: usize = (vi as usize) * 3
+        pos_base[o3 + 0] = px
+        pos_base[o3 + 1] = py
+        pos_base[o3 + 2] = pz
+        if px < minx then minx = px end
+        if py < miny then miny = py end
+        if pz < minz then minz = pz end
+        if px > maxx then maxx = px end
+        if py > maxy then maxy = py end
+        if pz > maxz then maxz = pz end
+        vi += 1
+    end
+
+    // Single consolidated scratch allocation for Pass 1..3 (zeroed by anonymous mmap)
+    local off_fn: usize = 0
+    local off_sn: usize = (tc_s * 12 + 15) & (~(15 as usize))
+    local off_sharp: usize = off_sn + ((vc_s * 12 + 15) & (~(15 as usize)))
+    local slab_bytes: usize = off_sharp + vc_s + 16
+    local slab_sz: usize = 0
+    local slab_p: *u8 = alloc_dyn(slab_bytes as u64, &slab_sz)
+    if slab_p == (0 as *u8) then return REGI_ERR_OOM end
+    defer free_buf_if(slab_p, slab_sz)
+
+    local fn: *f32 = (slab_p as usize + off_fn) as *f32
+    local sn: *f32 = (slab_p as usize + off_sn) as *f32
+    local is_sharp: *u8 = (slab_p as usize + off_sharp) as *u8
+
+    // Pass 1..3 via register-resident portable kernels (zero stack spills!)
+    local fpa: FastPassArgs
+    fpa.pos = pos_base as u64
+    fpa.ti0 = ti0 as u64
+    fpa.ti1 = ti1 as u64
+    fpa.ti2 = ti2 as u64
+    fpa.fn_p = fn as u64
+    fpa.sn_p = sn as u64
+    fpa.sharp_p = is_sharp as u64
+    fpa.vc = vc as u64
+    fpa.tc = tc as u64
+    fpa.cos_bits = 0
+
+    local p1_flags: u64 = fast_pass1_face_normals(&fpa)
+    if (p1_flags & 2) ~= 0 then return 1 end
+    local any_sharp: u32 = (p1_flags & 1) as u32
+
+    fast_pass2_norm_sn(sn, vc as u64)
+
+    local angle_c: f64 = clamp_f64(smooth_angle, 0.0, 180.0)
+    if angle_c < 179.999 then
+        local cos_half: f32 = (f64_cos(angle_c * 0.5 * DEG2RAD_F64) + 1.0e-5) as f32
+        local ch_p: *const u32 = (&cos_half as *const u8) as *const u32
+        fpa.cos_bits = ch_p.* as u64
+        if fast_pass3_check_sharp(&fpa) ~= 0 then
+            any_sharp = 1
+        end
+    end
+
+    local ti: u32 = 0
+    local idx_cnt: u64 = (tc as u64) * 3
+
+    // ---- Case A: 100% smooth mesh — POS is ALREADY in-place at bin_p + pos_base_off! ----
+    if any_sharp == 0 then
+        local rrc: i64 = reserve_mesh_bin(info, bin_p, bin_cursor, vc as u64, idx_cnt, bin_cap)
+        if rrc ~= REGI_OK then return rrc end
+
+        local nrm_out: *u8 = ((bin_p as usize) + (info.nrm_off as usize)) as *u8
+        local uv_out: *f32 = ((bin_p as usize) + (info.uv_off as usize)) as *f32
+        local idx16_out: *u16 = ((bin_p as usize) + (info.idx_off as usize)) as *u16
+        local idx32_out: *u32 = ((bin_p as usize) + (info.idx_off as usize)) as *u32
+
+        // Normals are already normalized Y-up f32[3] in sn!
+        local _cn = smem.copy(nrm_out, sn as *const u8, vc_s * 12)
+
+        if has_uv then
+            vi = 0
+            while vi < vc do
+                local uu: f32 = 0.0 as f32
+                local vv: f32 = 1.0 as f32
+                if (vi as u64) < uv_max then
+                    uu = safe_f32_from_f32(uv_u_p[vi])
+                    local dv: f32 = safe_f32_from_f32(uv_v_p[vi])
+                    vv = safe_f32_from_f32((1.0 as f32) - dv)
+                end
+                local o2: usize = (vi as usize) * 2
+                uv_out[o2 + 0] = uu
+                uv_out[o2 + 1] = vv
+                vi += 1
+            end
+        end
+
+        if info.idx_is16 ~= 0 then
+            ti = 0
+            while ti < tc do
+                local io: usize = (ti as usize) * 3
+                idx16_out[io + 0] = ti0[ti] as u16
+                idx16_out[io + 1] = ti1[ti] as u16
+                idx16_out[io + 2] = ti2[ti] as u16
+                ti += 1
+            end
+        else
+            ti = 0
+            while ti < tc do
+                local io: usize = (ti as usize) * 3
+                idx32_out[io + 0] = ti0[ti]
+                idx32_out[io + 1] = ti1[ti]
+                idx32_out[io + 2] = ti2[ti]
+                ti += 1
+            end
+        end
+
+        info.min_x = minx as f64
+        info.min_y = miny as f64
+        info.min_z = minz as f64
+        info.max_x = maxx as f64
+        info.max_y = maxy as f64
+        info.max_z = maxz as f64
+        return REGI_OK
+    end
+
+    // ---- Case B: Mixed smooth + sharp mesh — share smooth verts, split ONLY sharp corners ----
+    local off_vmap: usize = 0
+    local off_counts: usize = (vc_s * 4 + 7) & (~(7 as usize))
+    local off_offsets: usize = off_counts + ((vc_s * 4 + 7) & (~(7 as usize)))
+    local off_cursor: usize = off_offsets + (vc_s + 1) * 8
+    local off_inc: usize = off_cursor + vc_s * 8
+    local csr_bytes: usize = off_inc + tc_s * 12 + 16
+    local csr_sz: usize = 0
+    local csr_p: *u8 = alloc_dyn(csr_bytes as u64, &csr_sz)
+    if csr_p == (0 as *u8) then return REGI_ERR_OOM end
+    defer free_buf_if(csr_p, csr_sz)
+
+    local vmap: *u32 = (csr_p as usize + off_vmap) as *u32
+    local counts: *u32 = (csr_p as usize + off_counts) as *u32
+    local offsets: *u64 = (csr_p as usize + off_offsets) as *u64
+    local cursor: *u64 = (csr_p as usize + off_cursor) as *u64
+    local inc: *u32 = (csr_p as usize + off_inc) as *u32
+
+    // Assign compact output vertex IDs to smooth vertices
+    local smooth_count: u32 = 0
+    vi = 0
+    while vi < vc do
+        if is_sharp[vi] == 0 then
+            vmap[vi] = smooth_count
+            smooth_count += 1
+        else
+            vmap[vi] = 0xFFFFFFFF
+        end
+        vi += 1
+    end
+
+    // Count sharp corners and sharp-only incident triangles
+    local sharp_corners: u64 = 0
+    ti = 0
+    while ti < tc do
+        local i0: u32 = ti0[ti]
+        local i1: u32 = ti1[ti]
+        local i2: u32 = ti2[ti]
+        if is_sharp[i0] ~= 0 then
+            sharp_corners += 1
+            counts[i0] = counts[i0] + 1
+        end
+        if is_sharp[i1] ~= 0 then
+            sharp_corners += 1
+            if i1 ~= i0 then counts[i1] = counts[i1] + 1 end
+        end
+        if is_sharp[i2] ~= 0 then
+            sharp_corners += 1
+            if i2 ~= i0 and i2 ~= i1 then counts[i2] = counts[i2] + 1 end
+        end
+        ti += 1
+    end
+
+    // Prefix sum sharp-only CSR offsets
+    offsets[0] = 0
+    vi = 0
+    while vi < vc do
+        local cvi: u64 = counts[vi] as u64
+        offsets[(vi as usize) + 1] = offsets[vi as usize] + cvi
+        cursor[vi] = offsets[vi as usize]
+        vi += 1
+    end
+
+    // Fill sharp-only incident triangle lists
+    ti = 0
+    while ti < tc do
+        local i0: u32 = ti0[ti]
+        local i1: u32 = ti1[ti]
+        local i2: u32 = ti2[ti]
+        if is_sharp[i0] ~= 0 then
+            local p0: u64 = cursor[i0]
+            inc[p0 as usize] = ti
+            cursor[i0] = p0 + 1
+        end
+        if is_sharp[i1] ~= 0 and i1 ~= i0 then
+            local p1: u64 = cursor[i1]
+            inc[p1 as usize] = ti
+            cursor[i1] = p1 + 1
+        end
+        if is_sharp[i2] ~= 0 and i2 ~= i0 and i2 ~= i1 then
+            local p2: u64 = cursor[i2]
+            inc[p2 as usize] = ti
+            cursor[i2] = p2 + 1
+        end
+        ti += 1
+    end
+
+    local out_vc: u64 = (smooth_count as u64) + sharp_corners
+    local rrc2: i64 = reserve_mesh_bin(info, bin_p, bin_cursor, out_vc, idx_cnt, bin_cap)
+    if rrc2 ~= REGI_OK then return rrc2 end
+
+    local pos_out2: *f32 = ((bin_p as usize) + (info.pos_off as usize)) as *f32
+    local nrm_out2: *f32 = ((bin_p as usize) + (info.nrm_off as usize)) as *f32
+    local uv_out2: *f32 = ((bin_p as usize) + (info.uv_off as usize)) as *f32
+    local idx16_out2: *u16 = ((bin_p as usize) + (info.idx_off as usize)) as *u16
+    local idx32_out2: *u32 = ((bin_p as usize) + (info.idx_off as usize)) as *u32
+
+    local minx2: f32 = 3.4028234e38 as f32
+    local miny2: f32 = 3.4028234e38 as f32
+    local minz2: f32 = 3.4028234e38 as f32
+    local maxx2: f32 = -3.4028234e38 as f32
+    local maxy2: f32 = -3.4028234e38 as f32
+    local maxz2: f32 = -3.4028234e38 as f32
+
+    // Emit smooth vertices [0 .. smooth_count - 1]
+    vi = 0
+    while vi < vc do
+        if is_sharp[vi] == 0 then
+            local ov: usize = vmap[vi] as usize
+            local px: f32 = safe_f32(vx[vi])
+            local py: f32 = safe_f32(vz[vi])
+            local pz: f32 = safe_f32(0.0 - vy[vi])
+            local o3: usize = ov * 3
+            pos_out2[o3 + 0] = px
+            pos_out2[o3 + 1] = py
+            pos_out2[o3 + 2] = pz
+            if px < minx2 then minx2 = px end
+            if py < miny2 then miny2 = py end
+            if pz < minz2 then minz2 = pz end
+            if px > maxx2 then maxx2 = px end
+            if py > maxy2 then maxy2 = py end
+            if pz > maxz2 then maxz2 = pz end
+
+            local so: usize = (vi as usize) * 3
+            nrm_out2[o3 + 0] = sn[so + 0]
+            nrm_out2[o3 + 1] = sn[so + 1]
+            nrm_out2[o3 + 2] = sn[so + 2]
+
+            if has_uv then
+                local uu: f32 = 0.0 as f32
+                local vv: f32 = 1.0 as f32
+                if (vi as u64) < uv_max then
+                    uu = safe_f32_from_f32(uv_u_p[vi])
+                    local dv: f32 = safe_f32_from_f32(uv_v_p[vi])
+                    vv = safe_f32_from_f32((1.0 as f32) - dv)
+                end
+                local o2: usize = ov * 2
+                uv_out2[o2 + 0] = uu
+                uv_out2[o2 + 1] = vv
+            end
+        end
+        vi += 1
+    end
+
+    // Emit indices + crease-split sharp corners [smooth_count .. out_vc - 1]
+    local cos_thresh_d: f64 = f64_cos(angle_c * DEG2RAD_F64)
+    if cos_thresh_d > 1.0 then cos_thresh_d = 1.0 end
+    if cos_thresh_d < -1.0 then cos_thresh_d = -1.0 end
+    local cos_thresh: f32 = cos_thresh_d as f32
+
+    local next_ov: u32 = smooth_count
+    local idx_is16_b: bool = info.idx_is16 ~= 0
+    ti = 0
+    while ti < tc do
+        local i0: u32 = ti0[ti]
+        local i1: u32 = ti1[ti]
+        local i2: u32 = ti2[ti]
+        local foff: usize = (ti as usize) * 3
+        local fnx: f32 = fn[foff + 0]
+        local fny: f32 = fn[foff + 1]
+        local fnz: f32 = fn[foff + 2]
+        local has_fn: bool = (fnx * fnx + fny * fny + fnz * fnz) > (0.25 as f32)
+        local io_base: usize = (ti as usize) * 3
+
+        local c: u32 = 0
+        while c < 3 do
+            local vid: u32 = i0
+            if c == 1 then vid = i1
+            elseif c == 2 then vid = i2 end
+
+            local ov: u32 = 0
+            if is_sharp[vid] == 0 then
+                ov = vmap[vid]
+            else
+                ov = next_ov
+                next_ov += 1
+                local ov_s: usize = ov as usize
+                local o3: usize = ov_s * 3
+
+                local px: f32 = safe_f32(vx[vid])
+                local py: f32 = safe_f32(vz[vid])
+                local pz: f32 = safe_f32(0.0 - vy[vid])
+                pos_out2[o3 + 0] = px
+                pos_out2[o3 + 1] = py
+                pos_out2[o3 + 2] = pz
+                if px < minx2 then minx2 = px end
+                if py < miny2 then miny2 = py end
+                if pz < minz2 then minz2 = pz end
+                if px > maxx2 then maxx2 = px end
+                if py > maxy2 then maxy2 = py end
+                if pz > maxz2 then maxz2 = pz end
+
+                if has_uv then
+                    local uu: f32 = 0.0 as f32
+                    local vv: f32 = 1.0 as f32
+                    if (vid as u64) < uv_max then
+                        uu = safe_f32_from_f32(uv_u_p[vid])
+                        local dv: f32 = safe_f32_from_f32(uv_v_p[vid])
+                        vv = safe_f32_from_f32((1.0 as f32) - dv)
+                    end
+                    local o2: usize = ov_s * 2
+                    uv_out2[o2 + 0] = uu
+                    uv_out2[o2 + 1] = vv
+                end
+
+                local gx: f32 = 0.0 as f32
+                local gy: f32 = 1.0 as f32
+                local gz: f32 = 0.0 as f32
+                if has_fn then
+                    local sx: f32 = 0.0 as f32
+                    local sy: f32 = 0.0 as f32
+                    local sz: f32 = 0.0 as f32
+                    local j: u64 = offsets[vid as usize]
+                    local jend: u64 = offsets[(vid as usize) + 1]
+                    while j < jend do
+                        local gt: u32 = inc[j as usize]
+                        local goff: usize = (gt as usize) * 3
+                        local gnx: f32 = fn[goff + 0]
+                        local gny: f32 = fn[goff + 1]
+                        local gnz: f32 = fn[goff + 2]
+                        local glen2: f32 = gnx * gnx + gny * gny + gnz * gnz
+                        if glen2 > (0.25 as f32) then
+                            local dot: f32 = fnx * gnx + fny * gny + fnz * gnz
+                            if gt == ti or dot >= cos_thresh then
+                                sx += gnx
+                                sy += gny
+                                sz += gnz
+                            end
+                        end
+                        j += 1
+                    end
+                    local sxd: f64 = sx as f64
+                    local syd: f64 = sy as f64
+                    local szd: f64 = sz as f64
+                    local sl2: f64 = sxd * sxd + syd * syd + szd * szd
+                    if sl2 > 1.0e-12 then
+                        local sl: f64 = 0.0
+                        asm portable (
+                            in(sq_in3 = sl2 @ abi.arg0),
+                            out(sq_out3 = sl @ abi.ret0),
+                            clobber(abi.arg0, abi.ret0, abi.farg0, flags)
+                        ) [=[
+                            if_arch aarch64
+                                fmov d0, @sq_in3
+                                fsqrt d0, d0
+                                fmov @sq_out3, d0
+                            elseif_arch x86_64
+                                movq xmm0, @sq_in3
+                                sqrtsd xmm0, xmm0
+                                movq @sq_out3, xmm0
+                            end
+                        ]=]
+                        local inv: f32 = (1.0 / sl) as f32
+                        gx = sx * inv + (0.0 as f32)
+                        gy = sy * inv + (0.0 as f32)
+                        gz = sz * inv + (0.0 as f32)
+                    else
+                        gx = fnx + (0.0 as f32)
+                        gy = fny + (0.0 as f32)
+                        gz = fnz + (0.0 as f32)
+                    end
+                end
+                nrm_out2[o3 + 0] = gx
+                nrm_out2[o3 + 1] = gy
+                nrm_out2[o3 + 2] = gz
+            end
+
+            if idx_is16_b then
+                idx16_out2[io_base + (c as usize)] = ov as u16
+            else
+                idx32_out2[io_base + (c as usize)] = ov
+            end
+            c += 1
+        end
+        ti += 1
+    end
+
+    info.min_x = minx2 as f64
+    info.min_y = miny2 as f64
+    info.min_z = minz2 as f64
+    info.max_x = maxx2 as f64
+    info.max_y = maxy2 as f64
+    info.max_z = maxz2 as f64
+    return REGI_OK
+end
 
 function glb_write_bin(ctx: *GlbCtx): i64
+    local bin_cursor: u64 = 0
     local mi: u64 = 0
     while mi < ctx.mesh_count do
-        local info: *const GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *const GlbMeshInfo
+        local info: *GlbMeshInfo = ((ctx.meta_p as usize) + (mi as usize) * sizeof(GlbMeshInfo)) as *GlbMeshInfo
         if info.active ~= 0 then
             local m: RegiEditMesh
             read_mesh(ctx, mi, &m)
@@ -1047,6 +2133,7 @@ function glb_write_bin(ctx: *GlbCtx): i64
             local tc: u64 = m.tri_count as u64
             local has_uv: bool = info.has_uv ~= 0
             local corner_uv: bool = (m.flags & MESH_FLAG_CORNER_UV) ~= 0
+            local has_skin: bool = has_ex and ex.joint_count > 0 and ex.joints ~= 0 and ex.weights ~= 0
 
             local smooth_angle: f64 = 0.0
             if ctx.mat_exts ~= (0 as *const GlbMatExtDesc) then
@@ -1055,114 +2142,131 @@ function glb_write_bin(ctx: *GlbCtx): i64
                 smooth_angle = clean_f64(ext.smooth_angle_deg)
             end
 
-            local vx: *const f64 = m.verts_x as *const f64
-            local vy: *const f64 = m.verts_y as *const f64
-            local vz: *const f64 = m.verts_z as *const f64
-            local ti0: *const u32 = m.tris_i0 as *const u32
-            local ti1: *const u32 = m.tris_i1 as *const u32
-            local ti2: *const u32 = m.tris_i2 as *const u32
-
-            local uv_u_p: *const f32 = ex.uv_u as *const f32
-            local uv_v_p: *const f32 = ex.uv_v as *const f32
-            local uv_max: u64 = vc
-            if corner_uv then uv_max = tc * 3 end
-            if has_ex and ex.vert_count > 0 then
-                local ex_vc: u64 = ex.vert_count as u64
-                if ex_vc < uv_max then uv_max = ex_vc end
+            local handled: bool = false
+            if smooth_angle > 0.0 and (not corner_uv) and (not has_skin) then
+                local irc: i64 = glb_write_mesh_indexed(ctx, &m, &ex, info, &bin_cursor, smooth_angle)
+                if irc == REGI_OK then
+                    handled = true
+                elseif irc < 0 then
+                    return irc
+                end
             end
 
-            local pos_out: *f32 = ((ctx.bin_p as usize) + (info.pos_off as usize)) as *f32
-            local uv_out: *f32 = ((ctx.bin_p as usize) + (info.uv_off as usize)) as *f32
-            local idx16_out: *u16 = ((ctx.bin_p as usize) + (info.idx_off as usize)) as *u16
-            local idx32_out: *u32 = ((ctx.bin_p as usize) + (info.idx_off as usize)) as *u32
+            if not handled then
+                local evc: u64 = tc * 3
+                local rrc: i64 = reserve_mesh_bin(info, ctx.bin_p, &bin_cursor, evc, evc, ctx.bin_len)
+                if rrc ~= REGI_OK then return rrc end
 
-            local bbmin: [6]f64
-            bbmin[0] = 1.0e300
-            bbmin[1] = 1.0e300
-            bbmin[2] = 1.0e300
-            bbmin[3] = -1.0e300
-            bbmin[4] = -1.0e300
-            bbmin[5] = -1.0e300
+                local vx: *const f64 = m.verts_x as *const f64
+                local vy: *const f64 = m.verts_y as *const f64
+                local vz: *const f64 = m.verts_z as *const f64
+                local ti0: *const u32 = m.tris_i0 as *const u32
+                local ti1: *const u32 = m.tris_i1 as *const u32
+                local ti2: *const u32 = m.tris_i2 as *const u32
 
-            local ti: u64 = 0
-            while ti < tc do
-                local i0v: u32 = ti0[ti as usize]
-                local i1v: u32 = ti1[ti as usize]
-                local i2v: u32 = ti2[ti as usize]
-                local ev_base: u64 = ti * 3
-                local c: u64 = 0
-                while c < 3 do
-                    local vid: u64 = i0v as u64
-                    if c == 1 then vid = i1v as u64
-                    elseif c == 2 then vid = i2v as u64 end
-                    local px: f32 = 0.0
-                    local py: f32 = 0.0
-                    local pz: f32 = 0.0
-                    local uu: f32 = 0.0
-                    local vv: f32 = 1.0
-                    if vid < vc then
-                        local x: f64 = clean_f64(vx[vid as usize])
-                        local y: f64 = clean_f64(vy[vid as usize])
-                        local z: f64 = clean_f64(vz[vid as usize])
-                        local fx: f32 = safe_f32(x)
-                        local fy: f32 = safe_f32(y)
-                        local fz: f32 = safe_f32(z)
-                        px = fx
-                        py = fz
-                        pz = safe_f32(0.0 - (fy as f64))
-                        if has_uv then
-                            local uv_idx: u64 = vid
-                            if corner_uv then uv_idx = ev_base + c end
-                            if uv_idx < uv_max then
-                                local du: f32 = uv_u_p[uv_idx as usize]
-                                local dv: f32 = uv_v_p[uv_idx as usize]
-                                uu = safe_f32(clean_f64(du as f64))
-                                vv = safe_f32(1.0 - clean_f64(dv as f64))
+                local uv_u_p: *const f32 = ex.uv_u as *const f32
+                local uv_v_p: *const f32 = ex.uv_v as *const f32
+                local uv_max: u64 = vc
+                if corner_uv then uv_max = evc end
+                if has_ex and ex.vert_count > 0 then
+                    local ex_vc: u64 = ex.vert_count as u64
+                    if ex_vc < uv_max then uv_max = ex_vc end
+                end
+
+                local pos_out: *f32 = ((ctx.bin_p as usize) + (info.pos_off as usize)) as *f32
+                local uv_out: *f32 = ((ctx.bin_p as usize) + (info.uv_off as usize)) as *f32
+                local idx16_out: *u16 = ((ctx.bin_p as usize) + (info.idx_off as usize)) as *u16
+                local idx32_out: *u32 = ((ctx.bin_p as usize) + (info.idx_off as usize)) as *u32
+                local idx_is16_b: bool = info.idx_is16 ~= 0
+
+                local minx: f32 = 3.4028234e38 as f32
+                local miny: f32 = 3.4028234e38 as f32
+                local minz: f32 = 3.4028234e38 as f32
+                local maxx: f32 = -3.4028234e38 as f32
+                local maxy: f32 = -3.4028234e38 as f32
+                local maxz: f32 = -3.4028234e38 as f32
+
+                local ti: u64 = 0
+                while ti < tc do
+                    local i0v: u32 = ti0[ti as usize]
+                    local i1v: u32 = ti1[ti as usize]
+                    local i2v: u32 = ti2[ti as usize]
+                    local ev_base: u64 = ti * 3
+                    local c: u64 = 0
+                    while c < 3 do
+                        local vid: u64 = i0v as u64
+                        if c == 1 then vid = i1v as u64
+                        elseif c == 2 then vid = i2v as u64 end
+                        local px: f32 = 0.0 as f32
+                        local py: f32 = 0.0 as f32
+                        local pz: f32 = 0.0 as f32
+                        local uu: f32 = 0.0 as f32
+                        local vv: f32 = 1.0 as f32
+                        if vid < vc then
+                            px = safe_f32(vx[vid as usize])
+                            py = safe_f32(vz[vid as usize])
+                            pz = safe_f32(0.0 - vy[vid as usize])
+                            if has_uv then
+                                local uv_idx: u64 = vid
+                                if corner_uv then uv_idx = ev_base + c end
+                                if uv_idx < uv_max then
+                                    uu = safe_f32_from_f32(uv_u_p[uv_idx as usize])
+                                    local dv: f32 = safe_f32_from_f32(uv_v_p[uv_idx as usize])
+                                    vv = safe_f32_from_f32((1.0 as f32) - dv)
+                                end
                             end
                         end
+                        local ev: u64 = ev_base + c
+                        local o3: usize = (ev as usize) * 3
+                        pos_out[o3 + 0] = px
+                        pos_out[o3 + 1] = py
+                        pos_out[o3 + 2] = pz
+                        if has_uv then
+                            local o2: usize = (ev as usize) * 2
+                            uv_out[o2 + 0] = uu
+                            uv_out[o2 + 1] = vv
+                        end
+                        if idx_is16_b then
+                            idx16_out[ev as usize] = ev as u16
+                        else
+                            idx32_out[ev as usize] = ev as u32
+                        end
+                        if px < minx then minx = px end
+                        if py < miny then miny = py end
+                        if pz < minz then minz = pz end
+                        if px > maxx then maxx = px end
+                        if py > maxy then maxy = py end
+                        if pz > maxz then maxz = pz end
+                        c += 1
                     end
-                    local ev: u64 = ev_base + c
-                    local o3: usize = (ev as usize) * 3
-                    pos_out[o3 + 0] = px
-                    pos_out[o3 + 1] = py
-                    pos_out[o3 + 2] = pz
-                    if has_uv then
-                        local o2: usize = (ev as usize) * 2
-                        uv_out[o2 + 0] = uu
-                        uv_out[o2 + 1] = vv
-                    end
-                    if info.idx_is16 ~= 0 then
-                        idx16_out[ev as usize] = ev as u16
-                    else
-                        idx32_out[ev as usize] = ev as u32
-                    end
-                    bbox_add(&bbmin[0], px as f64, py as f64, pz as f64)
-                    c += 1
+                    ti += 1
                 end
-                ti += 1
-            end
 
-            local infom: GlbMeshInfo
-            local _pr = smem.copy((&infom) as *u8, info as *const u8, sizeof(GlbMeshInfo))
-            infom.min_x = bbmin[0]
-            infom.min_y = bbmin[1]
-            infom.min_z = bbmin[2]
-            infom.max_x = bbmin[3]
-            infom.max_y = bbmin[4]
-            infom.max_z = bbmin[5]
-            local _pw = smem.copy(info as *u8, (&infom) as *const u8, sizeof(GlbMeshInfo))
+                info.min_x = minx as f64
+                info.min_y = miny as f64
+                info.min_z = minz as f64
+                info.max_x = maxx as f64
+                info.max_y = maxy as f64
+                info.max_z = maxz as f64
 
-            local nrm_out: *u8 = ((ctx.bin_p as usize) + (info.nrm_off as usize)) as *u8
-            local nrc: i64 = REGI_OK
-            if smooth_angle > 0.0 then
-                nrc = write_smooth_normals(&m, nrm_out, smooth_angle)
-            else
-                nrc = write_flat_normals(&m, nrm_out)
+                local nrm_out: *u8 = ((ctx.bin_p as usize) + (info.nrm_off as usize)) as *u8
+                local nrc: i64 = REGI_OK
+                if smooth_angle > 0.0 then
+                    nrc = write_smooth_normals(&m, nrm_out, smooth_angle)
+                else
+                    nrc = write_flat_normals(&m, nrm_out)
+                end
+                if nrc ~= REGI_OK then return nrc end
             end
-            if nrc ~= REGI_OK then return nrc end
         end
         mi += 1
     end
+
+    local bl: u64 = (bin_cursor + 3) & (~(3 as u64))
+    if bl == 0 then bl = 4 end
+    if bl > GLB_MAX_LEN then return REGI_ERR_CAP end
+    ctx.bin_used = bin_cursor
+    ctx.bin_len = bl
     return REGI_OK
 end
 
@@ -1402,7 +2506,8 @@ function glb_write_json(ctx: *GlbCtx, jbb: *bb.ByteBuf): i64
 
             local tr: f64 = clamp_f64(clean_f64(ext.transmission), 0.0, 1.0)
             local ior: f64 = clean_f64(ext.ior)
-            if ior <= 0.0 then ior = 1.5 end
+            // KHR_materials_ior requires ior >= 1.0; use default 1.5 for unset/invalid.
+            if ior < 1.0 then ior = 1.5 end
             local cc: f64 = clamp_f64(clean_f64(ext.clearcoat), 0.0, 1.0)
             local ccr: f64 = clamp_f64(clean_f64(ext.clearcoat_rough), 0.0, 1.0)
             local shr: f64 = clamp_f64(clean_f64(ext.sheen_rgb[0]), 0.0, 1.0)
@@ -1550,7 +2655,7 @@ function glb_write_json(ctx: *GlbCtx, jbb: *bb.ByteBuf): i64
             else
                 jw_cstr(jbb, ",\"componentType\":5125,\"count\":\0")
             end
-            jw_dec(jbb, info.evc)
+            jw_dec(jbb, info.idx_cnt)
             jw_cstr(jbb, ",\"type\":\"SCALAR\"\0")
             jw_byte(jbb, 125)
             emit_idx += 1
@@ -1727,21 +2832,22 @@ function glb_assemble(ctx: *GlbCtx, outb: *bb.ByteBuf): i64
     if total > GLB_MAX_LEN - ctx.bin_len then return REGI_ERR_CAP end
     total += ctx.bin_len
     if total > GLB_MAX_LEN then return REGI_ERR_CAP end
+    local dst: *u8 = outb.data as *u8
+    local dst_cap: u64 = outb.cap
+    local owned_new: bool = false
+    local new_cap: u64 = 0
     if total > outb.cap then
         if (outb.flags & 2) == 0 then return REGI_ERR_CAP end
-        local new_cap: u64 = page_align(total as usize) as u64
+        new_cap = page_align(total as usize) as u64
         local nb: *u8 = vm.alloc_rw(new_cap as usize)
         if nb == nil then return REGI_ERR_OOM end
-        if (outb.flags & bb.FLAG_MMAP) ~= 0 and outb.data ~= 0 and outb.cap > 0 then
-            local _fr = vm.free(outb.data as *u8, outb.cap as usize)
-        end
-        outb.data = nb as u64
-        outb.cap = new_cap
-        outb.flags = outb.flags | bb.FLAG_MMAP
+        dst = nb
+        dst_cap = new_cap
+        owned_new = true
     end
 
     local ow: bb.ByteBuf
-    local _in = bb.init(&ow, outb.data as *u8, outb.cap as usize)
+    local _in = bb.init(&ow, dst, dst_cap as usize)
     local _p0 = bb.push_u32_le(&ow, GLB_MAGIC)
     local _p1 = bb.push_u32_le(&ow, GLB_VERSION)
     local _p2 = bb.push_u32_le(&ow, total as u32)
@@ -1751,7 +2857,21 @@ function glb_assemble(ctx: *GlbCtx, outb: *bb.ByteBuf): i64
     local _p6 = bb.push_u32_le(&ow, ctx.bin_len as u32)
     local _p7 = bb.push_u32_le(&ow, GLB_CHUNK_BIN)
     local _p8 = bb.push_bytes(&ow, ctx.bin_p, ctx.bin_len as usize)
-    if bb.error(&ow) ~= 0 then return REGI_ERR_CAP end
+    if bb.error(&ow) ~= 0 then
+        if owned_new then
+            local _fn = vm.free(dst, new_cap as usize)
+        end
+        return REGI_ERR_CAP
+    end
+
+    if owned_new then
+        if (outb.flags & bb.FLAG_MMAP) ~= 0 and outb.data ~= 0 and outb.cap > 0 then
+            local _fr = vm.free(outb.data as *u8, outb.cap as usize)
+        end
+        outb.data = dst as u64
+        outb.cap = new_cap
+        outb.flags = outb.flags | bb.FLAG_MMAP
+    end
     outb.len = total
     outb.err = 0
     return REGI_OK
@@ -1817,12 +2937,11 @@ export function export_glb_scene(desc_p: *const GlbSceneDesc, out_bb: *u8): i64
     ctx.json_p = json_p
     defer free_buf_if(json_p, ctx.json_sz)
 
-    // Allocate BIN scratch (exact size, min 4 zero bytes for empty scenes)
+    // Allocate BIN scratch (upper-bound anonymous mmap; pages are demand-zeroed lazily)
     local bin_p: *u8 = alloc_dyn(ctx.bin_len, &ctx.bin_sz)
     if bin_p == (0 as *u8) then return REGI_ERR_OOM end
     ctx.bin_p = bin_p
     defer free_buf_if(bin_p, ctx.bin_sz)
-    local _zb = smem.zero(bin_p, ctx.bin_len as usize)
 
     local bin_rc: i64 = glb_write_bin(&ctx)
     if bin_rc ~= REGI_OK then return bin_rc end

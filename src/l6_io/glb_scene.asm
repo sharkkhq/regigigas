@@ -204,6 +204,7 @@ struct GlbMeshInfo, layout=c
 	idx_is16: u32
 	orig_idx: u32
 	evc: u64
+	idx_cnt: u64
 	pos_off: u64
 	nrm_off: u64
 	uv_off: u64
@@ -226,33 +227,34 @@ struct GlbMeshInfo, layout=c
 	name_len: u32
 	_pad: u32
 end
-assert GlbMeshInfo.SIZE == 168
+assert GlbMeshInfo.SIZE == 176
 assert GlbMeshInfo.active == 0
 assert GlbMeshInfo.has_uv == 4
 assert GlbMeshInfo.idx_is16 == 8
 assert GlbMeshInfo.orig_idx == 12
 assert GlbMeshInfo.evc == 16
-assert GlbMeshInfo.pos_off == 24
-assert GlbMeshInfo.nrm_off == 32
-assert GlbMeshInfo.uv_off == 40
-assert GlbMeshInfo.idx_off == 48
-assert GlbMeshInfo.pos_len == 56
-assert GlbMeshInfo.nrm_len == 64
-assert GlbMeshInfo.uv_len == 72
-assert GlbMeshInfo.idx_len == 80
-assert GlbMeshInfo.acc_base == 88
-assert GlbMeshInfo.bv_base == 92
-assert GlbMeshInfo.mat_rgba == 96
-assert GlbMeshInfo.mat_mr == 100
-assert GlbMeshInfo.min_x == 104
-assert GlbMeshInfo.min_y == 112
-assert GlbMeshInfo.min_z == 120
-assert GlbMeshInfo.max_x == 128
-assert GlbMeshInfo.max_y == 136
-assert GlbMeshInfo.max_z == 144
-assert GlbMeshInfo.name_p == 152
-assert GlbMeshInfo.name_len == 160
-assert GlbMeshInfo._pad == 164
+assert GlbMeshInfo.idx_cnt == 24
+assert GlbMeshInfo.pos_off == 32
+assert GlbMeshInfo.nrm_off == 40
+assert GlbMeshInfo.uv_off == 48
+assert GlbMeshInfo.idx_off == 56
+assert GlbMeshInfo.pos_len == 64
+assert GlbMeshInfo.nrm_len == 72
+assert GlbMeshInfo.uv_len == 80
+assert GlbMeshInfo.idx_len == 88
+assert GlbMeshInfo.acc_base == 96
+assert GlbMeshInfo.bv_base == 100
+assert GlbMeshInfo.mat_rgba == 104
+assert GlbMeshInfo.mat_mr == 108
+assert GlbMeshInfo.min_x == 112
+assert GlbMeshInfo.min_y == 120
+assert GlbMeshInfo.min_z == 128
+assert GlbMeshInfo.max_x == 136
+assert GlbMeshInfo.max_y == 144
+assert GlbMeshInfo.max_z == 152
+assert GlbMeshInfo.name_p == 160
+assert GlbMeshInfo.name_len == 168
+assert GlbMeshInfo._pad == 172
 
 struct GlbCtx, layout=c
 	meshes: u64 // hydro: **const u8
@@ -328,18 +330,6 @@ contract bits_to_f64
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract f32_to_bits
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
-end
-contract bits_to_f32
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
-end
 contract f64_is_finite
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -365,6 +355,12 @@ contract clamp_f64
 	stack_net 0
 end
 contract safe_f32
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract safe_f32_from_f32
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -472,12 +468,6 @@ contract mat_ext_used_flags
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-contract bbox_add
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_net 0
-end
 contract quat_look_dir
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
@@ -507,6 +497,87 @@ contract glb_scan
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_net 0
+end
+if_arch x86
+	if_abi win64_x64
+		contract reserve_mesh_bin
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract reserve_mesh_bin
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	end
+else
+	contract reserve_mesh_bin
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+struct FastPassArgs, layout=c
+	pos: u64
+	ti0: u64
+	ti1: u64
+	ti2: u64
+	fn_p: u64
+	sn_p: u64
+	sharp_p: u64
+	vc: u64
+	tc: u64
+	cos_bits: u64
+end
+assert FastPassArgs.SIZE == 80
+assert FastPassArgs.pos == 0
+assert FastPassArgs.ti0 == 8
+assert FastPassArgs.ti1 == 16
+assert FastPassArgs.ti2 == 24
+assert FastPassArgs.fn_p == 32
+assert FastPassArgs.sn_p == 40
+assert FastPassArgs.sharp_p == 48
+assert FastPassArgs.vc == 56
+assert FastPassArgs.tc == 64
+assert FastPassArgs.cos_bits == 72
+
+contract fast_pass1_face_normals
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract fast_pass2_norm_sn
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract fast_pass3_check_sharp
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+if_abi win64_x64
+	contract glb_write_mesh_indexed
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract glb_write_mesh_indexed
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
 end
 contract glb_write_bin
 	inputs    abi.arg0
@@ -675,10 +746,10 @@ contract export_glb_scene
 	stack_net 0
 end
 region text
-// @hydro-local f64_to_bits x f64 glb_scene.hydro 242 3 2 0 8 7
-// @hydro-local f64_to_bits v f64 glb_scene.hydro 243 0 0 0 8 2
-// @hydro-local f64_to_bits p const*u64 glb_scene.hydro 244 2 3 0 8 6
-// @loc glb_scene.hydro:242
+// @hydro-local f64_to_bits x f64 glb_scene.hydro 243 3 2 0 8 7
+// @hydro-local f64_to_bits v f64 glb_scene.hydro 244 0 0 0 8 2
+// @hydro-local f64_to_bits p const*u64 glb_scene.hydro 245 2 3 0 8 6
+// @loc glb_scene.hydro:243
 align 4
 f64_to_bits:
 	do
@@ -692,7 +763,7 @@ f64_to_bits:
 			elseif_arch x86
 				movq xmm2, @a0
 			end
-			// @loc glb_scene.hydro:243
+			// @loc glb_scene.hydro:244
 			if_arch aarch64
 				fmov d0, d2
 			elseif_arch x86
@@ -704,10 +775,10 @@ f64_to_bits:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:244
+			// @loc glb_scene.hydro:245
 			addr_stack @t0, frame.l1
 			r_s8 := t0
-			// @loc glb_scene.hydro:245
+			// @loc glb_scene.hydro:246
 			t0 = mem64[r_s8]
 			r0 := t0
 			.L0:
@@ -715,10 +786,10 @@ f64_to_bits:
 		ret
 	end
 
-// @hydro-local bits_to_f64 b u64 glb_scene.hydro 248 2 0 0 8 7
-// @hydro-local bits_to_f64 v u64 glb_scene.hydro 249 0 0 0 8 2
-// @hydro-local bits_to_f64 p const*f64 glb_scene.hydro 250 2 3 0 8 6
-// @loc glb_scene.hydro:248
+// @hydro-local bits_to_f64 b u64 glb_scene.hydro 249 2 0 0 8 7
+// @hydro-local bits_to_f64 v u64 glb_scene.hydro 250 0 0 0 8 2
+// @hydro-local bits_to_f64 p const*f64 glb_scene.hydro 251 2 3 0 8 6
+// @loc glb_scene.hydro:249
 align 4
 bits_to_f64:
 	do
@@ -727,13 +798,13 @@ bits_to_f64:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 		frame locals(l1: u64), align 16
-			// @loc glb_scene.hydro:249
+			// @loc glb_scene.hydro:250
 			t0 := r_s5
 			mem64[stack + frame.l1] = t0
-			// @loc glb_scene.hydro:250
+			// @loc glb_scene.hydro:251
 			addr_stack @t0, frame.l1
 			r_s8 := t0
-			// @loc glb_scene.hydro:251
+			// @loc glb_scene.hydro:252
 			t0 = mem64[r_s8]
 			r0 := t0
 			.L1:
@@ -741,76 +812,9 @@ bits_to_f64:
 		ret
 	end
 
-// @hydro-local f32_to_bits x f32 glb_scene.hydro 254 3 2 0 4 7
-// @hydro-local f32_to_bits v f32 glb_scene.hydro 255 0 0 0 4 2
-// @hydro-local f32_to_bits p const*u32 glb_scene.hydro 256 2 3 0 8 6
-// @loc glb_scene.hydro:254
-align 4
-f32_to_bits:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s8 @ abi.arg3
-		frame locals(l1: u64), align 16
-			if_arch aarch64
-				fmov s2, @a0:32
-			elseif_arch x86
-				movd xmm2, @a0:32
-			end
-			// @loc glb_scene.hydro:255
-			if_arch aarch64
-				fmov s0, s2
-			elseif_arch x86
-				movss xmm0, xmm2
-			end
-			addr_stack @t1, frame.l1
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:256
-			addr_stack @t0, frame.l1
-			r_s8 := t0
-			// @loc glb_scene.hydro:257
-			t0 = mem32[r_s8]
-			r0 := t0
-			.L2:
-		end
-		ret
-	end
-
-// @hydro-local bits_to_f32 b u32 glb_scene.hydro 260 2 0 0 4 7
-// @hydro-local bits_to_f32 v u32 glb_scene.hydro 261 0 0 0 4 2
-// @hydro-local bits_to_f32 p const*f32 glb_scene.hydro 262 2 3 0 8 6
-// @loc glb_scene.hydro:260
-align 4
-bits_to_f32:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		frame locals(l1: u64), align 16
-			r_s5:32 := a0:32
-			// @loc glb_scene.hydro:261
-			t0 := r_s5
-			mem32[stack + frame.l1] = t0
-			// @loc glb_scene.hydro:262
-			addr_stack @t0, frame.l1
-			r_s8 := t0
-			// @loc glb_scene.hydro:263
-			t0 = mem32[r_s8]
-			r0 := t0
-			.L3:
-		end
-		ret
-	end
-
-// @hydro-local f64_is_finite x f64 glb_scene.hydro 266 1 1 0 8 7
-// @hydro-local f64_is_finite b u64 glb_scene.hydro 267 1 0 0 8 6
-// @loc glb_scene.hydro:266
+// @hydro-local f64_is_finite x f64 glb_scene.hydro 255 1 1 0 8 7
+// @hydro-local f64_is_finite b u64 glb_scene.hydro 256 1 0 0 8 6
+// @loc glb_scene.hydro:255
 align 4
 f64_is_finite:
 	do
@@ -820,12 +824,12 @@ f64_is_finite:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s1 := a0
-			// @loc glb_scene.hydro:267
+			// @loc glb_scene.hydro:256
 			a0 := r_s1
 			invoke f64_to_bits
 			t0 := r0
 			r_s0 := t0
-			// @loc glb_scene.hydro:268
+			// @loc glb_scene.hydro:257
 			t0 := r_s0
 			movi @t1, 9218868437227405312
 			t0 &= t1
@@ -839,13 +843,13 @@ f64_is_finite:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
-			.L4:
+			.L2:
 		end
 		ret
 	end
 
-// @hydro-local f64_abs x f64 glb_scene.hydro 271 1 0 0 8 7
-// @loc glb_scene.hydro:271
+// @hydro-local f64_abs x f64 glb_scene.hydro 260 1 0 0 8 7
+// @loc glb_scene.hydro:260
 align 4
 f64_abs:
 	do
@@ -855,7 +859,7 @@ f64_abs:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc glb_scene.hydro:272
+			// @loc glb_scene.hydro:261
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -863,13 +867,13 @@ f64_abs:
 			t0 &= t1
 			a0 := t0
 			invoke bits_to_f64
-			.L5:
+			.L3:
 		end
 		ret
 	end
 
-// @hydro-local clean_f64 x f64 glb_scene.hydro 275 1 0 0 8 7
-// @loc glb_scene.hydro:275
+// @hydro-local clean_f64 x f64 glb_scene.hydro 264 1 0 0 8 7
+// @loc glb_scene.hydro:264
 align 4
 clean_f64:
 	do
@@ -879,7 +883,7 @@ clean_f64:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc glb_scene.hydro:276
+			// @loc glb_scene.hydro:265
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -894,14 +898,14 @@ clean_f64:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L8:
+			.L6:
 			if t0 ~= 0 then
-				goto .L7
+				goto .L5
 			end
 			r0 = 0
-			goto .L6
-			.L7:
-			// @loc glb_scene.hydro:277
+			goto .L4
+			.L5:
+			// @loc glb_scene.hydro:266
 			t0 := r_s0
 			if_arch aarch64
 				fmov d0, @t0
@@ -915,26 +919,26 @@ clean_f64:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L9
+				b.ne .L7
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L9
-				jne .L9
+				jp .L7
+				jne .L7
 			end
 			r0 = 0
-			goto .L6
-			.L9:
-			// @loc glb_scene.hydro:278
+			goto .L4
+			.L7:
+			// @loc glb_scene.hydro:267
 			r0 := r_s0
-			.L6:
+			.L4:
 		end
 		ret
 	end
 
-// @hydro-local clamp_f64 v f64 glb_scene.hydro 281 3 2 0 8 7
-// @hydro-local clamp_f64 lo f64 glb_scene.hydro 281 3 3 0 8 7
-// @hydro-local clamp_f64 hi f64 glb_scene.hydro 281 3 4 0 8 7
-// @loc glb_scene.hydro:281
+// @hydro-local clamp_f64 v f64 glb_scene.hydro 270 3 2 0 8 7
+// @hydro-local clamp_f64 lo f64 glb_scene.hydro 270 3 3 0 8 7
+// @hydro-local clamp_f64 hi f64 glb_scene.hydro 270 3 4 0 8 7
+// @loc glb_scene.hydro:270
 align 4
 clamp_f64:
 	do
@@ -956,13 +960,13 @@ clamp_f64:
 		elseif_arch x86
 			movq xmm4, @a2
 		end
-		// @loc glb_scene.hydro:282
+		// @loc glb_scene.hydro:271
 		if_arch aarch64
 			fcmp d2, d3
-			b.pl .L11
+			b.pl .L9
 		elseif_arch x86
 			ucomisd xmm3, xmm2
-			jbe .L11
+			jbe .L9
 		end
 		if_arch aarch64
 			fmov @t0, d3
@@ -970,15 +974,15 @@ clamp_f64:
 			movq @t0, xmm3
 		end
 		r0 := t0
-		goto .L10
-		.L11:
-		// @loc glb_scene.hydro:283
+		goto .L8
+		.L9:
+		// @loc glb_scene.hydro:272
 		if_arch aarch64
 			fcmp d2, d4
-			b.le .L12
+			b.le .L10
 		elseif_arch x86
 			ucomisd xmm2, xmm4
-			jbe .L12
+			jbe .L10
 		end
 		if_arch aarch64
 			fmov @t0, d4
@@ -986,44 +990,314 @@ clamp_f64:
 			movq @t0, xmm4
 		end
 		r0 := t0
-		goto .L10
-		.L12:
-		// @loc glb_scene.hydro:284
+		goto .L8
+		.L10:
+		// @loc glb_scene.hydro:273
 		if_arch aarch64
 			fmov @t0, d2
 		elseif_arch x86
 			movq @t0, xmm2
 		end
 		r0 := t0
-		.L10:
+		.L8:
 		ret
 	end
 
-// @hydro-local safe_f32 x f64 glb_scene.hydro 287 1 2 0 8 7
-// @hydro-local safe_f32 cf f64 glb_scene.hydro 288 1 3 0 8 6
-// @hydro-local safe_f32 f f32 glb_scene.hydro 289 1 1 0 4 6
-// @hydro-local safe_f32 b u32 glb_scene.hydro 290 1 0 0 4 6
-// @loc glb_scene.hydro:287
+// @hydro-local safe_f32 x f64 glb_scene.hydro 276 3 2 0 8 7
+// @hydro-local safe_f32 f f32 glb_scene.hydro 278 3 3 0 4 6
+// @loc glb_scene.hydro:276
 align 4
 safe_f32:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			r_s2 := a0
-			// @loc glb_scene.hydro:288
-			a0 := r_s2
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L15
+		frame locals(e0: u64), align 16
+			if_arch aarch64
+				fmov d2, @a0
+			elseif_arch x86
+				movq xmm2, @a0
 			end
+			// @loc glb_scene.hydro:277
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.lt .L12
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jb .L12
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d2, d1
+				b.hi .L12
+			elseif_arch x86
+				ucomisd xmm1, xmm2
+				jb .L12
+			end
+			// @loc glb_scene.hydro:278
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s3, s0
+			elseif_arch x86
+				movss xmm3, xmm0
+			end
+			// @loc glb_scene.hydro:279
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s1, s3
+			elseif_arch x86
+				movss xmm1, xmm3
+			end
+			if_arch aarch64
+				fadd s0, s0, s1
+			elseif_arch x86
+				addss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0:32, s0
+			elseif_arch x86
+				movd @t0:32, xmm0
+			end
+			r0 := t0
+			goto .L11
+			.L12:
+			// @loc glb_scene.hydro:281
 			t0 = 0
-			goto .L14
-			.L15:
-			t0 := r_s2
+			if_arch aarch64
+				fmov d0, @t0
+				fcvt s0, d0
+				fmov @t0:32, s0
+			elseif_arch x86
+				movq xmm0, @t0
+				cvtsd2ss xmm0, xmm0
+				movd @t0:32, xmm0
+			end
+			r0 := t0
+			.L11:
+		end
+		ret
+	end
+
+// @hydro-local safe_f32_from_f32 x f32 glb_scene.hydro 284 3 2 0 4 7
+// @loc glb_scene.hydro:284
+align 4
+safe_f32_from_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame locals(e0: u64), align 16
+			if_arch aarch64
+				fmov s2, @a0:32
+			elseif_arch x86
+				movd xmm2, @a0:32
+			end
+			// @loc glb_scene.hydro:285
+			if_arch aarch64
+				fmov s0, s2
+			elseif_arch x86
+				movss xmm0, xmm2
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s1, s0
+			elseif_arch x86
+				movss xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.lt .L14
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jb .L14
+			end
+			if_arch aarch64
+				fmov s0, s2
+			elseif_arch x86
+				movss xmm0, xmm2
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s1, s0
+			elseif_arch x86
+				movss xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.hi .L14
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jb .L14
+			end
+			// @loc glb_scene.hydro:286
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s1, s2
+			elseif_arch x86
+				movss xmm1, xmm2
+			end
+			if_arch aarch64
+				fadd s0, s0, s1
+			elseif_arch x86
+				addss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0:32, s0
+			elseif_arch x86
+				movd @t0:32, xmm0
+			end
+			r0 := t0
+			goto .L13
+			.L14:
+			// @loc glb_scene.hydro:288
+			t0 = 0
+			if_arch aarch64
+				fmov d0, @t0
+				fcvt s0, d0
+				fmov @t0:32, s0
+			elseif_arch x86
+				movq xmm0, @t0
+				cvtsd2ss xmm0, xmm0
+				movd @t0:32, xmm0
+			end
+			r0 := t0
+			.L13:
+		end
+		ret
+	end
+
+// @hydro-local f64_sqrt xd f64 glb_scene.hydro 291 1 0 0 8 7
+// @hydro-local f64_sqrt res f64 glb_scene.hydro 295 1 1 0 8 6
+// @loc glb_scene.hydro:291
+align 4
+f64_sqrt:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.s0, abi.s1, align 16
+			r_s0 := a0
+			// @loc glb_scene.hydro:292
+			t0 := r_s0
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1036,109 +1310,83 @@ safe_f32:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L16
+				b.le .L17
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L16
-				jne .L16
+				jbe .L17
 			end
-			t0 = 0
-			goto .L14
-			.L16:
-			t0 := r_s2
-			.L14:
-			r_s3 := t0
-			// @loc glb_scene.hydro:289
-			t0 := r_s3
+			t0 := r_s0
 			if_arch aarch64
 				fmov d0, @t0
-				fcvt s0, d0
-				fmov @t0:32, s0
 			elseif_arch x86
 				movq xmm0, @t0
-				cvtsd2ss xmm0, xmm0
-				movd @t0:32, xmm0
 			end
-			r_s1 := t0
-			// @loc glb_scene.hydro:290
-			a0 := r_s1
-			invoke f32_to_bits
-			t0:32 := r0:32
-			r_s0 := t0
-			// @loc glb_scene.hydro:291
-			t0 := r_s0
-			movi @t1, 2139095040
-			t0:32 &= t1:32
-			movi @t1, 2139095040
-			if t0 == t1 then
-				r0 = 0
-				goto .L13
-			end
-			// @loc glb_scene.hydro:292
-			t0 := r_s1
+			movi @t0, 9218868437227405311
 			if_arch aarch64
-				fmov s0, @t0:32
+				fmov d1, @t0
 			elseif_arch x86
-				movd xmm0, @t0:32
+				movq xmm1, @t0
 			end
 			if_arch aarch64
-				fmov s1, wzr
+				fcmp d0, d1
+				b.ls .L16
 			elseif_arch x86
-				xorps xmm1, xmm1
+				ucomisd xmm1, xmm0
+				jae .L16
 			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.ne .L17
-			elseif_arch x86
-				ucomiss xmm0, xmm1
-				jp .L17
-				jne .L17
-			end
-			r0 = 0
-			goto .L13
 			.L17:
 			// @loc glb_scene.hydro:293
+			r0 = 0
+			goto .L15
+			.L16:
+			// @loc glb_scene.hydro:295
+			t0 = 0
+			r_s1 := t0
+			// @loc glb_scene.hydro:296
+			t0 := r_s0
+			a0 := t0
+			let v @ abi.arg0
+			let o @ abi.ret0
+
+			if_arch aarch64
+				fmov d0, @v
+				fsqrt d0, d0
+				fmov @o, d0
+			elseif_arch x86_64
+				movq xmm0, @v
+				sqrtsd xmm0, xmm0
+				movq @o, xmm0
+			end
+
+			t0 := r0
+			r_s1 := t0
+			// @loc glb_scene.hydro:311
 			r0 := r_s1
-			.L13:
+			.L15:
 		end
 		ret
 	end
 
-// @hydro-local f64_sqrt xd f64 glb_scene.hydro 296 1 2 0 8 7
-// @hydro-local f64_sqrt bits u64 glb_scene.hydro 300 1 0 0 8 6
-// @hydro-local f64_sqrt guess_bits u64 glb_scene.hydro 301 1 0 0 8 6
-// @hydro-local f64_sqrt g f64 glb_scene.hydro 302 1 1 0 8 6
-// @hydro-local f64_sqrt i u32 glb_scene.hydro 303 1 0 0 4 6
-// @loc glb_scene.hydro:296
+// @hydro-local f64_ln x f64 glb_scene.hydro 314 1 4 0 8 7
+// @hydro-local f64_ln bits u64 glb_scene.hydro 316 1 0 0 8 6
+// @hydro-local f64_ln e i64 glb_scene.hydro 317 0 0 0 8 2
+// @hydro-local f64_ln mbits u64 glb_scene.hydro 318 1 0 0 8 6
+// @hydro-local f64_ln m f64 glb_scene.hydro 319 1 1 0 8 6
+// @hydro-local f64_ln t f64 glb_scene.hydro 324 1 3 0 8 6
+// @hydro-local f64_ln t2 f64 glb_scene.hydro 325 1 2 0 8 6
+// @hydro-local f64_ln poly f64 glb_scene.hydro 326 0 0 8 8 2
+// @loc glb_scene.hydro:314
 align 4
-f64_sqrt:
+f64_ln:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-			r_s2 := a0
-			// @loc glb_scene.hydro:297
-			a0 := r_s2
-			invoke f64_to_bits
-			t0 := r0
-			movi @t1, 9218868437227405312
-			t0 &= t1
-			movi @t1, 9218868437227405312
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, ne
-			elseif_arch x86
-				cmp @t0, @t1
-				setne r10b
-				movzx @t0:32, r10b
-			end
-			.L21:
-			if t0 == 0 then
-				goto .L20
-			end
-			t0 := r_s2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l7: u64), align 16
+			r_s4 := a0
+			// @loc glb_scene.hydro:315
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1156,159 +1404,37 @@ f64_sqrt:
 				ucomisd xmm1, xmm0
 				jb .L19
 			end
-			.L20:
-			// @loc glb_scene.hydro:298
-			r0 = 0
-			goto .L18
-			.L19:
-			// @loc glb_scene.hydro:300
-			a0 := r_s2
-			invoke f64_to_bits
-			t0 := r0
-			r_s0 := t0
-			// @loc glb_scene.hydro:301
-			t0 := r_s0
-			t0 >>= 1
-			movi @t1, 2303591209400008704
-			t0 += t1
-			r_s0 := t0
-			// @loc glb_scene.hydro:302
-			a0 := r_s0
-			invoke bits_to_f64
-			t0 := r0
-			r_s1 := t0
-			// @loc glb_scene.hydro:303
-			r_s0 = 0
-			// @loc glb_scene.hydro:304
-			.L22:
-			if r_s0 >=u 6 then
-				goto .L23
-			end
-			// @loc glb_scene.hydro:305
-			t0 := r_s2
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			t0 := r_s1
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fdiv d0, d0, d1
-			elseif_arch x86
-				divsd xmm0, xmm1
-			end
-			t0 := r_s1
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fadd d0, d0, d1
-			elseif_arch x86
-				addsd xmm0, xmm1
-			end
-			movi @t0, 4602678819172646912
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			r_s1 := t0
-			// @loc glb_scene.hydro:306
-			r_s0:32 += 1
-			goto .L22
-			.L23:
-			// @loc glb_scene.hydro:308
-			r0 := r_s1
-			.L18:
-		end
-		ret
-	end
-
-// @hydro-local f64_ln x f64 glb_scene.hydro 311 1 4 0 8 7
-// @hydro-local f64_ln bits u64 glb_scene.hydro 313 1 0 0 8 6
-// @hydro-local f64_ln e i64 glb_scene.hydro 314 0 0 0 8 2
-// @hydro-local f64_ln mbits u64 glb_scene.hydro 315 1 0 0 8 6
-// @hydro-local f64_ln m f64 glb_scene.hydro 316 1 1 0 8 6
-// @hydro-local f64_ln t f64 glb_scene.hydro 321 1 3 0 8 6
-// @hydro-local f64_ln t2 f64 glb_scene.hydro 322 1 2 0 8 6
-// @hydro-local f64_ln poly f64 glb_scene.hydro 323 0 0 8 8 2
-// @loc glb_scene.hydro:311
-align 4
-f64_ln:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l7: u64), align 16
-			r_s4 := a0
-			// @loc glb_scene.hydro:312
-			t0 := r_s4
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.hi .L25
-			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jb .L25
-			end
 			movi @t0, 4636737291354636288
 			t1 = 1
 			t1 <<= 63
 			t0 ~= t1
 			r0 := t0
-			goto .L24
-			.L25:
-			// @loc glb_scene.hydro:313
+			goto .L18
+			.L19:
+			// @loc glb_scene.hydro:316
 			a0 := r_s4
 			invoke f64_to_bits
 			t0 := r0
 			r_s0 := t0
-			// @loc glb_scene.hydro:314
+			// @loc glb_scene.hydro:317
 			t0 := r_s0
 			t0 >>= 52
 			t0 &= 2047
 			t0 -= 1023
 			mem64[stack + frame.l2] = t0
-			// @loc glb_scene.hydro:315
+			// @loc glb_scene.hydro:318
 			t0 := r_s0
 			movi @t1, 4503599627370495
 			t0 &= t1
 			movi @t1, 4607182418800017408
 			t0 |= t1
 			r_s0 := t0
-			// @loc glb_scene.hydro:316
+			// @loc glb_scene.hydro:319
 			a0 := r_s0
 			invoke bits_to_f64
 			t0 := r0
 			r_s1 := t0
-			// @loc glb_scene.hydro:317
+			// @loc glb_scene.hydro:320
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -1323,12 +1449,12 @@ f64_ln:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L26
+				b.le .L20
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L26
+				jbe .L20
 			end
-			// @loc glb_scene.hydro:318
+			// @loc glb_scene.hydro:321
 			t0 := r_s1
 			movi @t1, 4602678819172646912
 			if_arch aarch64
@@ -1343,12 +1469,12 @@ f64_ln:
 				movq @t0, xmm0
 			end
 			r_s1 := t0
-			// @loc glb_scene.hydro:319
+			// @loc glb_scene.hydro:322
 			t0 = mem64[stack + frame.l2]
 			t0 += 1
 			mem64[stack + frame.l2] = t0
-			.L26:
-			// @loc glb_scene.hydro:321
+			.L20:
+			// @loc glb_scene.hydro:324
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -1409,7 +1535,7 @@ f64_ln:
 				movq @t0, xmm0
 			end
 			r_s3 := t0
-			// @loc glb_scene.hydro:322
+			// @loc glb_scene.hydro:325
 			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
@@ -1433,7 +1559,7 @@ f64_ln:
 				movq @t0, xmm0
 			end
 			r_s2 := t0
-			// @loc glb_scene.hydro:323
+			// @loc glb_scene.hydro:326
 			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
@@ -1556,7 +1682,7 @@ f64_ln:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:324
+			// @loc glb_scene.hydro:327
 			movi @t0, 4611686018427387904
 			if_arch aarch64
 				fmov d0, @t0
@@ -1625,20 +1751,20 @@ f64_ln:
 				movq @t0, xmm0
 			end
 			r0 := t0
-			.L24:
+			.L18:
 		end
 		ret
 	end
 
-// @hydro-local f64_exp x f64 glb_scene.hydro 327 1 2 0 8 7
-// @hydro-local f64_exp inv_ln2 f64 glb_scene.hydro 330 1 4 0 8 6
-// @hydro-local f64_exp ln2 f64 glb_scene.hydro 331 0 0 8 8 2
-// @hydro-local f64_exp kd f64 glb_scene.hydro 332 1 3 0 8 6
-// @hydro-local f64_exp k i64 glb_scene.hydro 333 0 0 16 8 2
-// @hydro-local f64_exp r f64 glb_scene.hydro 339 1 1 0 8 6
-// @hydro-local f64_exp p f64 glb_scene.hydro 340 0 0 24 8 2
-// @hydro-local f64_exp scale_bits u64 glb_scene.hydro 341 1 0 0 8 6
-// @loc glb_scene.hydro:327
+// @hydro-local f64_exp x f64 glb_scene.hydro 330 1 2 0 8 7
+// @hydro-local f64_exp inv_ln2 f64 glb_scene.hydro 333 1 4 0 8 6
+// @hydro-local f64_exp ln2 f64 glb_scene.hydro 334 0 0 8 8 2
+// @hydro-local f64_exp kd f64 glb_scene.hydro 335 1 3 0 8 6
+// @hydro-local f64_exp k i64 glb_scene.hydro 336 0 0 16 8 2
+// @hydro-local f64_exp r f64 glb_scene.hydro 342 1 1 0 8 6
+// @hydro-local f64_exp p f64 glb_scene.hydro 343 0 0 24 8 2
+// @hydro-local f64_exp scale_bits u64 glb_scene.hydro 344 1 0 0 8 6
+// @loc glb_scene.hydro:330
 align 4
 f64_exp:
 	do
@@ -1648,7 +1774,7 @@ f64_exp:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l4: u64, l6: u64), align 16
 			r_s2 := a0
-			// @loc glb_scene.hydro:328
+			// @loc glb_scene.hydro:331
 			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
@@ -1687,15 +1813,15 @@ f64_exp:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L28
+				b.pl .L22
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L28
+				jbe .L22
 			end
 			r0 = 0
-			goto .L27
-			.L28:
-			// @loc glb_scene.hydro:329
+			goto .L21
+			.L22:
+			// @loc glb_scene.hydro:332
 			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
@@ -1710,19 +1836,19 @@ f64_exp:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L29
+				b.le .L23
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L29
+				jbe .L23
 			end
 			movi @t0, 9094988921128908188
 			r0 := t0
-			goto .L27
-			.L29:
-			// @loc glb_scene.hydro:330
+			goto .L21
+			.L23:
+			// @loc glb_scene.hydro:333
 			movi @t0, 4609176140021203710
 			r_s4 := t0
-			// @loc glb_scene.hydro:331
+			// @loc glb_scene.hydro:334
 			movi @t0, 4604418534313441775
 			if_arch aarch64
 				fmov d0, @t0
@@ -1735,7 +1861,7 @@ f64_exp:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:332
+			// @loc glb_scene.hydro:335
 			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
@@ -1759,10 +1885,10 @@ f64_exp:
 				movq @t0, xmm0
 			end
 			r_s3 := t0
-			// @loc glb_scene.hydro:333
+			// @loc glb_scene.hydro:336
 			t0 = 0
 			mem64[stack + frame.l4] = t0
-			// @loc glb_scene.hydro:334
+			// @loc glb_scene.hydro:337
 			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
@@ -1776,12 +1902,12 @@ f64_exp:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.lt .L30
+				b.lt .L24
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jb .L30
+				jb .L24
 			end
-			// @loc glb_scene.hydro:335
+			// @loc glb_scene.hydro:338
 			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
@@ -1812,9 +1938,9 @@ f64_exp:
 				cvttsd2si @t0, xmm0
 			end
 			mem64[stack + frame.l4] = t0
-			goto .L31
-			.L30:
-			// @loc glb_scene.hydro:337
+			goto .L25
+			.L24:
+			// @loc glb_scene.hydro:340
 			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
@@ -1845,8 +1971,8 @@ f64_exp:
 				cvttsd2si @t0, xmm0
 			end
 			mem64[stack + frame.l4] = t0
-			.L31:
-			// @loc glb_scene.hydro:339
+			.L25:
+			// @loc glb_scene.hydro:342
 			t0 = mem64[stack + frame.l4]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -1889,7 +2015,7 @@ f64_exp:
 				movq @t0, xmm0
 			end
 			r_s1 := t0
-			// @loc glb_scene.hydro:340
+			// @loc glb_scene.hydro:343
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -2056,12 +2182,12 @@ f64_exp:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:341
+			// @loc glb_scene.hydro:344
 			t0 = mem64[stack + frame.l4]
 			t0 += 1023
 			t0 <<= 52
 			r_s0 := t0
-			// @loc glb_scene.hydro:342
+			// @loc glb_scene.hydro:345
 			a0 := r_s0
 			invoke bits_to_f64
 			t0 := r0
@@ -2087,14 +2213,14 @@ f64_exp:
 				movq @t0, xmm0
 			end
 			r0 := t0
-			.L27:
+			.L21:
 		end
 		ret
 	end
 
-// @hydro-local f64_pow base f64 glb_scene.hydro 345 1 0 0 8 7
-// @hydro-local f64_pow exp f64 glb_scene.hydro 345 1 1 0 8 7
-// @loc glb_scene.hydro:345
+// @hydro-local f64_pow base f64 glb_scene.hydro 348 1 0 0 8 7
+// @hydro-local f64_pow exp f64 glb_scene.hydro 348 1 1 0 8 7
+// @loc glb_scene.hydro:348
 align 4
 f64_pow:
 	do
@@ -2105,7 +2231,7 @@ f64_pow:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:346
+			// @loc glb_scene.hydro:349
 			t0 := r_s0
 			if_arch aarch64
 				fmov d0, @t0
@@ -2119,15 +2245,15 @@ f64_pow:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L33
+				b.hi .L27
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L33
+				jb .L27
 			end
 			r0 = 0
-			goto .L32
-			.L33:
-			// @loc glb_scene.hydro:347
+			goto .L26
+			.L27:
+			// @loc glb_scene.hydro:350
 			a0 := r_s0
 			invoke f64_ln
 			t0 := r0
@@ -2154,15 +2280,15 @@ f64_pow:
 			end
 			a0 := t0
 			invoke f64_exp
-			.L32:
+			.L26:
 		end
 		ret
 	end
 
-// @hydro-local f64_floor x f64 glb_scene.hydro 350 1 0 0 8 7
-// @hydro-local f64_floor i i64 glb_scene.hydro 353 0 0 8 8 2
-// @hydro-local f64_floor f f64 glb_scene.hydro 354 1 1 0 8 6
-// @loc glb_scene.hydro:350
+// @hydro-local f64_floor x f64 glb_scene.hydro 353 1 0 0 8 7
+// @hydro-local f64_floor i i64 glb_scene.hydro 356 0 0 8 8 2
+// @hydro-local f64_floor f f64 glb_scene.hydro 357 1 1 0 8 6
+// @loc glb_scene.hydro:353
 align 4
 f64_floor:
 	do
@@ -2172,7 +2298,7 @@ f64_floor:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l1: u64), align 16
 			r_s0 := a0
-			// @loc glb_scene.hydro:351
+			// @loc glb_scene.hydro:354
 			a0 := r_s0
 			invoke f64_to_bits
 			t0 := r0
@@ -2187,14 +2313,14 @@ f64_floor:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L36:
+			.L30:
 			if t0 ~= 0 then
-				goto .L35
+				goto .L29
 			end
 			r0 = 0
-			goto .L34
-			.L35:
-			// @loc glb_scene.hydro:352
+			goto .L28
+			.L29:
+			// @loc glb_scene.hydro:355
 			a0 := r_s0
 			invoke f64_abs
 			t0 := r0
@@ -2211,15 +2337,15 @@ f64_floor:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L37
+				b.le .L31
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L37
+				jbe .L31
 			end
 			r0 := r_s0
-			goto .L34
-			.L37:
-			// @loc glb_scene.hydro:353
+			goto .L28
+			.L31:
+			// @loc glb_scene.hydro:356
 			t0 := r_s0
 			if_arch aarch64
 				fmov d0, @t0
@@ -2229,7 +2355,7 @@ f64_floor:
 				cvttsd2si @t0, xmm0
 			end
 			mem64[stack + frame.l1] = t0
-			// @loc glb_scene.hydro:354
+			// @loc glb_scene.hydro:357
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -2238,7 +2364,7 @@ f64_floor:
 				movq @t0, xmm0
 			end
 			r_s1 := t0
-			// @loc glb_scene.hydro:355
+			// @loc glb_scene.hydro:358
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -2253,10 +2379,10 @@ f64_floor:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L38
+				b.le .L32
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L38
+				jbe .L32
 			end
 			t0 := r_s1
 			movi @t1, 4607182418800017408
@@ -2272,21 +2398,21 @@ f64_floor:
 				movq @t0, xmm0
 			end
 			r_s1 := t0
-			.L38:
-			// @loc glb_scene.hydro:356
+			.L32:
+			// @loc glb_scene.hydro:359
 			r0 := r_s1
-			.L34:
+			.L28:
 		end
 		ret
 	end
 
-// @hydro-local f64_cos x f64 glb_scene.hydro 359 1 2 0 8 7
-// @hydro-local f64_cos k f64 glb_scene.hydro 361 1 4 0 8 6
-// @hydro-local f64_cos r f64 glb_scene.hydro 362 1 0 0 8 6
-// @hydro-local f64_cos sign f64 glb_scene.hydro 363 1 3 0 8 6
-// @hydro-local f64_cos r2 f64 glb_scene.hydro 371 1 1 0 8 6
-// @hydro-local f64_cos c f64 glb_scene.hydro 372 0 0 8 8 2
-// @loc glb_scene.hydro:359
+// @hydro-local f64_cos x f64 glb_scene.hydro 362 1 2 0 8 7
+// @hydro-local f64_cos k f64 glb_scene.hydro 364 1 4 0 8 6
+// @hydro-local f64_cos r f64 glb_scene.hydro 365 1 0 0 8 6
+// @hydro-local f64_cos sign f64 glb_scene.hydro 366 1 3 0 8 6
+// @hydro-local f64_cos r2 f64 glb_scene.hydro 374 1 1 0 8 6
+// @hydro-local f64_cos c f64 glb_scene.hydro 375 0 0 8 8 2
+// @loc glb_scene.hydro:362
 align 4
 f64_cos:
 	do
@@ -2296,7 +2422,7 @@ f64_cos:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64), align 16
 			r_s2 := a0
-			// @loc glb_scene.hydro:360
+			// @loc glb_scene.hydro:363
 			a0 := r_s2
 			invoke f64_to_bits
 			t0 := r0
@@ -2312,15 +2438,15 @@ f64_cos:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L41:
+			.L35:
 			if t0 ~= 0 then
-				goto .L40
+				goto .L34
 			end
 			movi @t0, 4607182418800017408
 			r0 := t0
-			goto .L39
-			.L40:
-			// @loc glb_scene.hydro:361
+			goto .L33
+			.L34:
+			// @loc glb_scene.hydro:364
 			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
@@ -2358,7 +2484,7 @@ f64_cos:
 			invoke f64_floor
 			t0 := r0
 			r_s4 := t0
-			// @loc glb_scene.hydro:362
+			// @loc glb_scene.hydro:365
 			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
@@ -2394,89 +2520,9 @@ f64_cos:
 				movq @t0, xmm0
 			end
 			r_s0 := t0
-			// @loc glb_scene.hydro:363
-			movi @t0, 4607182418800017408
-			r_s3 := t0
-			// @loc glb_scene.hydro:364
-			t0 := r_s0
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			movi @t0, 4614256656552045848
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			movi @t0, 4602678819172646912
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov d1, d0
-			elseif_arch x86
-				movsd xmm1, xmm0
-			end
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L42
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L42
-			end
-			// @loc glb_scene.hydro:365
-			movi @t0, 4614256656552045848
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			t0 := r_s0
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			r_s0 := t0
 			// @loc glb_scene.hydro:366
 			movi @t0, 4607182418800017408
-			t1 = 1
-			t1 <<= 63
-			t0 ~= t1
 			r_s3 := t0
-			goto .L43
-			.L42:
 			// @loc glb_scene.hydro:367
 			t0 := r_s0
 			if_arch aarch64
@@ -2496,13 +2542,6 @@ f64_cos:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			if_arch aarch64
-				fneg d0, d0
-			elseif_arch x86
-				pcmpeqd xmm1, xmm1
-				psllq xmm1, 63
-				xorpd xmm0, xmm1
-			end
 			movi @t0, 4602678819172646912
 			if_arch aarch64
 				fmov d1, @t0
@@ -2527,10 +2566,10 @@ f64_cos:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L44
+				b.le .L36
 			elseif_arch x86
-				ucomisd xmm1, xmm0
-				jbe .L44
+				ucomisd xmm0, xmm1
+				jbe .L36
 			end
 			// @loc glb_scene.hydro:368
 			movi @t0, 4614256656552045848
@@ -2538,13 +2577,6 @@ f64_cos:
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
-			end
-			if_arch aarch64
-				fneg d0, d0
-			elseif_arch x86
-				pcmpeqd xmm1, xmm1
-				psllq xmm1, 63
-				xorpd xmm0, xmm1
 			end
 			t0 := r_s0
 			if_arch aarch64
@@ -2569,9 +2601,103 @@ f64_cos:
 			t1 <<= 63
 			t0 ~= t1
 			r_s3 := t0
-			.L44:
-			.L43:
+			goto .L37
+			.L36:
+			// @loc glb_scene.hydro:370
+			t0 := r_s0
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			movi @t0, 4614256656552045848
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			movi @t0, 4602678819172646912
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L38
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L38
+			end
 			// @loc glb_scene.hydro:371
+			movi @t0, 4614256656552045848
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			t0 := r_s0
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
+			r_s0 := t0
+			// @loc glb_scene.hydro:372
+			movi @t0, 4607182418800017408
+			t1 = 1
+			t1 <<= 63
+			t0 ~= t1
+			r_s3 := t0
+			.L38:
+			.L37:
+			// @loc glb_scene.hydro:374
 			t0 := r_s0
 			if_arch aarch64
 				fmov d0, @t0
@@ -2595,7 +2721,7 @@ f64_cos:
 				movq @t0, xmm0
 			end
 			r_s1 := t0
-			// @loc glb_scene.hydro:372
+			// @loc glb_scene.hydro:375
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -2746,7 +2872,7 @@ f64_cos:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:373
+			// @loc glb_scene.hydro:376
 			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
@@ -2770,14 +2896,14 @@ f64_cos:
 				movq @t0, xmm0
 			end
 			r0 := t0
-			.L39:
+			.L33:
 		end
 		ret
 	end
 
-// @hydro-local srgb_u8_to_linear_f64 c8 u32 glb_scene.hydro 376 1 0 0 4 7
-// @hydro-local srgb_u8_to_linear_f64 s f64 glb_scene.hydro 377 1 1 0 8 6
-// @loc glb_scene.hydro:376
+// @hydro-local srgb_u8_to_linear_f64 c8 u32 glb_scene.hydro 379 1 0 0 4 7
+// @hydro-local srgb_u8_to_linear_f64 s f64 glb_scene.hydro 380 1 1 0 8 6
+// @loc glb_scene.hydro:379
 align 4
 srgb_u8_to_linear_f64:
 	do
@@ -2787,7 +2913,7 @@ srgb_u8_to_linear_f64:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0:32 := a0:32
-			// @loc glb_scene.hydro:377
+			// @loc glb_scene.hydro:380
 			t0 := r_s0
 			t0:32 &= 255
 			if_arch aarch64
@@ -2819,7 +2945,7 @@ srgb_u8_to_linear_f64:
 				movq @t0, xmm0
 			end
 			r_s1 := t0
-			// @loc glb_scene.hydro:378
+			// @loc glb_scene.hydro:381
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -2834,12 +2960,12 @@ srgb_u8_to_linear_f64:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L46
+				b.hi .L40
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L46
+				jb .L40
 			end
-			// @loc glb_scene.hydro:379
+			// @loc glb_scene.hydro:382
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -2863,9 +2989,9 @@ srgb_u8_to_linear_f64:
 				movq @t0, xmm0
 			end
 			r0 := t0
-			goto .L45
-			.L46:
-			// @loc glb_scene.hydro:381
+			goto .L39
+			.L40:
+			// @loc glb_scene.hydro:384
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -2903,13 +3029,13 @@ srgb_u8_to_linear_f64:
 			movi @a1, 4612586738352862003
 			a0 = mem64[stack + frame.e0]
 			invoke f64_pow
-			.L45:
+			.L39:
 		end
 		ret
 	end
 
-// @hydro-local page_align n usize glb_scene.hydro 386 2 0 0 8 7
-// @loc glb_scene.hydro:386
+// @hydro-local page_align n usize glb_scene.hydro 389 2 0 0 8 7
+// @loc glb_scene.hydro:389
 align 4
 page_align:
 	do
@@ -2918,12 +3044,12 @@ page_align:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		frame locals(e0: u64), align 16
-			// @loc glb_scene.hydro:387
+			// @loc glb_scene.hydro:390
 			if r_s5 == 0 then
 				r0 = 4096
-				goto .L47
+				goto .L41
 			end
-			// @loc glb_scene.hydro:388
+			// @loc glb_scene.hydro:391
 			t0 := r_s5
 			t0 += 4095
 			mem64[stack + frame.e0] = t0
@@ -2933,16 +3059,16 @@ page_align:
 			t0 = mem64[stack + frame.e0]
 			t0 &= t1
 			r0 := t0
-			.L47:
+			.L41:
 		end
 		ret
 	end
 
-// @hydro-local alloc_dyn bytes u64 glb_scene.hydro 391 1 1 0 8 7
-// @hydro-local alloc_dyn out_sz *usize glb_scene.hydro 391 1 0 0 8 7
-// @hydro-local alloc_dyn sz usize glb_scene.hydro 392 1 1 0 8 6
-// @hydro-local alloc_dyn p *u8 glb_scene.hydro 393 1 2 0 8 6
-// @loc glb_scene.hydro:391
+// @hydro-local alloc_dyn bytes u64 glb_scene.hydro 394 1 1 0 8 7
+// @hydro-local alloc_dyn out_sz *usize glb_scene.hydro 394 1 0 0 8 7
+// @hydro-local alloc_dyn sz usize glb_scene.hydro 395 1 1 0 8 6
+// @hydro-local alloc_dyn p *u8 glb_scene.hydro 396 1 2 0 8 6
+// @loc glb_scene.hydro:394
 align 4
 alloc_dyn:
 	do
@@ -2953,12 +3079,12 @@ alloc_dyn:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc glb_scene.hydro:392
+			// @loc glb_scene.hydro:395
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 4096
-				goto .L49
+				goto .L43
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += 4095
@@ -2968,38 +3094,38 @@ alloc_dyn:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			.L49:
+			.L43:
 			r_s1 := t0
-			// @loc glb_scene.hydro:393
+			// @loc glb_scene.hydro:396
 			a0 := r_s1
 			invoke vm.alloc_rw
 			t0 := r0
 			r_s2 := t0
-			// @loc glb_scene.hydro:394
+			// @loc glb_scene.hydro:397
 			t0 = 0
 			if r_s2 == t0 then
-				// @loc glb_scene.hydro:395
+				// @loc glb_scene.hydro:398
 				t0 = 0
 				mem64[r_s0] = t0
-				// @loc glb_scene.hydro:396
+				// @loc glb_scene.hydro:399
 				t0 = 0
 				r0 := t0
-				goto .L48
+				goto .L42
 			end
-			// @loc glb_scene.hydro:398
+			// @loc glb_scene.hydro:401
 			t0 := r_s1
 			mem64[r_s0] = t0
-			// @loc glb_scene.hydro:399
+			// @loc glb_scene.hydro:402
 			r0 := r_s2
-			.L48:
+			.L42:
 		end
 		ret
 	end
 
-// @hydro-local free_buf_if p *u8 glb_scene.hydro 402 1 0 0 8 7
-// @hydro-local free_buf_if sz usize glb_scene.hydro 402 1 1 0 8 7
-// @hydro-local free_buf_if _f i64 glb_scene.hydro 404 0 0 0 8 2
-// @loc glb_scene.hydro:402
+// @hydro-local free_buf_if p *u8 glb_scene.hydro 405 1 0 0 8 7
+// @hydro-local free_buf_if sz usize glb_scene.hydro 405 1 1 0 8 7
+// @hydro-local free_buf_if _f i64 glb_scene.hydro 407 0 0 0 8 2
+// @loc glb_scene.hydro:405
 align 4
 free_buf_if:
 	do
@@ -3010,30 +3136,30 @@ free_buf_if:
 		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:403
+			// @loc glb_scene.hydro:406
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L51
+				goto .L45
 			end
 			if r_s1 <=u 0 then
-				goto .L51
+				goto .L45
 			end
-			// @loc glb_scene.hydro:404
+			// @loc glb_scene.hydro:407
 			a0 := r_s0
 			a1 := r_s1
 			invoke vm.free
 			t0 := r0
 			mem64[stack + frame.l2] = t0
-			.L51:
-			.L50:
+			.L45:
+			.L44:
 		end
 		ret
 	end
 
-// @hydro-local cap_add cur *u64 glb_scene.hydro 408 2 0 0 8 7
-// @hydro-local cap_add add u64 glb_scene.hydro 408 2 1 0 8 7
-// @hydro-local cap_add c u64 glb_scene.hydro 409 2 3 0 8 6
-// @loc glb_scene.hydro:408
+// @hydro-local cap_add cur *u64 glb_scene.hydro 411 2 0 0 8 7
+// @hydro-local cap_add add u64 glb_scene.hydro 411 2 1 0 8 7
+// @hydro-local cap_add c u64 glb_scene.hydro 412 2 3 0 8 6
+// @loc glb_scene.hydro:411
 align 4
 cap_add:
 	do
@@ -3041,35 +3167,35 @@ cap_add:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		// @loc glb_scene.hydro:409
+		// @loc glb_scene.hydro:412
 		t0 = mem64[r_s5]
 		r_s8 := t0
-		// @loc glb_scene.hydro:410
+		// @loc glb_scene.hydro:413
 		movi @t0, 4294967295
 		t0 -= r_s8
 		if r_s6 >u t0 then
-			// @loc glb_scene.hydro:411
+			// @loc glb_scene.hydro:414
 			r0 = 0
-			goto .L52
+			goto .L46
 		end
-		// @loc glb_scene.hydro:413
+		// @loc glb_scene.hydro:416
 		t0 := r_s8
 		t0 += r_s6
 		mem64[r_s5] = t0
-		// @loc glb_scene.hydro:414
+		// @loc glb_scene.hydro:417
 		r0 = 1
-		.L52:
+		.L46:
 		ret
 	end
 
-// @hydro-local read_mesh ctx const*GlbCtx glb_scene.hydro 419 1 0 0 8 7
-// @hydro-local read_mesh mi u64 glb_scene.hydro 419 1 1 0 8 7
-// @hydro-local read_mesh out_m *RegiEditMesh glb_scene.hydro 419 1 2 0 8 7
-// @hydro-local read_mesh mp_addr u64 glb_scene.hydro 420 0 0 8 8 2
-// @hydro-local read_mesh _cp *u8 glb_scene.hydro 422 0 0 16 8 2
-// @hydro-local read_mesh _z *u8 glb_scene.hydro 425 0 0 24 8 2
-// @hydro-local read_mesh _p *u8 glb_scene.hydro 427 0 0 32 8 2
-// @loc glb_scene.hydro:419
+// @hydro-local read_mesh ctx const*GlbCtx glb_scene.hydro 422 1 0 0 8 7
+// @hydro-local read_mesh mi u64 glb_scene.hydro 422 1 1 0 8 7
+// @hydro-local read_mesh out_m *RegiEditMesh glb_scene.hydro 422 1 2 0 8 7
+// @hydro-local read_mesh mp_addr u64 glb_scene.hydro 423 0 0 8 8 2
+// @hydro-local read_mesh _cp *u8 glb_scene.hydro 425 0 0 16 8 2
+// @hydro-local read_mesh _z *u8 glb_scene.hydro 428 0 0 24 8 2
+// @hydro-local read_mesh _p *u8 glb_scene.hydro 430 0 0 32 8 2
+// @loc glb_scene.hydro:422
 align 4
 read_mesh:
 	do
@@ -3081,23 +3207,23 @@ read_mesh:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc glb_scene.hydro:420
+			// @loc glb_scene.hydro:423
 			t0 = 0
 			mem64[stack + frame.l3] = t0
-			// @loc glb_scene.hydro:421
+			// @loc glb_scene.hydro:424
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == t1 then
-				goto .L54
+				goto .L48
 			end
 			t0 = mem64[r_s0 + 8]
 			if r_s1 >=u t0 then
-				goto .L54
+				goto .L48
 			end
-			// @loc glb_scene.hydro:422
+			// @loc glb_scene.hydro:425
 			addr_stack @t0, frame.l3
 			a0 := t0
 			t0 = mem64[r_s0]
@@ -3112,11 +3238,11 @@ read_mesh:
 			invoke smem.copy
 			t0 := r0
 			mem64[stack + frame.l4] = t0
-			.L54:
-			// @loc glb_scene.hydro:424
+			.L48:
+			// @loc glb_scene.hydro:427
 			t0 = mem64[stack + frame.l3]
 			if t0 == 0 then
-				// @loc glb_scene.hydro:425
+				// @loc glb_scene.hydro:428
 				t0 := r_s2
 				a0 := t0
 				a1 = 96
@@ -3124,7 +3250,7 @@ read_mesh:
 				t0 := r0
 				mem64[stack + frame.l5] = t0
 			else
-				// @loc glb_scene.hydro:427
+				// @loc glb_scene.hydro:430
 				t0 := r_s2
 				a0 := t0
 				t0 = mem64[stack + frame.l3]
@@ -3134,16 +3260,16 @@ read_mesh:
 				t0 := r0
 				mem64[stack + frame.l6] = t0
 			end
-			.L53:
+			.L47:
 		end
 		ret
 	end
 
-// @hydro-local mesh_read_extra m const*RegiEditMesh glb_scene.hydro 431 1 0 0 8 7
-// @hydro-local mesh_read_extra out_ex *RegiMeshExtra glb_scene.hydro 431 1 1 0 8 7
-// @hydro-local mesh_read_extra _p *u8 glb_scene.hydro 433 0 0 0 8 2
-// @hydro-local mesh_read_extra _z *u8 glb_scene.hydro 436 0 0 8 8 2
-// @loc glb_scene.hydro:431
+// @hydro-local mesh_read_extra m const*RegiEditMesh glb_scene.hydro 434 1 0 0 8 7
+// @hydro-local mesh_read_extra out_ex *RegiMeshExtra glb_scene.hydro 434 1 1 0 8 7
+// @hydro-local mesh_read_extra _p *u8 glb_scene.hydro 436 0 0 0 8 2
+// @hydro-local mesh_read_extra _z *u8 glb_scene.hydro 439 0 0 8 8 2
+// @loc glb_scene.hydro:434
 align 4
 mesh_read_extra:
 	do
@@ -3154,17 +3280,17 @@ mesh_read_extra:
 		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64, l3: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:432
+			// @loc glb_scene.hydro:435
 			t0 = mem32[r_s0 + 80]
 			t0:32 &= 1
 			if t0 == 0 then
-				goto .L56
+				goto .L50
 			end
 			t0 = mem64[r_s0 + 88]
 			if t0 == 0 then
-				goto .L56
+				goto .L50
 			end
-			// @loc glb_scene.hydro:433
+			// @loc glb_scene.hydro:436
 			t0 := r_s1
 			a0 := t0
 			t0 = mem64[r_s0 + 88]
@@ -3173,39 +3299,39 @@ mesh_read_extra:
 			invoke smem.copy
 			t0 := r0
 			mem64[stack + frame.l2] = t0
-			// @loc glb_scene.hydro:434
+			// @loc glb_scene.hydro:437
 			r0 = 1
-			goto .L55
-			.L56:
-			// @loc glb_scene.hydro:436
+			goto .L49
+			.L50:
+			// @loc glb_scene.hydro:439
 			t0 := r_s1
 			a0 := t0
 			a1 = 272
 			invoke smem.zero
 			t0 := r0
 			mem64[stack + frame.l3] = t0
-			// @loc glb_scene.hydro:437
+			// @loc glb_scene.hydro:440
 			r0 = 0
-			.L55:
+			.L49:
 		end
 		ret
 	end
 
-// @hydro-local mat_ext_used_flags m const*RegiEditMesh glb_scene.hydro 440 1 2 0 8 7
-// @hydro-local mat_ext_used_flags ext const*GlbMatExtDesc glb_scene.hydro 440 1 1 0 8 7
-// @hydro-local mat_ext_used_flags flags u32 glb_scene.hydro 441 1 0 0 4 6
-// @hydro-local mat_ext_used_flags alpha_u8 u32 glb_scene.hydro 442 1 2 0 4 6
-// @hydro-local mat_ext_used_flags e GlbMatExtDesc glb_scene.hydro 447 0 0 64 120 2
-// @hydro-local mat_ext_used_flags _p *u8 glb_scene.hydro 448 0 0 8 8 2
-// @hydro-local mat_ext_used_flags tr f64 glb_scene.hydro 449 1 4 0 8 6
-// @hydro-local mat_ext_used_flags sr f64 glb_scene.hydro 456 0 0 16 8 2
-// @hydro-local mat_ext_used_flags sg f64 glb_scene.hydro 457 0 0 24 8 2
-// @hydro-local mat_ext_used_flags sb f64 glb_scene.hydro 458 0 0 32 8 2
-// @hydro-local mat_ext_used_flags er f64 glb_scene.hydro 462 0 0 40 8 2
-// @hydro-local mat_ext_used_flags eg f64 glb_scene.hydro 463 0 0 48 8 2
-// @hydro-local mat_ext_used_flags eb f64 glb_scene.hydro 464 0 0 56 8 2
-// @hydro-local mat_ext_used_flags es f64 glb_scene.hydro 465 1 3 0 8 6
-// @loc glb_scene.hydro:440
+// @hydro-local mat_ext_used_flags m const*RegiEditMesh glb_scene.hydro 443 1 2 0 8 7
+// @hydro-local mat_ext_used_flags ext const*GlbMatExtDesc glb_scene.hydro 443 1 1 0 8 7
+// @hydro-local mat_ext_used_flags flags u32 glb_scene.hydro 444 1 0 0 4 6
+// @hydro-local mat_ext_used_flags alpha_u8 u32 glb_scene.hydro 445 1 2 0 4 6
+// @hydro-local mat_ext_used_flags e GlbMatExtDesc glb_scene.hydro 450 0 0 64 120 2
+// @hydro-local mat_ext_used_flags _p *u8 glb_scene.hydro 451 0 0 8 8 2
+// @hydro-local mat_ext_used_flags tr f64 glb_scene.hydro 452 1 4 0 8 6
+// @hydro-local mat_ext_used_flags sr f64 glb_scene.hydro 459 0 0 16 8 2
+// @hydro-local mat_ext_used_flags sg f64 glb_scene.hydro 460 0 0 24 8 2
+// @hydro-local mat_ext_used_flags sb f64 glb_scene.hydro 461 0 0 32 8 2
+// @hydro-local mat_ext_used_flags er f64 glb_scene.hydro 465 0 0 40 8 2
+// @hydro-local mat_ext_used_flags eg f64 glb_scene.hydro 466 0 0 48 8 2
+// @hydro-local mat_ext_used_flags eb f64 glb_scene.hydro 467 0 0 56 8 2
+// @hydro-local mat_ext_used_flags es f64 glb_scene.hydro 468 1 3 0 8 6
+// @loc glb_scene.hydro:443
 align 4
 mat_ext_used_flags:
 	do
@@ -3216,27 +3342,27 @@ mat_ext_used_flags:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l4: u8[120]), align 16
 			r_s2 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:441
+			// @loc glb_scene.hydro:444
 			r_s0 = 0
-			// @loc glb_scene.hydro:442
+			// @loc glb_scene.hydro:445
 			t0 = mem32[r_s2 + 72]
 			t0 >>= 24
 			t0:32 &= 255
 			r_s2 := t0
-			// @loc glb_scene.hydro:443
+			// @loc glb_scene.hydro:446
 			if r_s2 <u 255 then
-				// @loc glb_scene.hydro:444
+				// @loc glb_scene.hydro:447
 				t0 = 1
 				r_s0:32 |= t0:32
 			end
-			// @loc glb_scene.hydro:446
+			// @loc glb_scene.hydro:449
 			t0 = 0
 			if r_s1 == t0 then
 				r0 := r_s0
-				goto .L57
+				goto .L51
 			end
-			// @loc glb_scene.hydro:447
-			// @loc glb_scene.hydro:448
+			// @loc glb_scene.hydro:450
+			// @loc glb_scene.hydro:451
 			addr_stack @t0, frame.l4
 			a0 := t0
 			t0 := r_s1
@@ -3245,7 +3371,7 @@ mat_ext_used_flags:
 			invoke smem.copy
 			t0 := r0
 			mem64[stack + frame.l5] = t0
-			// @loc glb_scene.hydro:449
+			// @loc glb_scene.hydro:452
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
@@ -3253,11 +3379,11 @@ mat_ext_used_flags:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L59
+				goto .L53
 			end
 			t0 = 0
-			goto .L58
-			.L59:
+			goto .L52
+			.L53:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -3271,19 +3397,19 @@ mat_ext_used_flags:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L60
+				b.ne .L54
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L60
-				jne .L60
+				jp .L54
+				jne .L54
 			end
 			t0 = 0
-			goto .L58
-			.L60:
+			goto .L52
+			.L54:
 			t0 = mem64[stack + frame.e0]
-			.L58:
+			.L52:
 			r_s4 := t0
-			// @loc glb_scene.hydro:450
+			// @loc glb_scene.hydro:453
 			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
@@ -3297,18 +3423,126 @@ mat_ext_used_flags:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L61
+				b.le .L55
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L61
+				jbe .L55
 			end
-			// @loc glb_scene.hydro:451
+			// @loc glb_scene.hydro:454
 			t0 = 1
 			r_s0:32 |= t0:32
-			.L61:
-			// @loc glb_scene.hydro:453
+			.L55:
+			// @loc glb_scene.hydro:456
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 16]
+			mem64[stack + frame.e0] = t0
+			a0 := t0
+			invoke f64_is_finite
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L58
+			end
+			t0 = 0
+			goto .L57
+			.L58:
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.ne .L59
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jp .L59
+				jne .L59
+			end
+			t0 = 0
+			goto .L57
+			.L59:
+			t0 = mem64[stack + frame.e0]
+			.L57:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L56
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L56
+			end
+			// @loc glb_scene.hydro:457
+			t0 = 2
+			r_s0:32 |= t0:32
+			.L56:
+			// @loc glb_scene.hydro:459
+			addr_stack @t0, frame.l4
+			t0 += 32
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			a0 := t0
+			invoke f64_is_finite
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L61
+			end
+			t0 = 0
+			goto .L60
+			.L61:
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.ne .L62
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jp .L62
+				jne .L62
+			end
+			t0 = 0
+			goto .L60
+			.L62:
+			t0 = mem64[stack + frame.e0]
+			.L60:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l7
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:460
+			addr_stack @t0, frame.l4
+			t0 += 32
+			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
 			invoke f64_is_finite
@@ -3348,26 +3582,16 @@ mat_ext_used_flags:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
+			addr_stack @t1, frame.l8
 			if_arch aarch64
-				fmov d1, xzr
+				str d0, [@t1]
 			elseif_arch x86
-				xorpd xmm1, xmm1
+				movsd [@t1], xmm0
 			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L62
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L62
-			end
-			// @loc glb_scene.hydro:454
-			t0 = 2
-			r_s0:32 |= t0:32
-			.L62:
-			// @loc glb_scene.hydro:456
+			// @loc glb_scene.hydro:461
 			addr_stack @t0, frame.l4
 			t0 += 32
-			t0 = mem64[t0]
+			t0 = mem64[t0 + 16]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
 			invoke f64_is_finite
@@ -3407,174 +3631,174 @@ mat_ext_used_flags:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l7
+			addr_stack @t1, frame.l9
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:457
+			// @loc glb_scene.hydro:462
+			addr_stack @t1, frame.l7
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.gt .L70
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				ja .L70
+			end
+			addr_stack @t1, frame.l8
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.gt .L70
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				ja .L70
+			end
+			addr_stack @t1, frame.l9
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L69
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L69
+			end
+			.L70:
+			// @loc glb_scene.hydro:463
+			t0 = 4
+			r_s0:32 |= t0:32
+			.L69:
+			// @loc glb_scene.hydro:465
 			addr_stack @t0, frame.l4
-			t0 += 32
+			t0 += 64
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			a0 := t0
+			invoke f64_is_finite
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L72
+			end
+			t0 = 0
+			goto .L71
+			.L72:
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.ne .L73
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jp .L73
+				jne .L73
+			end
+			t0 = 0
+			goto .L71
+			.L73:
+			t0 = mem64[stack + frame.e0]
+			.L71:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l10
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:466
+			addr_stack @t0, frame.l4
+			t0 += 64
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L70
+				goto .L75
 			end
 			t0 = 0
-			goto .L69
-			.L70:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L71
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L71
-				jne .L71
-			end
-			t0 = 0
-			goto .L69
-			.L71:
-			t0 = mem64[stack + frame.e0]
-			.L69:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l8
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:458
-			addr_stack @t0, frame.l4
-			t0 += 32
-			t0 = mem64[t0 + 16]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L73
-			end
-			t0 = 0
-			goto .L72
-			.L73:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L74
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L74
-				jne .L74
-			end
-			t0 = 0
-			goto .L72
-			.L74:
-			t0 = mem64[stack + frame.e0]
-			.L72:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l9
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:459
-			addr_stack @t1, frame.l7
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.gt .L76
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				ja .L76
-			end
-			addr_stack @t1, frame.l8
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.gt .L76
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				ja .L76
-			end
-			addr_stack @t1, frame.l9
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L75
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L75
-			end
-			.L76:
-			// @loc glb_scene.hydro:460
-			t0 = 4
-			r_s0:32 |= t0:32
+			goto .L74
 			.L75:
-			// @loc glb_scene.hydro:462
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.ne .L76
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jp .L76
+				jne .L76
+			end
+			t0 = 0
+			goto .L74
+			.L76:
+			t0 = mem64[stack + frame.e0]
+			.L74:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l11
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:467
 			addr_stack @t0, frame.l4
 			t0 += 64
-			t0 = mem64[t0]
+			t0 = mem64[t0 + 16]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
 			invoke f64_is_finite
@@ -3614,16 +3838,15 @@ mat_ext_used_flags:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l10
+			addr_stack @t1, frame.l12
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:463
+			// @loc glb_scene.hydro:468
 			addr_stack @t0, frame.l4
-			t0 += 64
-			t0 = mem64[t0 + 8]
+			t0 = mem64[t0 + 88]
 			mem64[stack + frame.e0] = t0
 			a0 := t0
 			invoke f64_is_finite
@@ -3658,105 +3881,8 @@ mat_ext_used_flags:
 			.L82:
 			t0 = mem64[stack + frame.e0]
 			.L80:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l11
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:464
-			addr_stack @t0, frame.l4
-			t0 += 64
-			t0 = mem64[t0 + 16]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L84
-			end
-			t0 = 0
-			goto .L83
-			.L84:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L85
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L85
-				jne .L85
-			end
-			t0 = 0
-			goto .L83
-			.L85:
-			t0 = mem64[stack + frame.e0]
-			.L83:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l12
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:465
-			addr_stack @t0, frame.l4
-			t0 = mem64[t0 + 88]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L87
-			end
-			t0 = 0
-			goto .L86
-			.L87:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L88
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L88
-				jne .L88
-			end
-			t0 = 0
-			goto .L86
-			.L88:
-			t0 = mem64[stack + frame.e0]
-			.L86:
 			r_s3 := t0
-			// @loc glb_scene.hydro:466
+			// @loc glb_scene.hydro:469
 			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
@@ -3770,10 +3896,10 @@ mat_ext_used_flags:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L89
+				b.le .L83
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L89
+				jbe .L83
 			end
 			t0 := r_s3
 			if_arch aarch64
@@ -3789,12 +3915,12 @@ mat_ext_used_flags:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.eq .L89
+				b.eq .L83
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L90
-				je .L89
-				.L90:
+				jp .L84
+				je .L83
+				.L84:
 			end
 			addr_stack @t1, frame.l10
 			if_arch aarch64
@@ -3809,10 +3935,10 @@ mat_ext_used_flags:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.gt .L91
+				b.gt .L85
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				ja .L91
+				ja .L85
 			end
 			addr_stack @t1, frame.l11
 			if_arch aarch64
@@ -3827,10 +3953,10 @@ mat_ext_used_flags:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.gt .L91
+				b.gt .L85
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				ja .L91
+				ja .L85
 			end
 			addr_stack @t1, frame.l12
 			if_arch aarch64
@@ -3845,209 +3971,52 @@ mat_ext_used_flags:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L89
+				b.le .L83
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L89
+				jbe .L83
 			end
-			.L91:
-			// @loc glb_scene.hydro:467
+			.L85:
+			// @loc glb_scene.hydro:470
 			t0 = 8
 			r_s0:32 |= t0:32
-			.L89:
-			// @loc glb_scene.hydro:469
+			.L83:
+			// @loc glb_scene.hydro:472
 			r0 := r_s0
-			.L57:
+			.L51:
 		end
 		ret
 	end
 
-// @hydro-local bbox_add b *f64 glb_scene.hydro 472 2 0 0 8 7
-// @hydro-local bbox_add x f64 glb_scene.hydro 472 3 2 0 8 7
-// @hydro-local bbox_add y f64 glb_scene.hydro 472 3 3 0 8 7
-// @hydro-local bbox_add z f64 glb_scene.hydro 472 3 4 0 8 7
-// @loc glb_scene.hydro:472
-align 4
-bbox_add:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		if_arch aarch64
-			fmov d2, @a1
-		elseif_arch x86
-			movq xmm2, @a1
-		end
-		if_arch aarch64
-			fmov d3, @a2
-		elseif_arch x86
-			movq xmm3, @a2
-		end
-		if_arch aarch64
-			fmov d4, @a3
-		elseif_arch x86
-			movq xmm4, @a3
-		end
-		// @loc glb_scene.hydro:473
-		t0 = 0
-		if_arch aarch64
-			ldr d1, [@r_s5, @t0, lsl #3]
-		elseif_arch x86
-			movsd xmm1, [@r_s5 + @t0 * 8]
-		end
-		if_arch aarch64
-			fcmp d2, d1
-			b.pl .L93
-		elseif_arch x86
-			ucomisd xmm1, xmm2
-			jbe .L93
-		end
-		if_arch aarch64
-			fmov @t0, d2
-		elseif_arch x86
-			movq @t0, xmm2
-		end
-		mem64[r_s5] = t0
-		.L93:
-		// @loc glb_scene.hydro:474
-		t0 = 1
-		if_arch aarch64
-			ldr d1, [@r_s5, @t0, lsl #3]
-		elseif_arch x86
-			movsd xmm1, [@r_s5 + @t0 * 8]
-		end
-		if_arch aarch64
-			fcmp d3, d1
-			b.pl .L94
-		elseif_arch x86
-			ucomisd xmm1, xmm3
-			jbe .L94
-		end
-		if_arch aarch64
-			fmov @t0, d3
-		elseif_arch x86
-			movq @t0, xmm3
-		end
-		mem64[r_s5 + 8] = t0
-		.L94:
-		// @loc glb_scene.hydro:475
-		t0 = 2
-		if_arch aarch64
-			ldr d1, [@r_s5, @t0, lsl #3]
-		elseif_arch x86
-			movsd xmm1, [@r_s5 + @t0 * 8]
-		end
-		if_arch aarch64
-			fcmp d4, d1
-			b.pl .L95
-		elseif_arch x86
-			ucomisd xmm1, xmm4
-			jbe .L95
-		end
-		if_arch aarch64
-			fmov @t0, d4
-		elseif_arch x86
-			movq @t0, xmm4
-		end
-		mem64[r_s5 + 16] = t0
-		.L95:
-		// @loc glb_scene.hydro:476
-		t0 = 3
-		if_arch aarch64
-			ldr d1, [@r_s5, @t0, lsl #3]
-		elseif_arch x86
-			movsd xmm1, [@r_s5 + @t0 * 8]
-		end
-		if_arch aarch64
-			fcmp d2, d1
-			b.le .L96
-		elseif_arch x86
-			ucomisd xmm2, xmm1
-			jbe .L96
-		end
-		if_arch aarch64
-			fmov @t0, d2
-		elseif_arch x86
-			movq @t0, xmm2
-		end
-		mem64[r_s5 + 24] = t0
-		.L96:
-		// @loc glb_scene.hydro:477
-		t0 = 4
-		if_arch aarch64
-			ldr d1, [@r_s5, @t0, lsl #3]
-		elseif_arch x86
-			movsd xmm1, [@r_s5 + @t0 * 8]
-		end
-		if_arch aarch64
-			fcmp d3, d1
-			b.le .L97
-		elseif_arch x86
-			ucomisd xmm3, xmm1
-			jbe .L97
-		end
-		if_arch aarch64
-			fmov @t0, d3
-		elseif_arch x86
-			movq @t0, xmm3
-		end
-		mem64[r_s5 + 32] = t0
-		.L97:
-		// @loc glb_scene.hydro:478
-		t0 = 5
-		if_arch aarch64
-			ldr d1, [@r_s5, @t0, lsl #3]
-		elseif_arch x86
-			movsd xmm1, [@r_s5 + @t0 * 8]
-		end
-		if_arch aarch64
-			fcmp d4, d1
-			b.le .L98
-		elseif_arch x86
-			ucomisd xmm4, xmm1
-			jbe .L98
-		end
-		if_arch aarch64
-			fmov @t0, d4
-		elseif_arch x86
-			movq @t0, xmm4
-		end
-		mem64[r_s5 + 40] = t0
-		.L98:
-		.L92:
-		ret
-	end
-
-// @hydro-local quat_look_dir fx_in f64 glb_scene.hydro 483 0 0 0 8 3
-// @hydro-local quat_look_dir fy_in f64 glb_scene.hydro 483 0 0 8 8 3
-// @hydro-local quat_look_dir fz_in f64 glb_scene.hydro 483 0 0 16 8 3
-// @hydro-local quat_look_dir out_q *f64 glb_scene.hydro 483 1 0 0 8 7
-// @hydro-local quat_look_dir fx f64 glb_scene.hydro 484 0 0 24 8 2
-// @hydro-local quat_look_dir fy f64 glb_scene.hydro 485 0 0 32 8 2
-// @hydro-local quat_look_dir fz f64 glb_scene.hydro 486 0 0 40 8 2
-// @hydro-local quat_look_dir fl f64 glb_scene.hydro 487 0 0 48 8 2
-// @hydro-local quat_look_dir rx f64 glb_scene.hydro 499 1 1 0 8 6
-// @hydro-local quat_look_dir ry f64 glb_scene.hydro 500 0 0 56 8 2
-// @hydro-local quat_look_dir rz f64 glb_scene.hydro 501 1 2 0 8 6
-// @hydro-local quat_look_dir rl f64 glb_scene.hydro 502 0 0 64 8 2
-// @hydro-local quat_look_dir zx f64 glb_scene.hydro 513 0 0 72 8 2
-// @hydro-local quat_look_dir zy f64 glb_scene.hydro 514 0 0 80 8 2
-// @hydro-local quat_look_dir zz f64 glb_scene.hydro 515 0 0 88 8 2
-// @hydro-local quat_look_dir ux f64 glb_scene.hydro 518 0 0 96 8 2
-// @hydro-local quat_look_dir uy f64 glb_scene.hydro 519 0 0 104 8 2
-// @hydro-local quat_look_dir uz f64 glb_scene.hydro 520 0 0 112 8 2
-// @hydro-local quat_look_dir trace f64 glb_scene.hydro 523 0 0 120 8 2
-// @hydro-local quat_look_dir qx f64 glb_scene.hydro 524 1 3 0 8 6
-// @hydro-local quat_look_dir qy f64 glb_scene.hydro 525 1 4 0 8 6
-// @hydro-local quat_look_dir qz f64 glb_scene.hydro 526 0 0 128 8 2
-// @hydro-local quat_look_dir qw f64 glb_scene.hydro 527 0 0 136 8 2
-// @hydro-local quat_look_dir s f64 glb_scene.hydro 529 0 0 144 8 2
-// @hydro-local quat_look_dir s f64 glb_scene.hydro 535 0 0 152 8 2
-// @hydro-local quat_look_dir s f64 glb_scene.hydro 541 0 0 160 8 2
-// @hydro-local quat_look_dir s f64 glb_scene.hydro 547 0 0 168 8 2
-// @hydro-local quat_look_dir ql f64 glb_scene.hydro 554 0 0 176 8 2
-// @loc glb_scene.hydro:483
+// @hydro-local quat_look_dir fx_in f64 glb_scene.hydro 477 0 0 0 8 3
+// @hydro-local quat_look_dir fy_in f64 glb_scene.hydro 477 0 0 8 8 3
+// @hydro-local quat_look_dir fz_in f64 glb_scene.hydro 477 0 0 16 8 3
+// @hydro-local quat_look_dir out_q *f64 glb_scene.hydro 477 1 0 0 8 7
+// @hydro-local quat_look_dir fx f64 glb_scene.hydro 478 0 0 24 8 2
+// @hydro-local quat_look_dir fy f64 glb_scene.hydro 479 0 0 32 8 2
+// @hydro-local quat_look_dir fz f64 glb_scene.hydro 480 0 0 40 8 2
+// @hydro-local quat_look_dir fl f64 glb_scene.hydro 481 0 0 48 8 2
+// @hydro-local quat_look_dir rx f64 glb_scene.hydro 493 1 1 0 8 6
+// @hydro-local quat_look_dir ry f64 glb_scene.hydro 494 0 0 56 8 2
+// @hydro-local quat_look_dir rz f64 glb_scene.hydro 495 1 2 0 8 6
+// @hydro-local quat_look_dir rl f64 glb_scene.hydro 496 0 0 64 8 2
+// @hydro-local quat_look_dir zx f64 glb_scene.hydro 507 0 0 72 8 2
+// @hydro-local quat_look_dir zy f64 glb_scene.hydro 508 0 0 80 8 2
+// @hydro-local quat_look_dir zz f64 glb_scene.hydro 509 0 0 88 8 2
+// @hydro-local quat_look_dir ux f64 glb_scene.hydro 512 0 0 96 8 2
+// @hydro-local quat_look_dir uy f64 glb_scene.hydro 513 0 0 104 8 2
+// @hydro-local quat_look_dir uz f64 glb_scene.hydro 514 0 0 112 8 2
+// @hydro-local quat_look_dir trace f64 glb_scene.hydro 517 0 0 120 8 2
+// @hydro-local quat_look_dir qx f64 glb_scene.hydro 518 1 3 0 8 6
+// @hydro-local quat_look_dir qy f64 glb_scene.hydro 519 1 4 0 8 6
+// @hydro-local quat_look_dir qz f64 glb_scene.hydro 520 0 0 128 8 2
+// @hydro-local quat_look_dir qw f64 glb_scene.hydro 521 0 0 136 8 2
+// @hydro-local quat_look_dir s f64 glb_scene.hydro 523 0 0 144 8 2
+// @hydro-local quat_look_dir s f64 glb_scene.hydro 529 0 0 152 8 2
+// @hydro-local quat_look_dir s f64 glb_scene.hydro 535 0 0 160 8 2
+// @hydro-local quat_look_dir s f64 glb_scene.hydro 541 0 0 168 8 2
+// @hydro-local quat_look_dir ql f64 glb_scene.hydro 548 0 0 176 8 2
+// @loc glb_scene.hydro:477
 align 4
 quat_look_dir:
 	do
@@ -4060,16 +4029,16 @@ quat_look_dir:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			r_s0 := a3
-			// @loc glb_scene.hydro:484
+			// @loc glb_scene.hydro:478
 			a0 = mem64[stack + frame.l0]
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L101
+				goto .L88
 			end
 			t0 = 0
-			goto .L100
-			.L101:
+			goto .L87
+			.L88:
 			addr_stack @t1, frame.l0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4083,17 +4052,17 @@ quat_look_dir:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L102
+				b.ne .L89
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L102
-				jne .L102
+				jp .L89
+				jne .L89
 			end
 			t0 = 0
-			goto .L100
-			.L102:
+			goto .L87
+			.L89:
 			t0 = mem64[stack + frame.l0]
-			.L100:
+			.L87:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -4105,16 +4074,16 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:485
+			// @loc glb_scene.hydro:479
 			a0 = mem64[stack + frame.l1]
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L104
+				goto .L91
 			end
 			t0 = 0
-			goto .L103
-			.L104:
+			goto .L90
+			.L91:
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4128,17 +4097,17 @@ quat_look_dir:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L105
+				b.ne .L92
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L105
-				jne .L105
+				jp .L92
+				jne .L92
 			end
 			t0 = 0
-			goto .L103
-			.L105:
+			goto .L90
+			.L92:
 			t0 = mem64[stack + frame.l1]
-			.L103:
+			.L90:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -4150,16 +4119,16 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:486
+			// @loc glb_scene.hydro:480
 			a0 = mem64[stack + frame.l2]
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L107
+				goto .L94
 			end
 			t0 = 0
-			goto .L106
-			.L107:
+			goto .L93
+			.L94:
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4173,17 +4142,17 @@ quat_look_dir:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L108
+				b.ne .L95
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L108
-				jne .L108
+				jp .L95
+				jne .L95
 			end
 			t0 = 0
-			goto .L106
-			.L108:
+			goto .L93
+			.L95:
 			t0 = mem64[stack + frame.l2]
-			.L106:
+			.L93:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -4195,7 +4164,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:487
+			// @loc glb_scene.hydro:481
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4286,7 +4255,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:488
+			// @loc glb_scene.hydro:482
 			addr_stack @t1, frame.l7
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4301,12 +4270,12 @@ quat_look_dir:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L109
+				b.hi .L96
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L109
+				jb .L96
 			end
-			// @loc glb_scene.hydro:489
+			// @loc glb_scene.hydro:483
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -4318,7 +4287,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:490
+			// @loc glb_scene.hydro:484
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -4330,7 +4299,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:491
+			// @loc glb_scene.hydro:485
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -4350,9 +4319,9 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			goto .L110
-			.L109:
-			// @loc glb_scene.hydro:493
+			goto .L97
+			.L96:
+			// @loc glb_scene.hydro:487
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l7]
 			if_arch aarch64
@@ -4367,7 +4336,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l4] = t0
-			// @loc glb_scene.hydro:494
+			// @loc glb_scene.hydro:488
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.l7]
 			if_arch aarch64
@@ -4382,7 +4351,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l5] = t0
-			// @loc glb_scene.hydro:495
+			// @loc glb_scene.hydro:489
 			t0 = mem64[stack + frame.l6]
 			t1 = mem64[stack + frame.l7]
 			if_arch aarch64
@@ -4397,14 +4366,14 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l6] = t0
-			.L110:
-			// @loc glb_scene.hydro:499
+			.L97:
+			// @loc glb_scene.hydro:493
 			t0 = mem64[stack + frame.l6]
 			t1 = 1
 			t1 <<= 63
 			t0 ~= t1
 			r_s1 := t0
-			// @loc glb_scene.hydro:500
+			// @loc glb_scene.hydro:494
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -4416,10 +4385,10 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:501
+			// @loc glb_scene.hydro:495
 			t0 = mem64[stack + frame.l4]
 			r_s2 := t0
-			// @loc glb_scene.hydro:502
+			// @loc glb_scene.hydro:496
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -4483,7 +4452,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:503
+			// @loc glb_scene.hydro:497
 			addr_stack @t1, frame.l11
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4498,15 +4467,15 @@ quat_look_dir:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L111
+				b.hi .L98
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L111
+				jb .L98
 			end
-			// @loc glb_scene.hydro:504
+			// @loc glb_scene.hydro:498
 			movi @t0, 4607182418800017408
 			r_s1 := t0
-			// @loc glb_scene.hydro:505
+			// @loc glb_scene.hydro:499
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -4518,12 +4487,12 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:506
+			// @loc glb_scene.hydro:500
 			t0 = 0
 			r_s2 := t0
-			goto .L112
-			.L111:
-			// @loc glb_scene.hydro:508
+			goto .L99
+			.L98:
+			// @loc glb_scene.hydro:502
 			t0 := r_s1
 			t1 = mem64[stack + frame.l11]
 			if_arch aarch64
@@ -4538,7 +4507,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			r_s1 := t0
-			// @loc glb_scene.hydro:509
+			// @loc glb_scene.hydro:503
 			t0 := r_s2
 			t1 = mem64[stack + frame.l11]
 			if_arch aarch64
@@ -4553,8 +4522,8 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			r_s2 := t0
-			.L112:
-			// @loc glb_scene.hydro:513
+			.L99:
+			// @loc glb_scene.hydro:507
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4574,7 +4543,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:514
+			// @loc glb_scene.hydro:508
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4594,7 +4563,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:515
+			// @loc glb_scene.hydro:509
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4614,7 +4583,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:518
+			// @loc glb_scene.hydro:512
 			addr_stack @t1, frame.l13
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4675,7 +4644,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:519
+			// @loc glb_scene.hydro:513
 			addr_stack @t1, frame.l14
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4736,7 +4705,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:520
+			// @loc glb_scene.hydro:514
 			addr_stack @t1, frame.l12
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4797,7 +4766,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:523
+			// @loc glb_scene.hydro:517
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -4832,13 +4801,13 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:524
+			// @loc glb_scene.hydro:518
 			t0 = 0
 			r_s3 := t0
-			// @loc glb_scene.hydro:525
+			// @loc glb_scene.hydro:519
 			t0 = 0
 			r_s4 := t0
-			// @loc glb_scene.hydro:526
+			// @loc glb_scene.hydro:520
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -4850,7 +4819,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:527
+			// @loc glb_scene.hydro:521
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -4863,7 +4832,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:528
+			// @loc glb_scene.hydro:522
 			addr_stack @t1, frame.l18
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4877,12 +4846,12 @@ quat_look_dir:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L113
+				b.le .L100
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L113
+				jbe .L100
 			end
-			// @loc glb_scene.hydro:529
+			// @loc glb_scene.hydro:523
 			addr_stack @t1, frame.l18
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4930,7 +4899,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:530
+			// @loc glb_scene.hydro:524
 			movi @t0, 4598175219545276416
 			if_arch aarch64
 				fmov d0, @t0
@@ -4954,7 +4923,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:531
+			// @loc glb_scene.hydro:525
 			addr_stack @t1, frame.l17
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -4989,7 +4958,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			r_s3 := t0
-			// @loc glb_scene.hydro:532
+			// @loc glb_scene.hydro:526
 			addr_stack @t1, frame.l12
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -5008,6 +4977,246 @@ quat_look_dir:
 				subsd xmm0, xmm1
 			end
 			addr_stack @t1, frame.l23
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fdiv d0, d0, d1
+			elseif_arch x86
+				divsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
+			r_s4 := t0
+			// @loc glb_scene.hydro:527
+			addr_stack @t1, frame.l9
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l15
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l23
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fdiv d0, d0, d1
+			elseif_arch x86
+				divsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l21
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			goto .L101
+			.L100:
+			// @loc glb_scene.hydro:528
+			t0 := r_s1
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L102
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L102
+			end
+			t0 := r_s1
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l14
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L102
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L102
+			end
+			// @loc glb_scene.hydro:529
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			t0 := r_s1
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l14
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
+			a0 := t0
+			invoke f64_sqrt
+			t0 := r0
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			movi @t0, 4611686018427387904
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l24
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:530
+			addr_stack @t1, frame.l17
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l13
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l24
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fdiv d0, d0, d1
+			elseif_arch x86
+				divsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l22
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:531
+			movi @t0, 4598175219545276416
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l24
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
+			r_s3 := t0
+			// @loc glb_scene.hydro:532
+			addr_stack @t1, frame.l15
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l9
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l24
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5025,24 +5234,24 @@ quat_look_dir:
 			end
 			r_s4 := t0
 			// @loc glb_scene.hydro:533
-			addr_stack @t1, frame.l9
+			addr_stack @t1, frame.l12
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			addr_stack @t1, frame.l15
+			t0 := r_s2
 			if_arch aarch64
-				ldr d1, [@t1]
+				fmov d1, @t0
 			elseif_arch x86
-				movsd xmm1, [@t1]
+				movq xmm1, @t0
 			end
 			if_arch aarch64
-				fsub d0, d0, d1
+				fadd d0, d0, d1
 			elseif_arch x86
-				subsd xmm0, xmm1
+				addsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l23
+			addr_stack @t1, frame.l24
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5059,33 +5268,14 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			goto .L114
-			.L113:
+			goto .L103
+			.L102:
 			// @loc glb_scene.hydro:534
-			t0 := r_s1
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
 			addr_stack @t1, frame.l16
 			if_arch aarch64
-				ldr d1, [@t1]
+				ldr d0, [@t1]
 			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L115
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L115
-			end
-			t0 := r_s1
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.l14
 			if_arch aarch64
@@ -5095,10 +5285,10 @@ quat_look_dir:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L115
+				b.le .L104
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L115
+				jbe .L104
 			end
 			// @loc glb_scene.hydro:535
 			movi @t0, 4607182418800017408
@@ -5107,22 +5297,22 @@ quat_look_dir:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 := r_s1
+			addr_stack @t1, frame.l16
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fadd d0, d0, d1
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l16
+			t0 := r_s1
 			if_arch aarch64
-				ldr d1, [@t1]
+				fmov d1, @t0
 			elseif_arch x86
-				movsd xmm1, [@t1]
+				movq xmm1, @t0
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -5164,31 +5354,31 @@ quat_look_dir:
 			elseif_arch x86
 				mulsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l24
+			addr_stack @t1, frame.l25
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:536
-			addr_stack @t1, frame.l17
+			addr_stack @t1, frame.l12
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			addr_stack @t1, frame.l13
+			t0 := r_s2
 			if_arch aarch64
-				ldr d1, [@t1]
+				fmov d1, @t0
 			elseif_arch x86
-				movsd xmm1, [@t1]
+				movq xmm1, @t0
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l24
+			addr_stack @t1, frame.l25
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5206,30 +5396,6 @@ quat_look_dir:
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:537
-			movi @t0, 4598175219545276416
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l24
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			r_s3 := t0
-			// @loc glb_scene.hydro:538
 			addr_stack @t1, frame.l15
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -5247,7 +5413,7 @@ quat_look_dir:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l24
+			addr_stack @t1, frame.l25
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5263,26 +5429,50 @@ quat_look_dir:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
+			r_s3 := t0
+			// @loc glb_scene.hydro:538
+			movi @t0, 4598175219545276416
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l25
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
 			r_s4 := t0
 			// @loc glb_scene.hydro:539
-			addr_stack @t1, frame.l12
+			addr_stack @t1, frame.l13
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l17
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fadd d0, d0, d1
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l24
+			addr_stack @t1, frame.l25
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5299,28 +5489,8 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			goto .L116
-			.L115:
-			// @loc glb_scene.hydro:540
-			addr_stack @t1, frame.l16
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l14
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.le .L117
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jbe .L117
-			end
+			goto .L105
+			.L104:
 			// @loc glb_scene.hydro:541
 			movi @t0, 4607182418800017408
 			if_arch aarch64
@@ -5328,7 +5498,7 @@ quat_look_dir:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l16
+			addr_stack @t1, frame.l14
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5350,7 +5520,7 @@ quat_look_dir:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l14
+			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5385,31 +5555,31 @@ quat_look_dir:
 			elseif_arch x86
 				mulsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l25
+			addr_stack @t1, frame.l26
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:542
-			addr_stack @t1, frame.l12
+			addr_stack @t1, frame.l9
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l15
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l25
+			addr_stack @t1, frame.l26
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
@@ -5427,207 +5597,6 @@ quat_look_dir:
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:543
-			addr_stack @t1, frame.l15
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l9
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fadd d0, d0, d1
-			elseif_arch x86
-				addsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l25
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fdiv d0, d0, d1
-			elseif_arch x86
-				divsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			r_s3 := t0
-			// @loc glb_scene.hydro:544
-			movi @t0, 4598175219545276416
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l25
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			r_s4 := t0
-			// @loc glb_scene.hydro:545
-			addr_stack @t1, frame.l13
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l17
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fadd d0, d0, d1
-			elseif_arch x86
-				addsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l25
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fdiv d0, d0, d1
-			elseif_arch x86
-				divsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l21
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			goto .L118
-			.L117:
-			// @loc glb_scene.hydro:547
-			movi @t0, 4607182418800017408
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l14
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fadd d0, d0, d1
-			elseif_arch x86
-				addsd xmm0, xmm1
-			end
-			t0 := r_s1
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l16
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			a0 := t0
-			invoke f64_sqrt
-			t0 := r0
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			movi @t0, 4611686018427387904
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l26
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:548
-			addr_stack @t1, frame.l9
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l15
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l26
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fdiv d0, d0, d1
-			elseif_arch x86
-				divsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l22
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:549
 			addr_stack @t1, frame.l12
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -5662,7 +5631,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			r_s3 := t0
-			// @loc glb_scene.hydro:550
+			// @loc glb_scene.hydro:544
 			addr_stack @t1, frame.l13
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -5697,7 +5666,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			r_s4 := t0
-			// @loc glb_scene.hydro:551
+			// @loc glb_scene.hydro:545
 			movi @t0, 4598175219545276416
 			if_arch aarch64
 				fmov d0, @t0
@@ -5721,10 +5690,10 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L118:
-			.L116:
-			.L114:
-			// @loc glb_scene.hydro:554
+			.L105:
+			.L103:
+			.L101:
+			// @loc glb_scene.hydro:548
 			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
@@ -5842,7 +5811,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:555
+			// @loc glb_scene.hydro:549
 			addr_stack @t1, frame.l27
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -5857,18 +5826,18 @@ quat_look_dir:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L119
+				b.hi .L106
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L119
+				jb .L106
 			end
-			// @loc glb_scene.hydro:556
+			// @loc glb_scene.hydro:550
 			t0 = 0
 			r_s3 := t0
-			// @loc glb_scene.hydro:557
+			// @loc glb_scene.hydro:551
 			t0 = 0
 			r_s4 := t0
-			// @loc glb_scene.hydro:558
+			// @loc glb_scene.hydro:552
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -5880,7 +5849,7 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:559
+			// @loc glb_scene.hydro:553
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -5893,9 +5862,9 @@ quat_look_dir:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			goto .L120
-			.L119:
-			// @loc glb_scene.hydro:561
+			goto .L107
+			.L106:
+			// @loc glb_scene.hydro:555
 			t0 := r_s3
 			t1 = mem64[stack + frame.l27]
 			if_arch aarch64
@@ -5910,7 +5879,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			r_s3 := t0
-			// @loc glb_scene.hydro:562
+			// @loc glb_scene.hydro:556
 			t0 := r_s4
 			t1 = mem64[stack + frame.l27]
 			if_arch aarch64
@@ -5925,7 +5894,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			r_s4 := t0
-			// @loc glb_scene.hydro:563
+			// @loc glb_scene.hydro:557
 			t0 = mem64[stack + frame.l21]
 			t1 = mem64[stack + frame.l27]
 			if_arch aarch64
@@ -5940,7 +5909,7 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l21] = t0
-			// @loc glb_scene.hydro:564
+			// @loc glb_scene.hydro:558
 			t0 = mem64[stack + frame.l22]
 			t1 = mem64[stack + frame.l27]
 			if_arch aarch64
@@ -5955,9 +5924,194 @@ quat_look_dir:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l22] = t0
-			.L120:
-			// @loc glb_scene.hydro:566
+			.L107:
+			// @loc glb_scene.hydro:560
 			a0 := r_s3
+			invoke f64_is_finite
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L109
+			end
+			t0 = 0
+			goto .L108
+			.L109:
+			t0 := r_s3
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.ne .L110
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jp .L110
+				jne .L110
+			end
+			t0 = 0
+			goto .L108
+			.L110:
+			t0 := r_s3
+			.L108:
+			mem64[r_s0] = t0
+			// @loc glb_scene.hydro:561
+			a0 := r_s4
+			invoke f64_is_finite
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L112
+			end
+			t0 = 0
+			goto .L111
+			.L112:
+			t0 := r_s4
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.ne .L113
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jp .L113
+				jne .L113
+			end
+			t0 = 0
+			goto .L111
+			.L113:
+			t0 := r_s4
+			.L111:
+			mem64[r_s0 + 8] = t0
+			// @loc glb_scene.hydro:562
+			a0 = mem64[stack + frame.l21]
+			invoke f64_is_finite
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L115
+			end
+			t0 = 0
+			goto .L114
+			.L115:
+			addr_stack @t1, frame.l21
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.ne .L116
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jp .L116
+				jne .L116
+			end
+			t0 = 0
+			goto .L114
+			.L116:
+			t0 = mem64[stack + frame.l21]
+			.L114:
+			mem64[r_s0 + 16] = t0
+			// @loc glb_scene.hydro:563
+			a0 = mem64[stack + frame.l22]
+			invoke f64_is_finite
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L118
+			end
+			t0 = 0
+			goto .L117
+			.L118:
+			addr_stack @t1, frame.l22
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.ne .L119
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jp .L119
+				jne .L119
+			end
+			t0 = 0
+			goto .L117
+			.L119:
+			t0 = mem64[stack + frame.l22]
+			.L117:
+			mem64[r_s0 + 24] = t0
+			.L86:
+		end
+		ret
+	end
+
+// @hydro-local calc_light desc const*GlbLightDesc glb_scene.hydro 566 1 1 0 8 7
+// @hydro-local calc_light out *GlbLightCalc glb_scene.hydro 566 1 0 0 8 7
+// @hydro-local calc_light l GlbLightDesc glb_scene.hydro 567 0 0 80 104 2
+// @hydro-local calc_light _p *u8 glb_scene.hydro 568 0 0 16 8 2
+// @hydro-local calc_light pos_x f64 glb_scene.hydro 570 0 0 24 8 2
+// @hydro-local calc_light pos_y f64 glb_scene.hydro 571 0 0 32 8 2
+// @hydro-local calc_light pos_z f64 glb_scene.hydro 572 0 0 40 8 2
+// @hydro-local calc_light power f64 glb_scene.hydro 581 1 2 0 8 6
+// @hydro-local calc_light kind u32 glb_scene.hydro 583 1 1 0 4 6
+// @hydro-local calc_light inner f64 glb_scene.hydro 598 0 0 48 8 2
+// @hydro-local calc_light outer f64 glb_scene.hydro 599 0 0 56 8 2
+// @hydro-local calc_light dx f64 glb_scene.hydro 609 1 3 0 8 6
+// @hydro-local calc_light dy f64 glb_scene.hydro 610 1 4 0 8 6
+// @hydro-local calc_light dz f64 glb_scene.hydro 611 0 0 64 8 2
+// @hydro-local calc_light dl f64 glb_scene.hydro 612 0 0 72 8 2
+// @loc glb_scene.hydro:566
+align 4
+calc_light:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l9: u64, l10: u64, l13: u64, l14: u64, l2: u8[104]), align 16
+			r_s1 := a0
+			r_s0 := a1
+			// @loc glb_scene.hydro:567
+			// @loc glb_scene.hydro:568
+			addr_stack @t0, frame.l2
+			a0 := t0
+			t0 := r_s1
+			a1 := t0
+			a2 = 104
+			invoke smem.copy
+			t0 := r0
+			mem64[stack + frame.l3] = t0
+			// @loc glb_scene.hydro:570
+			addr_stack @t0, frame.l2
+			t0 += 8
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			a0 := t0
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
@@ -5966,11 +6120,11 @@ quat_look_dir:
 			t0 = 0
 			goto .L121
 			.L122:
-			t0 := r_s3
+			addr_stack @t1, frame.e0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			if_arch aarch64
 				fmov d1, xzr
@@ -5988,11 +6142,25 @@ quat_look_dir:
 			t0 = 0
 			goto .L121
 			.L123:
-			t0 := r_s3
+			t0 = mem64[stack + frame.e0]
 			.L121:
-			mem64[r_s0] = t0
-			// @loc glb_scene.hydro:567
-			a0 := r_s4
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l4
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:571
+			addr_stack @t0, frame.l2
+			t0 += 8
+			t0 = mem64[t0 + 16]
+			mem64[stack + frame.e0] = t0
+			a0 := t0
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
@@ -6001,11 +6169,11 @@ quat_look_dir:
 			t0 = 0
 			goto .L124
 			.L125:
-			t0 := r_s4
+			addr_stack @t1, frame.e0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			if_arch aarch64
 				fmov d1, xzr
@@ -6023,11 +6191,25 @@ quat_look_dir:
 			t0 = 0
 			goto .L124
 			.L126:
-			t0 := r_s4
+			t0 = mem64[stack + frame.e0]
 			.L124:
-			mem64[r_s0 + 8] = t0
-			// @loc glb_scene.hydro:568
-			a0 = mem64[stack + frame.l21]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l5
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:572
+			addr_stack @t0, frame.l2
+			t0 += 8
+			t0 = mem64[t0 + 8]
+			mem64[stack + frame.e0] = t0
+			a0 := t0
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
@@ -6036,7 +6218,7 @@ quat_look_dir:
 			t0 = 0
 			goto .L127
 			.L128:
-			addr_stack @t1, frame.l21
+			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -6058,221 +6240,8 @@ quat_look_dir:
 			t0 = 0
 			goto .L127
 			.L129:
-			t0 = mem64[stack + frame.l21]
+			t0 = mem64[stack + frame.e0]
 			.L127:
-			mem64[r_s0 + 16] = t0
-			// @loc glb_scene.hydro:569
-			a0 = mem64[stack + frame.l22]
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L131
-			end
-			t0 = 0
-			goto .L130
-			.L131:
-			addr_stack @t1, frame.l22
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L132
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L132
-				jne .L132
-			end
-			t0 = 0
-			goto .L130
-			.L132:
-			t0 = mem64[stack + frame.l22]
-			.L130:
-			mem64[r_s0 + 24] = t0
-			.L99:
-		end
-		ret
-	end
-
-// @hydro-local calc_light desc const*GlbLightDesc glb_scene.hydro 572 1 1 0 8 7
-// @hydro-local calc_light out *GlbLightCalc glb_scene.hydro 572 1 0 0 8 7
-// @hydro-local calc_light l GlbLightDesc glb_scene.hydro 573 0 0 80 104 2
-// @hydro-local calc_light _p *u8 glb_scene.hydro 574 0 0 16 8 2
-// @hydro-local calc_light pos_x f64 glb_scene.hydro 576 0 0 24 8 2
-// @hydro-local calc_light pos_y f64 glb_scene.hydro 577 0 0 32 8 2
-// @hydro-local calc_light pos_z f64 glb_scene.hydro 578 0 0 40 8 2
-// @hydro-local calc_light power f64 glb_scene.hydro 587 1 2 0 8 6
-// @hydro-local calc_light kind u32 glb_scene.hydro 589 1 1 0 4 6
-// @hydro-local calc_light inner f64 glb_scene.hydro 604 0 0 48 8 2
-// @hydro-local calc_light outer f64 glb_scene.hydro 605 0 0 56 8 2
-// @hydro-local calc_light dx f64 glb_scene.hydro 615 1 3 0 8 6
-// @hydro-local calc_light dy f64 glb_scene.hydro 616 1 4 0 8 6
-// @hydro-local calc_light dz f64 glb_scene.hydro 617 0 0 64 8 2
-// @hydro-local calc_light dl f64 glb_scene.hydro 618 0 0 72 8 2
-// @loc glb_scene.hydro:572
-align 4
-calc_light:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l9: u64, l10: u64, l13: u64, l14: u64, l2: u8[104]), align 16
-			r_s1 := a0
-			r_s0 := a1
-			// @loc glb_scene.hydro:573
-			// @loc glb_scene.hydro:574
-			addr_stack @t0, frame.l2
-			a0 := t0
-			t0 := r_s1
-			a1 := t0
-			a2 = 104
-			invoke smem.copy
-			t0 := r0
-			mem64[stack + frame.l3] = t0
-			// @loc glb_scene.hydro:576
-			addr_stack @t0, frame.l2
-			t0 += 8
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L135
-			end
-			t0 = 0
-			goto .L134
-			.L135:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L136
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L136
-				jne .L136
-			end
-			t0 = 0
-			goto .L134
-			.L136:
-			t0 = mem64[stack + frame.e0]
-			.L134:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l4
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:577
-			addr_stack @t0, frame.l2
-			t0 += 8
-			t0 = mem64[t0 + 16]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L138
-			end
-			t0 = 0
-			goto .L137
-			.L138:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L139
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L139
-				jne .L139
-			end
-			t0 = 0
-			goto .L137
-			.L139:
-			t0 = mem64[stack + frame.e0]
-			.L137:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l5
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:578
-			addr_stack @t0, frame.l2
-			t0 += 8
-			t0 = mem64[t0 + 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L141
-			end
-			t0 = 0
-			goto .L140
-			.L141:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L142
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L142
-				jne .L142
-			end
-			t0 = 0
-			goto .L140
-			.L142:
-			t0 = mem64[stack + frame.e0]
-			.L140:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -6295,7 +6264,7 @@ calc_light:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:579
+			// @loc glb_scene.hydro:573
 			t0 := r_s0
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -6306,7 +6275,7 @@ calc_light:
 			t1 := t0
 			t0 = mem64[stack + frame.l4]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:580
+			// @loc glb_scene.hydro:574
 			t0 := r_s0
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -6317,7 +6286,7 @@ calc_light:
 			t1 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:581
+			// @loc glb_scene.hydro:575
 			t0 := r_s0
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -6328,7 +6297,7 @@ calc_light:
 			t1 := t0
 			t0 = mem64[stack + frame.l6]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:583
+			// @loc glb_scene.hydro:577
 			t0 := r_s0
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -6345,11 +6314,11 @@ calc_light:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L144
+				goto .L131
 			end
 			t0 = 0
-			goto .L143
-			.L144:
+			goto .L130
+			.L131:
 			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -6363,17 +6332,17 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L145
+				b.ne .L132
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L145
-				jne .L145
+				jp .L132
+				jne .L132
 			end
 			t0 = 0
-			goto .L143
-			.L145:
+			goto .L130
+			.L132:
 			t0 = mem64[stack + frame.e1]
-			.L143:
+			.L130:
 			mem64[stack + frame.e1] = t0
 			addr_stack @t1, frame.e1
 			if_arch aarch64
@@ -6389,14 +6358,14 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L147
+				b.pl .L134
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L147
+				jbe .L134
 			end
 			t0 = 0
-			goto .L146
-			.L147:
+			goto .L133
+			.L134:
 			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -6411,19 +6380,19 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L148
+				b.le .L135
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L148
+				jbe .L135
 			end
 			movi @t0, 4607182418800017408
-			goto .L146
-			.L148:
+			goto .L133
+			.L135:
 			t0 = mem64[stack + frame.e1]
-			.L146:
+			.L133:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:584
+			// @loc glb_scene.hydro:578
 			t0 := r_s0
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -6440,11 +6409,11 @@ calc_light:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L150
+				goto .L137
 			end
 			t0 = 0
-			goto .L149
-			.L150:
+			goto .L136
+			.L137:
 			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -6458,17 +6427,17 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L151
+				b.ne .L138
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L151
-				jne .L151
+				jp .L138
+				jne .L138
 			end
 			t0 = 0
-			goto .L149
-			.L151:
+			goto .L136
+			.L138:
 			t0 = mem64[stack + frame.e1]
-			.L149:
+			.L136:
 			mem64[stack + frame.e1] = t0
 			addr_stack @t1, frame.e1
 			if_arch aarch64
@@ -6484,14 +6453,14 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L153
+				b.pl .L140
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L153
+				jbe .L140
 			end
 			t0 = 0
-			goto .L152
-			.L153:
+			goto .L139
+			.L140:
 			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -6506,19 +6475,19 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L154
+				b.le .L141
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L154
+				jbe .L141
 			end
 			movi @t0, 4607182418800017408
-			goto .L152
-			.L154:
+			goto .L139
+			.L141:
 			t0 = mem64[stack + frame.e1]
-			.L152:
+			.L139:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:585
+			// @loc glb_scene.hydro:579
 			t0 := r_s0
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -6535,11 +6504,11 @@ calc_light:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L156
+				goto .L143
 			end
 			t0 = 0
-			goto .L155
-			.L156:
+			goto .L142
+			.L143:
 			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -6553,17 +6522,17 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L157
+				b.ne .L144
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L157
-				jne .L157
+				jp .L144
+				jne .L144
 			end
 			t0 = 0
-			goto .L155
-			.L157:
+			goto .L142
+			.L144:
 			t0 = mem64[stack + frame.e1]
-			.L155:
+			.L142:
 			mem64[stack + frame.e1] = t0
 			addr_stack @t1, frame.e1
 			if_arch aarch64
@@ -6579,14 +6548,14 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L159
+				b.pl .L146
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L159
+				jbe .L146
 			end
 			t0 = 0
-			goto .L158
-			.L159:
+			goto .L145
+			.L146:
 			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -6601,26 +6570,26 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L160
+				b.le .L147
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L160
+				jbe .L147
 			end
 			movi @t0, 4607182418800017408
-			goto .L158
-			.L160:
+			goto .L145
+			.L147:
 			t0 = mem64[stack + frame.e1]
-			.L158:
+			.L145:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:587
+			// @loc glb_scene.hydro:581
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 80]
 			a0 := t0
 			invoke clean_f64
 			t0 := r0
 			r_s2 := t0
-			// @loc glb_scene.hydro:588
+			// @loc glb_scene.hydro:582
 			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
@@ -6634,33 +6603,33 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L161
+				b.pl .L148
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L161
+				jbe .L148
 			end
 			t0 = 0
 			r_s2 := t0
-			.L161:
-			// @loc glb_scene.hydro:589
+			.L148:
+			// @loc glb_scene.hydro:583
 			addr_stack @t0, frame.l2
 			t0 = mem32[t0]
 			r_s1 := t0
-			// @loc glb_scene.hydro:590
+			// @loc glb_scene.hydro:584
 			t0 := r_s1
 			mem32[r_s0] = t0
-			// @loc glb_scene.hydro:591
+			// @loc glb_scene.hydro:585
 			t0 = 0
 			mem64[r_s0 + 64] = t0
-			// @loc glb_scene.hydro:592
+			// @loc glb_scene.hydro:586
 			t0 = 0
 			mem64[r_s0 + 72] = t0
-			// @loc glb_scene.hydro:593
+			// @loc glb_scene.hydro:587
 			if r_s1 == 2 then
-				// @loc glb_scene.hydro:594
+				// @loc glb_scene.hydro:588
 				t0 = 1
 				mem32[r_s0 + 4] = t0
-				// @loc glb_scene.hydro:595
+				// @loc glb_scene.hydro:589
 				movi @t0, 4611686018427387904
 				if_arch aarch64
 					fmov d0, @t0
@@ -6696,10 +6665,10 @@ calc_light:
 					movq @t0, xmm0
 				end
 				mem64[r_s0 + 56] = t0
-				// @loc glb_scene.hydro:596
+				// @loc glb_scene.hydro:590
 				t0 = 0
 				mem64[r_s0 + 64] = t0
-				// @loc glb_scene.hydro:597
+				// @loc glb_scene.hydro:591
 				movi @t0, 4614256656552045848
 				if_arch aarch64
 					fmov d0, @t0
@@ -6724,21 +6693,21 @@ calc_light:
 				end
 				mem64[r_s0 + 72] = t0
 			else
-				// @loc glb_scene.hydro:598
+				// @loc glb_scene.hydro:592
 				if r_s1 == 3 then
-					// @loc glb_scene.hydro:599
+					// @loc glb_scene.hydro:593
 					t0 = 2
 					mem32[r_s0 + 4] = t0
-					// @loc glb_scene.hydro:600
+					// @loc glb_scene.hydro:594
 					t0 := r_s2
 					mem64[r_s0 + 56] = t0
 				else
-					// @loc glb_scene.hydro:601
+					// @loc glb_scene.hydro:595
 					if r_s1 == 1 then
-						// @loc glb_scene.hydro:602
+						// @loc glb_scene.hydro:596
 						t0 = 1
 						mem32[r_s0 + 4] = t0
-						// @loc glb_scene.hydro:603
+						// @loc glb_scene.hydro:597
 						movi @t0, 4616189618054758400
 						if_arch aarch64
 							fmov d0, @t0
@@ -6774,7 +6743,7 @@ calc_light:
 							movq @t0, xmm0
 						end
 						mem64[r_s0 + 56] = t0
-						// @loc glb_scene.hydro:604
+						// @loc glb_scene.hydro:598
 						addr_stack @t0, frame.l2
 						t0 = mem64[t0 + 88]
 						a0 := t0
@@ -6821,7 +6790,7 @@ calc_light:
 						elseif_arch x86
 							movsd [@t1], xmm0
 						end
-						// @loc glb_scene.hydro:605
+						// @loc glb_scene.hydro:599
 						addr_stack @t0, frame.l2
 						t0 = mem64[t0 + 96]
 						a0 := t0
@@ -6868,7 +6837,7 @@ calc_light:
 						elseif_arch x86
 							movsd [@t1], xmm0
 						end
-						// @loc glb_scene.hydro:606
+						// @loc glb_scene.hydro:600
 						addr_stack @t1, frame.l10
 						if_arch aarch64
 							ldr d0, [@t1]
@@ -6882,10 +6851,10 @@ calc_light:
 						end
 						if_arch aarch64
 							fcmp d0, d1
-							b.hi .L162
+							b.hi .L149
 						elseif_arch x86
 							ucomisd xmm1, xmm0
-							jb .L162
+							jb .L149
 						end
 						movi @t0, 4614256656552045848
 						if_arch aarch64
@@ -6910,8 +6879,8 @@ calc_light:
 						elseif_arch x86
 							movsd [@t1], xmm0
 						end
-						.L162:
-						// @loc glb_scene.hydro:607
+						.L149:
+						// @loc glb_scene.hydro:601
 						addr_stack @t1, frame.l9
 						if_arch aarch64
 							ldr d0, [@t1]
@@ -6926,10 +6895,10 @@ calc_light:
 						end
 						if_arch aarch64
 							fcmp d0, d1
-							b.le .L163
+							b.le .L150
 						elseif_arch x86
 							ucomisd xmm0, xmm1
-							jbe .L163
+							jbe .L150
 						end
 						addr_stack @t1, frame.l10
 						if_arch aarch64
@@ -6943,18 +6912,18 @@ calc_light:
 						elseif_arch x86
 							movsd [@t1], xmm0
 						end
-						.L163:
-						// @loc glb_scene.hydro:608
+						.L150:
+						// @loc glb_scene.hydro:602
 						t0 = mem64[stack + frame.l9]
 						mem64[r_s0 + 64] = t0
-						// @loc glb_scene.hydro:609
+						// @loc glb_scene.hydro:603
 						t0 = mem64[stack + frame.l10]
 						mem64[r_s0 + 72] = t0
 					else
-						// @loc glb_scene.hydro:611
+						// @loc glb_scene.hydro:605
 						t0 = 0
 						mem32[r_s0 + 4] = t0
-						// @loc glb_scene.hydro:612
+						// @loc glb_scene.hydro:606
 						movi @t0, 4616189618054758400
 						if_arch aarch64
 							fmov d0, @t0
@@ -6993,7 +6962,7 @@ calc_light:
 					end
 				end
 			end
-			// @loc glb_scene.hydro:615
+			// @loc glb_scene.hydro:609
 			addr_stack @t0, frame.l2
 			t0 += 32
 			t0 = mem64[t0]
@@ -7001,7 +6970,7 @@ calc_light:
 			invoke clean_f64
 			t0 := r0
 			r_s3 := t0
-			// @loc glb_scene.hydro:616
+			// @loc glb_scene.hydro:610
 			addr_stack @t0, frame.l2
 			t0 += 32
 			t0 = mem64[t0 + 16]
@@ -7009,7 +6978,7 @@ calc_light:
 			invoke clean_f64
 			t0 := r0
 			r_s4 := t0
-			// @loc glb_scene.hydro:617
+			// @loc glb_scene.hydro:611
 			addr_stack @t0, frame.l2
 			t0 += 32
 			t0 = mem64[t0 + 8]
@@ -7038,7 +7007,7 @@ calc_light:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:618
+			// @loc glb_scene.hydro:612
 			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
@@ -7129,7 +7098,7 @@ calc_light:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:619
+			// @loc glb_scene.hydro:613
 			addr_stack @t1, frame.l14
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -7144,21 +7113,21 @@ calc_light:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L164
+				b.hi .L151
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L164
+				jb .L151
 			end
-			// @loc glb_scene.hydro:620
+			// @loc glb_scene.hydro:614
 			t0 = 0
 			r_s3 := t0
-			// @loc glb_scene.hydro:621
+			// @loc glb_scene.hydro:615
 			movi @t0, 4607182418800017408
 			t1 = 1
 			t1 <<= 63
 			t0 ~= t1
 			r_s4 := t0
-			// @loc glb_scene.hydro:622
+			// @loc glb_scene.hydro:616
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -7170,9 +7139,9 @@ calc_light:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			goto .L165
-			.L164:
-			// @loc glb_scene.hydro:624
+			goto .L152
+			.L151:
+			// @loc glb_scene.hydro:618
 			t0 := r_s3
 			t1 = mem64[stack + frame.l14]
 			if_arch aarch64
@@ -7187,7 +7156,7 @@ calc_light:
 				movq @t0, xmm0
 			end
 			r_s3 := t0
-			// @loc glb_scene.hydro:625
+			// @loc glb_scene.hydro:619
 			t0 := r_s4
 			t1 = mem64[stack + frame.l14]
 			if_arch aarch64
@@ -7202,7 +7171,7 @@ calc_light:
 				movq @t0, xmm0
 			end
 			r_s4 := t0
-			// @loc glb_scene.hydro:626
+			// @loc glb_scene.hydro:620
 			t0 = mem64[stack + frame.l13]
 			t1 = mem64[stack + frame.l14]
 			if_arch aarch64
@@ -7217,8 +7186,8 @@ calc_light:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l13] = t0
-			.L165:
-			// @loc glb_scene.hydro:628
+			.L152:
+			// @loc glb_scene.hydro:622
 			t0 := r_s0
 			t0 += 80
 			mem64[stack + frame.e0] = t0
@@ -7229,7 +7198,7 @@ calc_light:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:629
+			// @loc glb_scene.hydro:623
 			t0 := r_s0
 			t0 += 80
 			mem64[stack + frame.e0] = t0
@@ -7240,7 +7209,7 @@ calc_light:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:630
+			// @loc glb_scene.hydro:624
 			t0 := r_s0
 			t0 += 80
 			mem64[stack + frame.e0] = t0
@@ -7251,7 +7220,7 @@ calc_light:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:631
+			// @loc glb_scene.hydro:625
 			t0 := r_s0
 			t0 += 80
 			mem64[stack + frame.e0] = t0
@@ -7262,10 +7231,10 @@ calc_light:
 			t1 := t0
 			movi @t0, 4607182418800017408
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:632
+			// @loc glb_scene.hydro:626
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:633
+				// @loc glb_scene.hydro:627
 				a0 := r_s3
 				a1 := r_s4
 				a2 = mem64[stack + frame.l13]
@@ -7279,47 +7248,46 @@ calc_light:
 				a3 := t0
 				invoke quat_look_dir
 			end
-			.L133:
+			.L120:
 		end
 		ret
 	end
 
-// @hydro-local write_flat_normals m const*RegiEditMesh glb_scene.hydro 639 1 0 0 8 7
-// @hydro-local write_flat_normals out_nrm *u8 glb_scene.hydro 639 1 1 0 8 7
-// @hydro-local write_flat_normals vc u32 glb_scene.hydro 640 0 0 8 4 2
-// @hydro-local write_flat_normals tc u32 glb_scene.hydro 641 0 0 16 4 2
-// @hydro-local write_flat_normals out *f32 glb_scene.hydro 643 1 1 0 8 6
-// @hydro-local write_flat_normals vx const*f64 glb_scene.hydro 644 0 0 24 8 2
-// @hydro-local write_flat_normals vy const*f64 glb_scene.hydro 645 0 0 32 8 2
-// @hydro-local write_flat_normals vz const*f64 glb_scene.hydro 646 0 0 40 8 2
-// @hydro-local write_flat_normals ti0 const*u32 glb_scene.hydro 647 0 0 48 8 2
-// @hydro-local write_flat_normals ti1 const*u32 glb_scene.hydro 648 0 0 56 8 2
-// @hydro-local write_flat_normals ti2 const*u32 glb_scene.hydro 649 0 0 64 8 2
-// @hydro-local write_flat_normals ti u32 glb_scene.hydro 651 1 2 0 4 6
-// @hydro-local write_flat_normals i0 u32 glb_scene.hydro 653 1 0 0 4 6
-// @hydro-local write_flat_normals i1 u32 glb_scene.hydro 654 1 3 0 4 6
-// @hydro-local write_flat_normals i2 u32 glb_scene.hydro 655 1 4 0 4 6
-// @hydro-local write_flat_normals nx f64 glb_scene.hydro 656 0 0 72 8 2
-// @hydro-local write_flat_normals ny f64 glb_scene.hydro 657 0 0 80 8 2
-// @hydro-local write_flat_normals nz f64 glb_scene.hydro 658 0 0 88 8 2
-// @hydro-local write_flat_normals p0x f64 glb_scene.hydro 660 0 0 96 8 2
-// @hydro-local write_flat_normals p0y f64 glb_scene.hydro 661 0 0 104 8 2
-// @hydro-local write_flat_normals p0z f64 glb_scene.hydro 662 0 0 112 8 2
-// @hydro-local write_flat_normals e1x f64 glb_scene.hydro 663 0 0 120 8 2
-// @hydro-local write_flat_normals e1y f64 glb_scene.hydro 664 0 0 128 8 2
-// @hydro-local write_flat_normals e1z f64 glb_scene.hydro 665 0 0 136 8 2
-// @hydro-local write_flat_normals e2x f64 glb_scene.hydro 666 0 0 144 8 2
-// @hydro-local write_flat_normals e2y f64 glb_scene.hydro 667 0 0 152 8 2
-// @hydro-local write_flat_normals e2z f64 glb_scene.hydro 668 0 0 160 8 2
-// @hydro-local write_flat_normals cx f64 glb_scene.hydro 669 0 0 168 8 2
-// @hydro-local write_flat_normals cy f64 glb_scene.hydro 670 0 0 176 8 2
-// @hydro-local write_flat_normals cz f64 glb_scene.hydro 671 0 0 184 8 2
-// @hydro-local write_flat_normals cl f64 glb_scene.hydro 672 0 0 192 8 2
-// @hydro-local write_flat_normals gx f32 glb_scene.hydro 683 0 0 200 4 2
-// @hydro-local write_flat_normals gy f32 glb_scene.hydro 684 0 0 208 4 2
-// @hydro-local write_flat_normals gz f32 glb_scene.hydro 685 0 0 216 4 2
-// @hydro-local write_flat_normals base usize glb_scene.hydro 686 1 0 0 8 6
-// @loc glb_scene.hydro:639
+// @hydro-local write_flat_normals m const*RegiEditMesh glb_scene.hydro 633 1 0 0 8 7
+// @hydro-local write_flat_normals out_nrm *u8 glb_scene.hydro 633 1 1 0 8 7
+// @hydro-local write_flat_normals vc u32 glb_scene.hydro 634 0 0 0 4 2
+// @hydro-local write_flat_normals tc u32 glb_scene.hydro 635 0 0 8 4 2
+// @hydro-local write_flat_normals out *f32 glb_scene.hydro 637 1 1 0 8 6
+// @hydro-local write_flat_normals vx const*f64 glb_scene.hydro 638 0 0 16 8 2
+// @hydro-local write_flat_normals vy const*f64 glb_scene.hydro 639 0 0 24 8 2
+// @hydro-local write_flat_normals vz const*f64 glb_scene.hydro 640 0 0 32 8 2
+// @hydro-local write_flat_normals ti0 const*u32 glb_scene.hydro 641 0 0 40 8 2
+// @hydro-local write_flat_normals ti1 const*u32 glb_scene.hydro 642 0 0 48 8 2
+// @hydro-local write_flat_normals ti2 const*u32 glb_scene.hydro 643 0 0 56 8 2
+// @hydro-local write_flat_normals ti u32 glb_scene.hydro 645 1 2 0 4 6
+// @hydro-local write_flat_normals i0 u32 glb_scene.hydro 647 1 0 0 4 6
+// @hydro-local write_flat_normals i1 u32 glb_scene.hydro 648 1 3 0 4 6
+// @hydro-local write_flat_normals i2 u32 glb_scene.hydro 649 1 4 0 4 6
+// @hydro-local write_flat_normals gx f32 glb_scene.hydro 650 0 0 64 4 2
+// @hydro-local write_flat_normals gy f32 glb_scene.hydro 651 0 0 72 4 2
+// @hydro-local write_flat_normals gz f32 glb_scene.hydro 652 0 0 80 4 2
+// @hydro-local write_flat_normals p0x f64 glb_scene.hydro 654 0 0 88 8 2
+// @hydro-local write_flat_normals p0y f64 glb_scene.hydro 655 0 0 96 8 2
+// @hydro-local write_flat_normals p0z f64 glb_scene.hydro 656 0 0 104 8 2
+// @hydro-local write_flat_normals e1x f64 glb_scene.hydro 657 0 0 112 8 2
+// @hydro-local write_flat_normals e1y f64 glb_scene.hydro 658 0 0 120 8 2
+// @hydro-local write_flat_normals e1z f64 glb_scene.hydro 659 0 0 128 8 2
+// @hydro-local write_flat_normals e2x f64 glb_scene.hydro 660 0 0 136 8 2
+// @hydro-local write_flat_normals e2y f64 glb_scene.hydro 661 0 0 144 8 2
+// @hydro-local write_flat_normals e2z f64 glb_scene.hydro 662 0 0 152 8 2
+// @hydro-local write_flat_normals cx f64 glb_scene.hydro 663 0 0 160 8 2
+// @hydro-local write_flat_normals cy f64 glb_scene.hydro 664 0 0 168 8 2
+// @hydro-local write_flat_normals cz f64 glb_scene.hydro 665 0 0 176 8 2
+// @hydro-local write_flat_normals cl2 f64 glb_scene.hydro 666 0 0 184 8 2
+// @hydro-local write_flat_normals cl f64 glb_scene.hydro 668 0 0 192 8 2
+// @hydro-local write_flat_normals inv_l f64 glb_scene.hydro 684 0 0 200 8 2
+// @hydro-local write_flat_normals base usize glb_scene.hydro 690 1 0 0 8 6
+// @loc glb_scene.hydro:633
 align 4
 write_flat_normals:
 	do
@@ -7327,154 +7295,256 @@ write_flat_normals:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:640
+			// @loc glb_scene.hydro:634
 			t0 = mem32[r_s0 + 56]
 			mem64[stack + frame.l2] = t0
-			// @loc glb_scene.hydro:641
+			// @loc glb_scene.hydro:635
 			t0 = mem32[r_s0 + 64]
 			mem64[stack + frame.l3] = t0
-			// @loc glb_scene.hydro:642
+			// @loc glb_scene.hydro:636
 			if t0 == 0 then
 				r0 = 0
-				goto .L166
+				goto .L153
 			end
-			// @loc glb_scene.hydro:643
+			// @loc glb_scene.hydro:637
 			t0 := r_s1
 			r_s1 := t0
-			// @loc glb_scene.hydro:644
+			// @loc glb_scene.hydro:638
 			t0 = mem64[r_s0]
 			mem64[stack + frame.l5] = t0
-			// @loc glb_scene.hydro:645
+			// @loc glb_scene.hydro:639
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.l6] = t0
-			// @loc glb_scene.hydro:646
+			// @loc glb_scene.hydro:640
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.l7] = t0
-			// @loc glb_scene.hydro:647
+			// @loc glb_scene.hydro:641
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.l8] = t0
-			// @loc glb_scene.hydro:648
+			// @loc glb_scene.hydro:642
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l9] = t0
-			// @loc glb_scene.hydro:649
+			// @loc glb_scene.hydro:643
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l10] = t0
-			// @loc glb_scene.hydro:651
+			// @loc glb_scene.hydro:645
 			r_s2 = 0
-			// @loc glb_scene.hydro:652
-			.L167:
+			// @loc glb_scene.hydro:646
+			.L154:
 			t0 = mem64[stack + frame.l3]
 			if r_s2 >=u t0 then
-				goto .L168
+				goto .L155
 			end
-			// @loc glb_scene.hydro:653
+			// @loc glb_scene.hydro:647
 			t1 = mem64[stack + frame.l8]
 			t0 = mem32[t1 + r_s2 * 4]
 			r_s0 := t0
-			// @loc glb_scene.hydro:654
+			// @loc glb_scene.hydro:648
 			t1 = mem64[stack + frame.l9]
 			t0 = mem32[t1 + r_s2 * 4]
 			r_s3 := t0
-			// @loc glb_scene.hydro:655
+			// @loc glb_scene.hydro:649
 			t1 = mem64[stack + frame.l10]
 			t0 = mem32[t1 + r_s2 * 4]
 			r_s4 := t0
-			// @loc glb_scene.hydro:656
+			// @loc glb_scene.hydro:650
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
 				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
 			end
 			addr_stack @t1, frame.l15
 			if_arch aarch64
-				str d0, [@t1]
+				str s0, [@t1]
 			elseif_arch x86
-				movsd [@t1], xmm0
+				movss [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:657
-			if_arch aarch64
-				fmov d0, xzr
-			elseif_arch x86
-				xorpd xmm0, xmm0
-			end
-			addr_stack @t1, frame.l16
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:658
+			// @loc glb_scene.hydro:651
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:652
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
 			addr_stack @t1, frame.l17
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:653
+			t0 = mem64[stack + frame.l2]
+			if r_s0 >=u t0 then
+				goto .L156
+			end
+			t0 = mem64[stack + frame.l2]
+			if r_s3 >=u t0 then
+				goto .L156
+			end
+			t0 = mem64[stack + frame.l2]
+			if r_s4 >=u t0 then
+				goto .L156
+			end
+			// @loc glb_scene.hydro:654
+			t1 = mem64[stack + frame.l5]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s0 * 8]
+			end
+			addr_stack @t1, frame.l18
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:655
+			t1 = mem64[stack + frame.l6]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s0 * 8]
+			end
+			addr_stack @t1, frame.l19
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:656
+			t1 = mem64[stack + frame.l7]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s0 * 8]
+			end
+			addr_stack @t1, frame.l20
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:657
+			t1 = mem64[stack + frame.l5]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s3, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s3 * 8]
+			end
+			addr_stack @t1, frame.l18
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l21
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:658
+			t1 = mem64[stack + frame.l6]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s3, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s3 * 8]
+			end
+			addr_stack @t1, frame.l19
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l22
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:659
-			t0 = mem64[stack + frame.l2]
-			if r_s0 >=u t0 then
-				goto .L169
+			t1 = mem64[stack + frame.l7]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s3, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s3 * 8]
 			end
-			t0 = mem64[stack + frame.l2]
-			if r_s3 >=u t0 then
-				goto .L169
+			addr_stack @t1, frame.l20
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
 			end
-			t0 = mem64[stack + frame.l2]
-			if r_s4 >=u t0 then
-				goto .L169
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l23
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:660
 			t1 = mem64[stack + frame.l5]
-			t0 = mem64[t1 + r_s0 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L171
-			end
-			t0 = 0
-			goto .L170
-			.L171:
-			addr_stack @t1, frame.e0
 			if_arch aarch64
-				ldr d0, [@t1]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L172
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L172
-				jne .L172
-			end
-			t0 = 0
-			goto .L170
-			.L172:
-			t0 = mem64[stack + frame.e0]
-			.L170:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l18
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l24
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
@@ -7482,47 +7552,23 @@ write_flat_normals:
 			end
 			// @loc glb_scene.hydro:661
 			t1 = mem64[stack + frame.l6]
-			t0 = mem64[t1 + r_s0 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L174
-			end
-			t0 = 0
-			goto .L173
-			.L174:
-			addr_stack @t1, frame.e0
 			if_arch aarch64
-				ldr d0, [@t1]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L175
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L175
-				jne .L175
-			end
-			t0 = 0
-			goto .L173
-			.L175:
-			t0 = mem64[stack + frame.e0]
-			.L173:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l19
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l25
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
@@ -7530,688 +7576,297 @@ write_flat_normals:
 			end
 			// @loc glb_scene.hydro:662
 			t1 = mem64[stack + frame.l7]
-			t0 = mem64[t1 + r_s0 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L177
-			end
-			t0 = 0
-			goto .L176
-			.L177:
-			addr_stack @t1, frame.e0
 			if_arch aarch64
-				ldr d0, [@t1]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L178
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L178
-				jne .L178
-			end
-			t0 = 0
-			goto .L176
-			.L178:
-			t0 = mem64[stack + frame.e0]
-			.L176:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l20
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l26
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:663
-			t1 = mem64[stack + frame.l5]
-			t0 = mem64[t1 + r_s3 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L180
-			end
-			t0 = 0
-			goto .L179
-			.L180:
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.l22
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L181
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L181
-				jne .L181
-			end
-			t0 = 0
-			goto .L179
-			.L181:
-			t0 = mem64[stack + frame.e0]
-			.L179:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l18
+			addr_stack @t1, frame.l26
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
 				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d2, d0
+			elseif_arch x86
+				movsd xmm2, xmm0
+			end
+			addr_stack @t1, frame.l23
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l25
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
+			end
+			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l21
+			addr_stack @t1, frame.l27
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:664
-			t1 = mem64[stack + frame.l6]
-			t0 = mem64[t1 + r_s3 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L183
-			end
-			t0 = 0
-			goto .L182
-			.L183:
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.l23
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L184
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L184
-				jne .L184
-			end
-			t0 = 0
-			goto .L182
-			.L184:
-			t0 = mem64[stack + frame.e0]
-			.L182:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l19
+			addr_stack @t1, frame.l24
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
 				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d2, d0
+			elseif_arch x86
+				movsd xmm2, xmm0
+			end
+			addr_stack @t1, frame.l21
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
+			end
+			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l22
+			addr_stack @t1, frame.l28
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:665
-			t1 = mem64[stack + frame.l7]
-			t0 = mem64[t1 + r_s3 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L186
-			end
-			t0 = 0
-			goto .L185
-			.L186:
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.l21
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L187
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L187
-				jne .L187
-			end
-			t0 = 0
-			goto .L185
-			.L187:
-			t0 = mem64[stack + frame.e0]
-			.L185:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l20
+			addr_stack @t1, frame.l25
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
 				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d2, d0
+			elseif_arch x86
+				movsd xmm2, xmm0
+			end
+			addr_stack @t1, frame.l22
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l24
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
+			end
+			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l23
+			addr_stack @t1, frame.l29
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:666
-			t1 = mem64[stack + frame.l5]
-			t0 = mem64[t1 + r_s4 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L189
-			end
-			t0 = 0
-			goto .L188
-			.L189:
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.l27
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L190
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L190
-				jne .L190
-			end
-			t0 = 0
-			goto .L188
-			.L190:
-			t0 = mem64[stack + frame.e0]
-			.L188:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l18
+			addr_stack @t1, frame.l27
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
 				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
-				fsub d0, d0, d1
+				fmul d0, d0, d1
 			elseif_arch x86
-				subsd xmm0, xmm1
+				mulsd xmm0, xmm1
 			end
-			addr_stack @t1, frame.l24
+			if_arch aarch64
+				fmov d2, d0
+			elseif_arch x86
+				movsd xmm2, xmm0
+			end
+			addr_stack @t1, frame.l28
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l28
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd d0, d0, d2
+			elseif_arch x86
+				addsd xmm0, xmm2
+			end
+			if_arch aarch64
+				fmov d2, d0
+			elseif_arch x86
+				movsd xmm2, xmm0
+			end
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd d0, d0, d2
+			elseif_arch x86
+				addsd xmm0, xmm2
+			end
+			addr_stack @t1, frame.l30
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:667
-			t1 = mem64[stack + frame.l6]
-			t0 = mem64[t1 + r_s4 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L192
-			end
-			t0 = 0
-			goto .L191
-			.L192:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L193
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L193
-				jne .L193
-			end
-			t0 = 0
-			goto .L191
-			.L193:
-			t0 = mem64[stack + frame.e0]
-			.L191:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l19
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l25
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:668
-			t1 = mem64[stack + frame.l7]
-			t0 = mem64[t1 + r_s4 * 8]
-			mem64[stack + frame.e0] = t0
-			a0 := t0
-			invoke f64_is_finite
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L195
-			end
-			t0 = 0
-			goto .L194
-			.L195:
-			addr_stack @t1, frame.e0
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov d1, xzr
-			elseif_arch x86
-				xorpd xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp d0, d1
-				b.ne .L196
-			elseif_arch x86
-				ucomisd xmm0, xmm1
-				jp .L196
-				jne .L196
-			end
-			t0 = 0
-			goto .L194
-			.L196:
-			t0 = mem64[stack + frame.e0]
-			.L194:
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l20
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l26
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:669
-			addr_stack @t1, frame.l22
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l26
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov d2, d0
-			elseif_arch x86
-				movsd xmm2, xmm0
-			end
-			addr_stack @t1, frame.l23
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l25
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov d1, d0
-			elseif_arch x86
-				movsd xmm1, xmm0
-			end
-			if_arch aarch64
-				fmov d0, d2
-			elseif_arch x86
-				movsd xmm0, xmm2
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l27
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:670
-			addr_stack @t1, frame.l23
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l24
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov d2, d0
-			elseif_arch x86
-				movsd xmm2, xmm0
-			end
-			addr_stack @t1, frame.l21
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l26
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov d1, d0
-			elseif_arch x86
-				movsd xmm1, xmm0
-			end
-			if_arch aarch64
-				fmov d0, d2
-			elseif_arch x86
-				movsd xmm0, xmm2
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l28
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:671
-			addr_stack @t1, frame.l21
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l25
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov d2, d0
-			elseif_arch x86
-				movsd xmm2, xmm0
-			end
-			addr_stack @t1, frame.l22
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l24
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov d1, d0
-			elseif_arch x86
-				movsd xmm1, xmm0
-			end
-			if_arch aarch64
-				fmov d0, d2
-			elseif_arch x86
-				movsd xmm0, xmm2
-			end
-			if_arch aarch64
-				fsub d0, d0, d1
-			elseif_arch x86
-				subsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l29
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:672
-			addr_stack @t1, frame.l27
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l27
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov d2, d0
-			elseif_arch x86
-				movsd xmm2, xmm0
-			end
-			addr_stack @t1, frame.l28
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l28
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fadd d0, d0, d2
-			elseif_arch x86
-				addsd xmm0, xmm2
-			end
-			if_arch aarch64
-				fmov d2, d0
-			elseif_arch x86
-				movsd xmm2, xmm0
-			end
-			addr_stack @t1, frame.l29
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l29
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fadd d0, d0, d2
-			elseif_arch x86
-				addsd xmm0, xmm2
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			a0 := t0
-			invoke f64_sqrt
-			t0 := r0
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			addr_stack @t1, frame.l30
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:673
 			addr_stack @t1, frame.l30
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			movi @t0, 4307583784117748259
+			movi @t0, 4008604054463141788
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -8219,355 +7874,403 @@ write_flat_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L197
+				b.le .L157
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L197
+				jbe .L157
 			end
-			a0 = mem64[stack + frame.l30]
-			invoke f64_is_finite
+			addr_stack @t1, frame.l30
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 9218868437227405311
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.hi .L157
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jb .L157
+			end
+			// @loc glb_scene.hydro:668
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			addr_stack @t1, frame.l31
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:669
+			t0 = mem64[stack + frame.l30]
+			a0 := t0
+			let v @ abi.arg0
+			let o @ abi.ret0
+
+			if_arch aarch64
+				fmov d0, @v
+				fsqrt d0, d0
+				fmov @o, d0
+			elseif_arch x86_64
+				movq xmm0, @v
+				sqrtsd xmm0, xmm0
+				movq @o, xmm0
+			end
+
 			t0 := r0
-			if t0 == 0 then
-				goto .L197
-			end
-			// @loc glb_scene.hydro:674
-			addr_stack @t1, frame.l27
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l30
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fdiv d0, d0, d1
-			elseif_arch x86
-				divsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l15
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:675
-			addr_stack @t1, frame.l28
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l30
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fdiv d0, d0, d1
-			elseif_arch x86
-				divsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l16
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:676
-			addr_stack @t1, frame.l29
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l30
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fdiv d0, d0, d1
-			elseif_arch x86
-				divsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l17
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			goto .L198
-			.L197:
-			// @loc glb_scene.hydro:678
-			if_arch aarch64
-				fmov d0, xzr
-			elseif_arch x86
-				xorpd xmm0, xmm0
-			end
-			addr_stack @t1, frame.l15
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:679
-			if_arch aarch64
-				fmov d0, xzr
-			elseif_arch x86
-				xorpd xmm0, xmm0
-			end
-			addr_stack @t1, frame.l16
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:680
+			mem64[stack + frame.l31] = t0
+			// @loc glb_scene.hydro:684
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.l17
-			if_arch aarch64
-				str d0, [@t1]
-			elseif_arch x86
-				movsd [@t1], xmm0
-			end
-			.L198:
-			.L169:
-			// @loc glb_scene.hydro:683
-			a0 = mem64[stack + frame.l15]
-			invoke safe_f32
-			t0 := r0
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
 			addr_stack @t1, frame.l31
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:684
-			a0 = mem64[stack + frame.l17]
-			invoke safe_f32
-			t0 := r0
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			addr_stack @t1, frame.l32
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc glb_scene.hydro:685
-			if_arch aarch64
-				fmov d0, xzr
-			elseif_arch x86
-				xorpd xmm0, xmm0
-			end
-			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr d1, [@t1]
 			elseif_arch x86
 				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
-				fsub d0, d0, d1
+				fdiv d0, d0, d1
 			elseif_arch x86
-				subsd xmm0, xmm1
+				divsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:685
+			addr_stack @t1, frame.l27
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
-				fmov @t0, d0
+				fmul d0, d0, d1
 			elseif_arch x86
-				movq @t0, xmm0
+				mulsd xmm0, xmm1
 			end
-			a0 := t0
-			invoke safe_f32
-			t0 := r0
 			if_arch aarch64
-				fmov s0, @t0:32
+				fcvt s0, d0
 			elseif_arch x86
-				movd xmm0, @t0:32
+				cvtsd2ss xmm0, xmm0
 			end
-			addr_stack @t1, frame.l33
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			addr_stack @t1, frame.l15
 			if_arch aarch64
 				str s0, [@t1]
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:686
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:687
+			addr_stack @t1, frame.l28
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, xzr
+			elseif_arch x86
+				xorpd xmm1, xmm1
+			end
+			if_arch aarch64
+				fsub d0, d1, d0
+			elseif_arch x86
+				subsd xmm1, xmm0
+				movsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			addr_stack @t1, frame.l17
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L157:
+			.L156:
+			// @loc glb_scene.hydro:690
 			t0 := r_s2
 			t1 = 9
 			t0 *= t1
 			r_s0 := t0
-			// @loc glb_scene.hydro:687
-			t0 := r_s0
-			t1 := t0
-			t0 = mem64[stack + frame.l31]
-			mem32[r_s1 + t1 * 4] = t0
-			// @loc glb_scene.hydro:688
-			t0 := r_s0
-			t0 += 1
-			t1 := t0
-			t0 = mem64[stack + frame.l32]
-			mem32[r_s1 + t1 * 4] = t0
-			// @loc glb_scene.hydro:689
-			t0 := r_s0
-			t0 += 2
-			t1 := t0
-			t0 = mem64[stack + frame.l33]
-			mem32[r_s1 + t1 * 4] = t0
-			// @loc glb_scene.hydro:690
-			t0 := r_s0
-			t0 += 3
-			t1 := t0
-			t0 = mem64[stack + frame.l31]
-			mem32[r_s1 + t1 * 4] = t0
 			// @loc glb_scene.hydro:691
 			t0 := r_s0
-			t0 += 4
 			t1 := t0
-			t0 = mem64[stack + frame.l32]
+			t0 = mem64[stack + frame.l15]
 			mem32[r_s1 + t1 * 4] = t0
 			// @loc glb_scene.hydro:692
 			t0 := r_s0
-			t0 += 5
+			t0 += 1
 			t1 := t0
-			t0 = mem64[stack + frame.l33]
+			t0 = mem64[stack + frame.l16]
 			mem32[r_s1 + t1 * 4] = t0
 			// @loc glb_scene.hydro:693
 			t0 := r_s0
-			t0 += 6
+			t0 += 2
 			t1 := t0
-			t0 = mem64[stack + frame.l31]
+			t0 = mem64[stack + frame.l17]
 			mem32[r_s1 + t1 * 4] = t0
 			// @loc glb_scene.hydro:694
 			t0 := r_s0
-			t0 += 7
+			t0 += 3
 			t1 := t0
-			t0 = mem64[stack + frame.l32]
+			t0 = mem64[stack + frame.l15]
 			mem32[r_s1 + t1 * 4] = t0
 			// @loc glb_scene.hydro:695
 			t0 := r_s0
-			t0 += 8
+			t0 += 4
 			t1 := t0
-			t0 = mem64[stack + frame.l33]
+			t0 = mem64[stack + frame.l16]
 			mem32[r_s1 + t1 * 4] = t0
 			// @loc glb_scene.hydro:696
-			r_s2:32 += 1
-			goto .L167
-			.L168:
+			t0 := r_s0
+			t0 += 5
+			t1 := t0
+			t0 = mem64[stack + frame.l17]
+			mem32[r_s1 + t1 * 4] = t0
+			// @loc glb_scene.hydro:697
+			t0 := r_s0
+			t0 += 6
+			t1 := t0
+			t0 = mem64[stack + frame.l15]
+			mem32[r_s1 + t1 * 4] = t0
 			// @loc glb_scene.hydro:698
+			t0 := r_s0
+			t0 += 7
+			t1 := t0
+			t0 = mem64[stack + frame.l16]
+			mem32[r_s1 + t1 * 4] = t0
+			// @loc glb_scene.hydro:699
+			t0 := r_s0
+			t0 += 8
+			t1 := t0
+			t0 = mem64[stack + frame.l17]
+			mem32[r_s1 + t1 * 4] = t0
+			// @loc glb_scene.hydro:700
+			r_s2:32 += 1
+			goto .L154
+			.L155:
+			// @loc glb_scene.hydro:702
 			r0 = 0
-			.L166:
+			.L153:
 		end
 		ret
 	end
 
-// @hydro-local write_smooth_normals m const*RegiEditMesh glb_scene.hydro 701 1 0 0 8 7
-// @hydro-local write_smooth_normals out_nrm *u8 glb_scene.hydro 701 1 1 0 8 7
-// @hydro-local write_smooth_normals angle_deg f64 glb_scene.hydro 701 0 0 32 8 3
-// @hydro-local write_smooth_normals vc u32 glb_scene.hydro 702 0 0 40 4 2
-// @hydro-local write_smooth_normals tc u32 glb_scene.hydro 703 0 0 48 4 2
-// @hydro-local write_smooth_normals out *f32 glb_scene.hydro 705 0 0 56 8 2
-// @hydro-local write_smooth_normals vx const*f64 glb_scene.hydro 706 0 0 64 8 2
-// @hydro-local write_smooth_normals vy const*f64 glb_scene.hydro 707 0 0 72 8 2
-// @hydro-local write_smooth_normals vz const*f64 glb_scene.hydro 708 0 0 80 8 2
-// @hydro-local write_smooth_normals ti0 const*u32 glb_scene.hydro 709 0 0 88 8 2
-// @hydro-local write_smooth_normals ti1 const*u32 glb_scene.hydro 710 0 0 96 8 2
-// @hydro-local write_smooth_normals ti2 const*u32 glb_scene.hydro 711 0 0 104 8 2
-// @hydro-local write_smooth_normals vc_s usize glb_scene.hydro 713 1 3 0 8 6
-// @hydro-local write_smooth_normals tc_s usize glb_scene.hydro 714 1 4 0 8 6
-// @hydro-local write_smooth_normals off_counts usize glb_scene.hydro 715 0 0 112 8 2
-// @hydro-local write_smooth_normals off_offsets usize glb_scene.hydro 716 0 0 120 8 2
-// @hydro-local write_smooth_normals off_cursor usize glb_scene.hydro 717 1 0 0 8 6
-// @hydro-local write_smooth_normals off_inc usize glb_scene.hydro 719 1 1 0 8 6
-// @hydro-local write_smooth_normals off_fn usize glb_scene.hydro 721 1 2 0 8 6
-// @hydro-local write_smooth_normals slab_bytes usize glb_scene.hydro 723 1 4 0 8 6
-// @hydro-local write_smooth_normals slab_sz usize glb_scene.hydro 725 0 0 128 8 2
-// @hydro-local write_smooth_normals slab_p *u8 glb_scene.hydro 726 0 0 136 8 2
-// @hydro-local write_smooth_normals counts *u32 glb_scene.hydro 730 0 0 144 8 2
-// @hydro-local write_smooth_normals offsets *u64 glb_scene.hydro 731 0 0 152 8 2
-// @hydro-local write_smooth_normals cursor *u64 glb_scene.hydro 732 0 0 160 8 2
-// @hydro-local write_smooth_normals inc *u32 glb_scene.hydro 733 0 0 168 8 2
-// @hydro-local write_smooth_normals fn *f64 glb_scene.hydro 734 1 2 0 8 6
-// @hydro-local write_smooth_normals _z *u8 glb_scene.hydro 736 0 0 176 8 2
-// @hydro-local write_smooth_normals ti u32 glb_scene.hydro 739 1 4 0 4 6
-// @hydro-local write_smooth_normals i0 u32 glb_scene.hydro 741 1 0 0 4 6
-// @hydro-local write_smooth_normals i1 u32 glb_scene.hydro 742 1 1 0 4 6
-// @hydro-local write_smooth_normals i2 u32 glb_scene.hydro 743 1 3 0 4 6
-// @hydro-local write_smooth_normals foff usize glb_scene.hydro 744 0 0 184 8 2
-// @hydro-local write_smooth_normals nx f64 glb_scene.hydro 745 0 0 192 8 2
-// @hydro-local write_smooth_normals ny f64 glb_scene.hydro 746 0 0 200 8 2
-// @hydro-local write_smooth_normals nz f64 glb_scene.hydro 747 0 0 208 8 2
-// @hydro-local write_smooth_normals p0x f64 glb_scene.hydro 749 0 0 216 8 2
-// @hydro-local write_smooth_normals p0y f64 glb_scene.hydro 750 0 0 224 8 2
-// @hydro-local write_smooth_normals p0z f64 glb_scene.hydro 751 0 0 232 8 2
-// @hydro-local write_smooth_normals e1x f64 glb_scene.hydro 752 0 0 240 8 2
-// @hydro-local write_smooth_normals e1y f64 glb_scene.hydro 753 0 0 248 8 2
-// @hydro-local write_smooth_normals e1z f64 glb_scene.hydro 754 0 0 256 8 2
-// @hydro-local write_smooth_normals e2x f64 glb_scene.hydro 755 0 0 264 8 2
-// @hydro-local write_smooth_normals e2y f64 glb_scene.hydro 756 0 0 272 8 2
-// @hydro-local write_smooth_normals e2z f64 glb_scene.hydro 757 0 0 280 8 2
-// @hydro-local write_smooth_normals cx f64 glb_scene.hydro 758 0 0 288 8 2
-// @hydro-local write_smooth_normals cy f64 glb_scene.hydro 759 0 0 296 8 2
-// @hydro-local write_smooth_normals cz f64 glb_scene.hydro 760 0 0 304 8 2
-// @hydro-local write_smooth_normals cl f64 glb_scene.hydro 761 0 0 312 8 2
-// @hydro-local write_smooth_normals vi u32 glb_scene.hydro 783 1 0 0 4 6
-// @hydro-local write_smooth_normals cvi u64 glb_scene.hydro 785 1 1 0 8 6
-// @hydro-local write_smooth_normals i0 u32 glb_scene.hydro 794 1 0 0 4 6
-// @hydro-local write_smooth_normals i1 u32 glb_scene.hydro 795 1 1 0 4 6
-// @hydro-local write_smooth_normals i2 u32 glb_scene.hydro 796 1 3 0 4 6
-// @hydro-local write_smooth_normals p0 u64 glb_scene.hydro 798 0 0 320 8 2
-// @hydro-local write_smooth_normals p1 u64 glb_scene.hydro 802 0 0 328 8 2
-// @hydro-local write_smooth_normals p2 u64 glb_scene.hydro 807 1 0 0 8 6
-// @hydro-local write_smooth_normals angle_c f64 glb_scene.hydro 816 0 0 336 8 2
-// @hydro-local write_smooth_normals cos_thresh f64 glb_scene.hydro 817 0 0 344 8 2
-// @hydro-local write_smooth_normals i0 u32 glb_scene.hydro 823 0 0 352 4 2
-// @hydro-local write_smooth_normals i1 u32 glb_scene.hydro 824 0 0 360 4 2
-// @hydro-local write_smooth_normals i2 u32 glb_scene.hydro 825 0 0 368 4 2
-// @hydro-local write_smooth_normals foff usize glb_scene.hydro 826 1 0 0 8 6
-// @hydro-local write_smooth_normals fnx f64 glb_scene.hydro 827 0 0 376 8 2
-// @hydro-local write_smooth_normals fny f64 glb_scene.hydro 828 0 0 384 8 2
-// @hydro-local write_smooth_normals fnz f64 glb_scene.hydro 829 0 0 392 8 2
-// @hydro-local write_smooth_normals has_fn bool glb_scene.hydro 830 0 0 400 1 2
-// @hydro-local write_smooth_normals c u32 glb_scene.hydro 832 0 0 408 4 2
-// @hydro-local write_smooth_normals vid u32 glb_scene.hydro 834 0 0 416 4 2
-// @hydro-local write_smooth_normals gx f32 glb_scene.hydro 837 0 0 424 4 2
-// @hydro-local write_smooth_normals gy f32 glb_scene.hydro 838 0 0 432 4 2
-// @hydro-local write_smooth_normals gz f32 glb_scene.hydro 839 0 0 440 4 2
-// @hydro-local write_smooth_normals sx f64 glb_scene.hydro 841 0 0 448 8 2
-// @hydro-local write_smooth_normals sy f64 glb_scene.hydro 842 0 0 456 8 2
-// @hydro-local write_smooth_normals sz f64 glb_scene.hydro 843 0 0 464 8 2
-// @hydro-local write_smooth_normals j u64 glb_scene.hydro 844 1 0 0 8 6
-// @hydro-local write_smooth_normals jend u64 glb_scene.hydro 845 0 0 472 8 2
-// @hydro-local write_smooth_normals gt u32 glb_scene.hydro 847 1 3 0 4 6
-// @hydro-local write_smooth_normals goff usize glb_scene.hydro 848 1 1 0 8 6
-// @hydro-local write_smooth_normals gnx f64 glb_scene.hydro 849 0 0 480 8 2
-// @hydro-local write_smooth_normals gny f64 glb_scene.hydro 850 0 0 488 8 2
-// @hydro-local write_smooth_normals gnz f64 glb_scene.hydro 851 0 0 496 8 2
-// @hydro-local write_smooth_normals glen2 f64 glb_scene.hydro 852 0 0 504 8 2
-// @hydro-local write_smooth_normals dot f64 glb_scene.hydro 854 0 0 512 8 2
-// @hydro-local write_smooth_normals sl f64 glb_scene.hydro 863 0 0 520 8 2
-// @hydro-local write_smooth_normals nx f64 glb_scene.hydro 865 0 0 528 8 2
-// @hydro-local write_smooth_normals ny f64 glb_scene.hydro 866 0 0 536 8 2
-// @hydro-local write_smooth_normals nz f64 glb_scene.hydro 867 0 0 544 8 2
-// @hydro-local write_smooth_normals out_off usize glb_scene.hydro 882 1 0 0 8 6
-// @loc glb_scene.hydro:701
+// @hydro-local write_smooth_normals m const*RegiEditMesh glb_scene.hydro 705 1 0 0 8 7
+// @hydro-local write_smooth_normals out_nrm *u8 glb_scene.hydro 705 1 1 0 8 7
+// @hydro-local write_smooth_normals angle_deg f64 glb_scene.hydro 705 0 0 32 8 3
+// @hydro-local write_smooth_normals vc u32 glb_scene.hydro 706 0 0 40 4 2
+// @hydro-local write_smooth_normals tc u32 glb_scene.hydro 707 0 0 48 4 2
+// @hydro-local write_smooth_normals out *f32 glb_scene.hydro 709 0 0 56 8 2
+// @hydro-local write_smooth_normals vx const*f64 glb_scene.hydro 710 0 0 64 8 2
+// @hydro-local write_smooth_normals vy const*f64 glb_scene.hydro 711 0 0 72 8 2
+// @hydro-local write_smooth_normals vz const*f64 glb_scene.hydro 712 0 0 80 8 2
+// @hydro-local write_smooth_normals ti0 const*u32 glb_scene.hydro 713 0 0 88 8 2
+// @hydro-local write_smooth_normals ti1 const*u32 glb_scene.hydro 714 0 0 96 8 2
+// @hydro-local write_smooth_normals ti2 const*u32 glb_scene.hydro 715 0 0 104 8 2
+// @hydro-local write_smooth_normals vc_s usize glb_scene.hydro 717 1 3 0 8 6
+// @hydro-local write_smooth_normals tc_s usize glb_scene.hydro 718 1 4 0 8 6
+// @hydro-local write_smooth_normals off_counts usize glb_scene.hydro 719 0 0 112 8 2
+// @hydro-local write_smooth_normals off_offsets usize glb_scene.hydro 720 0 0 120 8 2
+// @hydro-local write_smooth_normals off_cursor usize glb_scene.hydro 721 1 0 0 8 6
+// @hydro-local write_smooth_normals off_inc usize glb_scene.hydro 723 1 1 0 8 6
+// @hydro-local write_smooth_normals off_fn usize glb_scene.hydro 725 1 2 0 8 6
+// @hydro-local write_smooth_normals slab_bytes usize glb_scene.hydro 727 1 4 0 8 6
+// @hydro-local write_smooth_normals slab_sz usize glb_scene.hydro 729 0 0 128 8 2
+// @hydro-local write_smooth_normals slab_p *u8 glb_scene.hydro 730 0 0 136 8 2
+// @hydro-local write_smooth_normals counts *u32 glb_scene.hydro 734 0 0 144 8 2
+// @hydro-local write_smooth_normals offsets *u64 glb_scene.hydro 735 0 0 152 8 2
+// @hydro-local write_smooth_normals cursor *u64 glb_scene.hydro 736 0 0 160 8 2
+// @hydro-local write_smooth_normals inc *u32 glb_scene.hydro 737 0 0 168 8 2
+// @hydro-local write_smooth_normals fn *f64 glb_scene.hydro 738 1 2 0 8 6
+// @hydro-local write_smooth_normals _z *u8 glb_scene.hydro 740 0 0 176 8 2
+// @hydro-local write_smooth_normals ti u32 glb_scene.hydro 743 1 4 0 4 6
+// @hydro-local write_smooth_normals i0 u32 glb_scene.hydro 745 1 0 0 4 6
+// @hydro-local write_smooth_normals i1 u32 glb_scene.hydro 746 1 1 0 4 6
+// @hydro-local write_smooth_normals i2 u32 glb_scene.hydro 747 1 3 0 4 6
+// @hydro-local write_smooth_normals foff usize glb_scene.hydro 748 0 0 184 8 2
+// @hydro-local write_smooth_normals nx f64 glb_scene.hydro 749 0 0 192 8 2
+// @hydro-local write_smooth_normals ny f64 glb_scene.hydro 750 0 0 200 8 2
+// @hydro-local write_smooth_normals nz f64 glb_scene.hydro 751 0 0 208 8 2
+// @hydro-local write_smooth_normals p0x f64 glb_scene.hydro 753 0 0 216 8 2
+// @hydro-local write_smooth_normals p0y f64 glb_scene.hydro 754 0 0 224 8 2
+// @hydro-local write_smooth_normals p0z f64 glb_scene.hydro 755 0 0 232 8 2
+// @hydro-local write_smooth_normals e1x f64 glb_scene.hydro 756 0 0 240 8 2
+// @hydro-local write_smooth_normals e1y f64 glb_scene.hydro 757 0 0 248 8 2
+// @hydro-local write_smooth_normals e1z f64 glb_scene.hydro 758 0 0 256 8 2
+// @hydro-local write_smooth_normals e2x f64 glb_scene.hydro 759 0 0 264 8 2
+// @hydro-local write_smooth_normals e2y f64 glb_scene.hydro 760 0 0 272 8 2
+// @hydro-local write_smooth_normals e2z f64 glb_scene.hydro 761 0 0 280 8 2
+// @hydro-local write_smooth_normals cx f64 glb_scene.hydro 762 0 0 288 8 2
+// @hydro-local write_smooth_normals cy f64 glb_scene.hydro 763 0 0 296 8 2
+// @hydro-local write_smooth_normals cz f64 glb_scene.hydro 764 0 0 304 8 2
+// @hydro-local write_smooth_normals cl f64 glb_scene.hydro 765 0 0 312 8 2
+// @hydro-local write_smooth_normals vi u32 glb_scene.hydro 787 1 0 0 4 6
+// @hydro-local write_smooth_normals cvi u64 glb_scene.hydro 789 1 1 0 8 6
+// @hydro-local write_smooth_normals i0 u32 glb_scene.hydro 798 1 0 0 4 6
+// @hydro-local write_smooth_normals i1 u32 glb_scene.hydro 799 1 1 0 4 6
+// @hydro-local write_smooth_normals i2 u32 glb_scene.hydro 800 1 3 0 4 6
+// @hydro-local write_smooth_normals p0 u64 glb_scene.hydro 802 0 0 320 8 2
+// @hydro-local write_smooth_normals p1 u64 glb_scene.hydro 806 0 0 328 8 2
+// @hydro-local write_smooth_normals p2 u64 glb_scene.hydro 811 1 0 0 8 6
+// @hydro-local write_smooth_normals angle_c f64 glb_scene.hydro 820 0 0 336 8 2
+// @hydro-local write_smooth_normals cos_thresh f64 glb_scene.hydro 821 0 0 344 8 2
+// @hydro-local write_smooth_normals i0 u32 glb_scene.hydro 827 0 0 352 4 2
+// @hydro-local write_smooth_normals i1 u32 glb_scene.hydro 828 0 0 360 4 2
+// @hydro-local write_smooth_normals i2 u32 glb_scene.hydro 829 0 0 368 4 2
+// @hydro-local write_smooth_normals foff usize glb_scene.hydro 830 1 0 0 8 6
+// @hydro-local write_smooth_normals fnx f64 glb_scene.hydro 831 0 0 376 8 2
+// @hydro-local write_smooth_normals fny f64 glb_scene.hydro 832 0 0 384 8 2
+// @hydro-local write_smooth_normals fnz f64 glb_scene.hydro 833 0 0 392 8 2
+// @hydro-local write_smooth_normals has_fn bool glb_scene.hydro 834 0 0 400 1 2
+// @hydro-local write_smooth_normals c u32 glb_scene.hydro 836 0 0 408 4 2
+// @hydro-local write_smooth_normals vid u32 glb_scene.hydro 838 0 0 416 4 2
+// @hydro-local write_smooth_normals gx f32 glb_scene.hydro 841 0 0 424 4 2
+// @hydro-local write_smooth_normals gy f32 glb_scene.hydro 842 0 0 432 4 2
+// @hydro-local write_smooth_normals gz f32 glb_scene.hydro 843 0 0 440 4 2
+// @hydro-local write_smooth_normals sx f64 glb_scene.hydro 845 0 0 448 8 2
+// @hydro-local write_smooth_normals sy f64 glb_scene.hydro 846 0 0 456 8 2
+// @hydro-local write_smooth_normals sz f64 glb_scene.hydro 847 0 0 464 8 2
+// @hydro-local write_smooth_normals j u64 glb_scene.hydro 848 1 0 0 8 6
+// @hydro-local write_smooth_normals jend u64 glb_scene.hydro 849 0 0 472 8 2
+// @hydro-local write_smooth_normals gt u32 glb_scene.hydro 851 1 3 0 4 6
+// @hydro-local write_smooth_normals goff usize glb_scene.hydro 852 1 1 0 8 6
+// @hydro-local write_smooth_normals gnx f64 glb_scene.hydro 853 0 0 480 8 2
+// @hydro-local write_smooth_normals gny f64 glb_scene.hydro 854 0 0 488 8 2
+// @hydro-local write_smooth_normals gnz f64 glb_scene.hydro 855 0 0 496 8 2
+// @hydro-local write_smooth_normals glen2 f64 glb_scene.hydro 856 0 0 504 8 2
+// @hydro-local write_smooth_normals dot f64 glb_scene.hydro 858 0 0 512 8 2
+// @hydro-local write_smooth_normals sl f64 glb_scene.hydro 867 0 0 520 8 2
+// @hydro-local write_smooth_normals nx f64 glb_scene.hydro 869 0 0 528 8 2
+// @hydro-local write_smooth_normals ny f64 glb_scene.hydro 870 0 0 536 8 2
+// @hydro-local write_smooth_normals nz f64 glb_scene.hydro 871 0 0 544 8 2
+// @hydro-local write_smooth_normals out_off usize glb_scene.hydro 886 1 0 0 8 6
+// @loc glb_scene.hydro:705
 align 4
 write_smooth_normals:
 	do
@@ -8579,48 +8282,48 @@ write_smooth_normals:
 			r_s0 := a0
 			r_s1 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc glb_scene.hydro:702
+			// @loc glb_scene.hydro:706
 			t0 = mem32[r_s0 + 56]
 			mem64[stack + frame.l3] = t0
-			// @loc glb_scene.hydro:703
+			// @loc glb_scene.hydro:707
 			t0 = mem32[r_s0 + 64]
 			mem64[stack + frame.l4] = t0
-			// @loc glb_scene.hydro:704
+			// @loc glb_scene.hydro:708
 			if t0 == 0 then
 				r0 = 0
-				goto .L199
+				goto .L158
 			end
-			// @loc glb_scene.hydro:705
+			// @loc glb_scene.hydro:709
 			t0 := r_s1
 			mem64[stack + frame.l5] = t0
-			// @loc glb_scene.hydro:706
+			// @loc glb_scene.hydro:710
 			t0 = mem64[r_s0]
 			mem64[stack + frame.l6] = t0
-			// @loc glb_scene.hydro:707
+			// @loc glb_scene.hydro:711
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.l7] = t0
-			// @loc glb_scene.hydro:708
+			// @loc glb_scene.hydro:712
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.l8] = t0
-			// @loc glb_scene.hydro:709
+			// @loc glb_scene.hydro:713
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.l9] = t0
-			// @loc glb_scene.hydro:710
+			// @loc glb_scene.hydro:714
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l10] = t0
-			// @loc glb_scene.hydro:711
+			// @loc glb_scene.hydro:715
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l11] = t0
-			// @loc glb_scene.hydro:713
+			// @loc glb_scene.hydro:717
 			t0 = mem64[stack + frame.l3]
 			r_s3 := t0
-			// @loc glb_scene.hydro:714
+			// @loc glb_scene.hydro:718
 			t0 = mem64[stack + frame.l4]
 			r_s4 := t0
-			// @loc glb_scene.hydro:715
+			// @loc glb_scene.hydro:719
 			t0 = 0
 			mem64[stack + frame.l14] = t0
-			// @loc glb_scene.hydro:716
+			// @loc glb_scene.hydro:720
 			t0 := r_s3
 			t0 <<= 2
 			t0 += 7
@@ -8631,7 +8334,7 @@ write_smooth_normals:
 			t0 = mem64[stack + frame.e0]
 			t0 &= t1
 			mem64[stack + frame.l15] = t0
-			// @loc glb_scene.hydro:717
+			// @loc glb_scene.hydro:721
 			t0 := r_s3
 			t0 += 1
 			t0 <<= 3
@@ -8639,7 +8342,7 @@ write_smooth_normals:
 			t0 = mem64[stack + frame.l15]
 			t0 += t1
 			r_s0 := t0
-			// @loc glb_scene.hydro:718
+			// @loc glb_scene.hydro:722
 			t0 := r_s0
 			t0 &= 7
 			if t0 ~= 0 then
@@ -8653,14 +8356,14 @@ write_smooth_normals:
 				t0 &= t1
 				r_s0 := t0
 			end
-			// @loc glb_scene.hydro:719
+			// @loc glb_scene.hydro:723
 			t0 := r_s3
 			t0 <<= 3
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s1 := t0
-			// @loc glb_scene.hydro:720
+			// @loc glb_scene.hydro:724
 			t0 := r_s1
 			t0 &= 3
 			if t0 ~= 0 then
@@ -8674,7 +8377,7 @@ write_smooth_normals:
 				t0 &= t1
 				r_s1 := t0
 			end
-			// @loc glb_scene.hydro:721
+			// @loc glb_scene.hydro:725
 			t0 := r_s4
 			t1 = 12
 			t0 *= t1
@@ -8682,7 +8385,7 @@ write_smooth_normals:
 			t0 := r_s1
 			t0 += t1
 			r_s2 := t0
-			// @loc glb_scene.hydro:722
+			// @loc glb_scene.hydro:726
 			t0 := r_s2
 			t0 &= 7
 			if t0 ~= 0 then
@@ -8696,7 +8399,7 @@ write_smooth_normals:
 				t0 &= t1
 				r_s2 := t0
 			end
-			// @loc glb_scene.hydro:723
+			// @loc glb_scene.hydro:727
 			t0 := r_s4
 			t1 = 24
 			t0 *= t1
@@ -8705,10 +8408,10 @@ write_smooth_normals:
 			t0 += t1
 			t0 += 16
 			r_s4 := t0
-			// @loc glb_scene.hydro:725
+			// @loc glb_scene.hydro:729
 			t0 = 0
 			mem64[stack + frame.l20] = t0
-			// @loc glb_scene.hydro:726
+			// @loc glb_scene.hydro:730
 			t0 := r_s4
 			a0 := t0
 			addr_stack @t0, frame.l20
@@ -8716,38 +8419,38 @@ write_smooth_normals:
 			invoke alloc_dyn
 			t0 := r0
 			mem64[stack + frame.l21] = t0
-			// @loc glb_scene.hydro:727
+			// @loc glb_scene.hydro:731
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l21]
 			if t0 == t1 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L199
+				goto .L158
 			end
-			// @loc glb_scene.hydro:730
+			// @loc glb_scene.hydro:734
 			t0 = mem64[stack + frame.l21]
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
 			mem64[stack + frame.l22] = t0
-			// @loc glb_scene.hydro:731
+			// @loc glb_scene.hydro:735
 			t0 = mem64[stack + frame.l21]
 			t1 = mem64[stack + frame.l15]
 			t0 += t1
 			mem64[stack + frame.l23] = t0
-			// @loc glb_scene.hydro:732
+			// @loc glb_scene.hydro:736
 			t0 = mem64[stack + frame.l21]
 			t0 += r_s0
 			mem64[stack + frame.l24] = t0
-			// @loc glb_scene.hydro:733
+			// @loc glb_scene.hydro:737
 			t0 = mem64[stack + frame.l21]
 			t0 += r_s1
 			mem64[stack + frame.l25] = t0
-			// @loc glb_scene.hydro:734
+			// @loc glb_scene.hydro:738
 			t0 = mem64[stack + frame.l21]
 			t0 += r_s2
 			r_s2 := t0
-			// @loc glb_scene.hydro:736
+			// @loc glb_scene.hydro:740
 			t0 = mem64[stack + frame.l22]
 			a0 := t0
 			t0 := r_s3
@@ -8756,32 +8459,32 @@ write_smooth_normals:
 			invoke smem.zero
 			t0 := r0
 			mem64[stack + frame.l27] = t0
-			// @loc glb_scene.hydro:739
+			// @loc glb_scene.hydro:743
 			r_s4 = 0
-			// @loc glb_scene.hydro:740
-			.L200:
+			// @loc glb_scene.hydro:744
+			.L159:
 			t0 = mem64[stack + frame.l4]
 			if r_s4 >=u t0 then
-				goto .L201
+				goto .L160
 			end
-			// @loc glb_scene.hydro:741
+			// @loc glb_scene.hydro:745
 			t1 = mem64[stack + frame.l9]
 			t0 = mem32[t1 + r_s4 * 4]
 			r_s0 := t0
-			// @loc glb_scene.hydro:742
+			// @loc glb_scene.hydro:746
 			t1 = mem64[stack + frame.l10]
 			t0 = mem32[t1 + r_s4 * 4]
 			r_s1 := t0
-			// @loc glb_scene.hydro:743
+			// @loc glb_scene.hydro:747
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + r_s4 * 4]
 			r_s3 := t0
-			// @loc glb_scene.hydro:744
+			// @loc glb_scene.hydro:748
 			t0 := r_s4
 			t1 = 3
 			t0 *= t1
 			mem64[stack + frame.l32] = t0
-			// @loc glb_scene.hydro:745
+			// @loc glb_scene.hydro:749
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -8793,7 +8496,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:746
+			// @loc glb_scene.hydro:750
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -8805,7 +8508,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:747
+			// @loc glb_scene.hydro:751
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -8817,20 +8520,20 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:748
+			// @loc glb_scene.hydro:752
 			t0 = mem64[stack + frame.l3]
 			if r_s0 >=u t0 then
-				goto .L202
+				goto .L161
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s1 >=u t0 then
-				goto .L202
+				goto .L161
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s3 >=u t0 then
-				goto .L202
+				goto .L161
 			end
-			// @loc glb_scene.hydro:749
+			// @loc glb_scene.hydro:753
 			t1 = mem64[stack + frame.l6]
 			t0 = mem64[t1 + r_s0 * 8]
 			mem64[stack + frame.e0] = t0
@@ -8838,11 +8541,11 @@ write_smooth_normals:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L204
+				goto .L163
 			end
 			t0 = 0
-			goto .L203
-			.L204:
+			goto .L162
+			.L163:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -8856,17 +8559,17 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L205
+				b.ne .L164
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L205
-				jne .L205
+				jp .L164
+				jne .L164
 			end
 			t0 = 0
-			goto .L203
-			.L205:
+			goto .L162
+			.L164:
 			t0 = mem64[stack + frame.e0]
-			.L203:
+			.L162:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -8878,7 +8581,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:750
+			// @loc glb_scene.hydro:754
 			t1 = mem64[stack + frame.l7]
 			t0 = mem64[t1 + r_s0 * 8]
 			mem64[stack + frame.e0] = t0
@@ -8886,11 +8589,11 @@ write_smooth_normals:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L207
+				goto .L166
 			end
 			t0 = 0
-			goto .L206
-			.L207:
+			goto .L165
+			.L166:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -8904,17 +8607,17 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L208
+				b.ne .L167
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L208
-				jne .L208
+				jp .L167
+				jne .L167
 			end
 			t0 = 0
-			goto .L206
-			.L208:
+			goto .L165
+			.L167:
 			t0 = mem64[stack + frame.e0]
-			.L206:
+			.L165:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -8926,7 +8629,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:751
+			// @loc glb_scene.hydro:755
 			t1 = mem64[stack + frame.l8]
 			t0 = mem64[t1 + r_s0 * 8]
 			mem64[stack + frame.e0] = t0
@@ -8934,11 +8637,11 @@ write_smooth_normals:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L210
+				goto .L169
 			end
 			t0 = 0
-			goto .L209
-			.L210:
+			goto .L168
+			.L169:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -8952,17 +8655,17 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L211
+				b.ne .L170
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L211
-				jne .L211
+				jp .L170
+				jne .L170
 			end
 			t0 = 0
-			goto .L209
-			.L211:
+			goto .L168
+			.L170:
 			t0 = mem64[stack + frame.e0]
-			.L209:
+			.L168:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -8974,7 +8677,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:752
+			// @loc glb_scene.hydro:756
 			t1 = mem64[stack + frame.l6]
 			t0 = mem64[t1 + r_s1 * 8]
 			mem64[stack + frame.e0] = t0
@@ -8982,11 +8685,11 @@ write_smooth_normals:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L213
+				goto .L172
 			end
 			t0 = 0
-			goto .L212
-			.L213:
+			goto .L171
+			.L172:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9000,17 +8703,17 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L214
+				b.ne .L173
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L214
-				jne .L214
+				jp .L173
+				jne .L173
 			end
 			t0 = 0
-			goto .L212
-			.L214:
+			goto .L171
+			.L173:
 			t0 = mem64[stack + frame.e0]
-			.L212:
+			.L171:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -9033,7 +8736,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:753
+			// @loc glb_scene.hydro:757
 			t1 = mem64[stack + frame.l7]
 			t0 = mem64[t1 + r_s1 * 8]
 			mem64[stack + frame.e0] = t0
@@ -9041,11 +8744,11 @@ write_smooth_normals:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L216
+				goto .L175
 			end
 			t0 = 0
-			goto .L215
-			.L216:
+			goto .L174
+			.L175:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9059,17 +8762,17 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L217
+				b.ne .L176
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L217
-				jne .L217
+				jp .L176
+				jne .L176
 			end
 			t0 = 0
-			goto .L215
-			.L217:
+			goto .L174
+			.L176:
 			t0 = mem64[stack + frame.e0]
-			.L215:
+			.L174:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -9092,7 +8795,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:754
+			// @loc glb_scene.hydro:758
 			t1 = mem64[stack + frame.l8]
 			t0 = mem64[t1 + r_s1 * 8]
 			mem64[stack + frame.e0] = t0
@@ -9100,11 +8803,11 @@ write_smooth_normals:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L219
+				goto .L178
 			end
 			t0 = 0
-			goto .L218
-			.L219:
+			goto .L177
+			.L178:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9118,17 +8821,17 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L220
+				b.ne .L179
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L220
-				jne .L220
+				jp .L179
+				jne .L179
 			end
 			t0 = 0
-			goto .L218
-			.L220:
+			goto .L177
+			.L179:
 			t0 = mem64[stack + frame.e0]
-			.L218:
+			.L177:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -9151,7 +8854,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:755
+			// @loc glb_scene.hydro:759
 			t1 = mem64[stack + frame.l6]
 			t0 = mem64[t1 + r_s3 * 8]
 			mem64[stack + frame.e0] = t0
@@ -9159,11 +8862,11 @@ write_smooth_normals:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L222
+				goto .L181
 			end
 			t0 = 0
-			goto .L221
-			.L222:
+			goto .L180
+			.L181:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9177,17 +8880,17 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L223
+				b.ne .L182
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L223
-				jne .L223
+				jp .L182
+				jne .L182
 			end
 			t0 = 0
-			goto .L221
-			.L223:
+			goto .L180
+			.L182:
 			t0 = mem64[stack + frame.e0]
-			.L221:
+			.L180:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -9210,7 +8913,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:756
+			// @loc glb_scene.hydro:760
 			t1 = mem64[stack + frame.l7]
 			t0 = mem64[t1 + r_s3 * 8]
 			mem64[stack + frame.e0] = t0
@@ -9218,11 +8921,11 @@ write_smooth_normals:
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L225
+				goto .L184
 			end
 			t0 = 0
-			goto .L224
-			.L225:
+			goto .L183
+			.L184:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9236,17 +8939,17 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L226
+				b.ne .L185
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L226
-				jne .L226
+				jp .L185
+				jne .L185
 			end
 			t0 = 0
-			goto .L224
-			.L226:
+			goto .L183
+			.L185:
 			t0 = mem64[stack + frame.e0]
-			.L224:
+			.L183:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -9269,7 +8972,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:757
+			// @loc glb_scene.hydro:761
 			t1 = mem64[stack + frame.l8]
 			t0 = mem64[t1 + r_s3 * 8]
 			a0 := t0
@@ -9297,7 +9000,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:758
+			// @loc glb_scene.hydro:762
 			addr_stack @t1, frame.l40
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9358,7 +9061,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:759
+			// @loc glb_scene.hydro:763
 			addr_stack @t1, frame.l41
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9419,7 +9122,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:760
+			// @loc glb_scene.hydro:764
 			addr_stack @t1, frame.l39
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9480,7 +9183,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:761
+			// @loc glb_scene.hydro:765
 			addr_stack @t1, frame.l45
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9571,7 +9274,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:762
+			// @loc glb_scene.hydro:766
 			addr_stack @t1, frame.l48
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9586,18 +9289,18 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L227
+				b.le .L186
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L227
+				jbe .L186
 			end
 			a0 = mem64[stack + frame.l48]
 			invoke f64_is_finite
 			t0 := r0
 			if t0 == 0 then
-				goto .L227
+				goto .L186
 			end
-			// @loc glb_scene.hydro:763
+			// @loc glb_scene.hydro:767
 			addr_stack @t1, frame.l45
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9621,7 +9324,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:764
+			// @loc glb_scene.hydro:768
 			addr_stack @t1, frame.l46
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9645,7 +9348,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:765
+			// @loc glb_scene.hydro:769
 			addr_stack @t1, frame.l47
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9669,59 +9372,59 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L227:
-			// @loc glb_scene.hydro:767
+			.L186:
+			// @loc glb_scene.hydro:771
 			t1 = mem64[stack + frame.l22]
 			t0 = mem32[t1 + r_s0 * 4]
 			t0:32 += 1
 			t1 = mem64[stack + frame.l22]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc glb_scene.hydro:768
+			// @loc glb_scene.hydro:772
 			if r_s1 ~= r_s0 then
-				// @loc glb_scene.hydro:769
+				// @loc glb_scene.hydro:773
 				t1 = mem64[stack + frame.l22]
 				t0 = mem32[t1 + r_s1 * 4]
 				t0:32 += 1
 				t1 = mem64[stack + frame.l22]
 				mem32[t1 + r_s1 * 4] = t0
 			end
-			// @loc glb_scene.hydro:771
+			// @loc glb_scene.hydro:775
 			if r_s3 == r_s0 then
-				goto .L228
+				goto .L187
 			end
 			if r_s3 == r_s1 then
-				goto .L228
+				goto .L187
 			end
-			// @loc glb_scene.hydro:772
+			// @loc glb_scene.hydro:776
 			t1 = mem64[stack + frame.l22]
 			t0 = mem32[t1 + r_s3 * 4]
 			t0:32 += 1
 			t1 = mem64[stack + frame.l22]
 			mem32[t1 + r_s3 * 4] = t0
-			.L228:
-			.L202:
-			// @loc glb_scene.hydro:775
+			.L187:
+			.L161:
+			// @loc glb_scene.hydro:779
 			t0 = mem64[stack + frame.l32]
 			t1 := t0
 			t0 = mem64[stack + frame.l33]
 			mem64[r_s2 + t1 * 8] = t0
-			// @loc glb_scene.hydro:776
+			// @loc glb_scene.hydro:780
 			t0 = mem64[stack + frame.l32]
 			t0 += 1
 			t1 := t0
 			t0 = mem64[stack + frame.l34]
 			mem64[r_s2 + t1 * 8] = t0
-			// @loc glb_scene.hydro:777
+			// @loc glb_scene.hydro:781
 			t0 = mem64[stack + frame.l32]
 			t0 += 2
 			t1 := t0
 			t0 = mem64[stack + frame.l35]
 			mem64[r_s2 + t1 * 8] = t0
-			// @loc glb_scene.hydro:778
-			r_s4:32 += 1
-			goto .L200
-			.L201:
 			// @loc glb_scene.hydro:782
+			r_s4:32 += 1
+			goto .L159
+			.L160:
+			// @loc glb_scene.hydro:786
 			t0 = 0
 			t0 <<= 3
 			t1 = mem64[stack + frame.l23]
@@ -9729,19 +9432,19 @@ write_smooth_normals:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:783
+			// @loc glb_scene.hydro:787
 			r_s0 = 0
-			// @loc glb_scene.hydro:784
-			.L229:
+			// @loc glb_scene.hydro:788
+			.L188:
 			t0 = mem64[stack + frame.l3]
 			if r_s0 >=u t0 then
-				goto .L230
+				goto .L189
 			end
-			// @loc glb_scene.hydro:785
+			// @loc glb_scene.hydro:789
 			t1 = mem64[stack + frame.l22]
 			t0 = mem32[t1 + r_s0 * 4]
 			r_s1 := t0
-			// @loc glb_scene.hydro:786
+			// @loc glb_scene.hydro:790
 			t0 := r_s0
 			t0 += 1
 			t0 <<= 3
@@ -9754,96 +9457,96 @@ write_smooth_normals:
 			t0 += r_s1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:787
+			// @loc glb_scene.hydro:791
 			t0 := r_s0
 			t1 = mem64[stack + frame.l23]
 			t0 = mem64[t1 + t0 * 8]
 			t1 = mem64[stack + frame.l24]
 			mem64[t1 + r_s0 * 8] = t0
-			// @loc glb_scene.hydro:788
-			r_s0:32 += 1
-			goto .L229
-			.L230:
 			// @loc glb_scene.hydro:792
+			r_s0:32 += 1
+			goto .L188
+			.L189:
+			// @loc glb_scene.hydro:796
 			r_s4 = 0
-			// @loc glb_scene.hydro:793
-			.L231:
+			// @loc glb_scene.hydro:797
+			.L190:
 			t0 = mem64[stack + frame.l4]
 			if r_s4 >=u t0 then
-				goto .L232
+				goto .L191
 			end
-			// @loc glb_scene.hydro:794
+			// @loc glb_scene.hydro:798
 			t1 = mem64[stack + frame.l9]
 			t0 = mem32[t1 + r_s4 * 4]
 			r_s0 := t0
-			// @loc glb_scene.hydro:795
+			// @loc glb_scene.hydro:799
 			t1 = mem64[stack + frame.l10]
 			t0 = mem32[t1 + r_s4 * 4]
 			r_s1 := t0
-			// @loc glb_scene.hydro:796
+			// @loc glb_scene.hydro:800
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + r_s4 * 4]
 			r_s3 := t0
-			// @loc glb_scene.hydro:797
+			// @loc glb_scene.hydro:801
 			t0 = mem64[stack + frame.l3]
 			if r_s0 >=u t0 then
-				goto .L233
+				goto .L192
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s1 >=u t0 then
-				goto .L233
+				goto .L192
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s3 >=u t0 then
-				goto .L233
+				goto .L192
 			end
-			// @loc glb_scene.hydro:798
+			// @loc glb_scene.hydro:802
 			t1 = mem64[stack + frame.l24]
 			t0 = mem64[t1 + r_s0 * 8]
 			mem64[stack + frame.l54] = t0
-			// @loc glb_scene.hydro:799
+			// @loc glb_scene.hydro:803
 			t0 <<= 2
 			t1 = mem64[stack + frame.l25]
 			t0 += t1
 			t1 := t0
 			t0 := r_s4
 			mem32[t1] = t0
-			// @loc glb_scene.hydro:800
+			// @loc glb_scene.hydro:804
 			t0 = mem64[stack + frame.l54]
 			t0 += 1
 			t1 = mem64[stack + frame.l24]
 			mem64[t1 + r_s0 * 8] = t0
-			// @loc glb_scene.hydro:801
+			// @loc glb_scene.hydro:805
 			if r_s1 ~= r_s0 then
-				// @loc glb_scene.hydro:802
+				// @loc glb_scene.hydro:806
 				t1 = mem64[stack + frame.l24]
 				t0 = mem64[t1 + r_s1 * 8]
 				mem64[stack + frame.l55] = t0
-				// @loc glb_scene.hydro:803
+				// @loc glb_scene.hydro:807
 				t0 <<= 2
 				t1 = mem64[stack + frame.l25]
 				t0 += t1
 				t1 := t0
 				t0 := r_s4
 				mem32[t1] = t0
-				// @loc glb_scene.hydro:804
+				// @loc glb_scene.hydro:808
 				t0 = mem64[stack + frame.l55]
 				t0 += 1
 				t1 = mem64[stack + frame.l24]
 				mem64[t1 + r_s1 * 8] = t0
 			end
-			// @loc glb_scene.hydro:806
+			// @loc glb_scene.hydro:810
 			if r_s3 == r_s0 then
-				goto .L234
+				goto .L193
 			end
 			if r_s3 == r_s1 then
-				goto .L234
+				goto .L193
 			end
-			// @loc glb_scene.hydro:807
+			// @loc glb_scene.hydro:811
 			t1 = mem64[stack + frame.l24]
 			t0 = mem64[t1 + r_s3 * 8]
 			r_s0 := t0
-			// @loc glb_scene.hydro:808
+			// @loc glb_scene.hydro:812
 			t0 := r_s0
 			t0 <<= 2
 			t1 = mem64[stack + frame.l25]
@@ -9851,18 +9554,18 @@ write_smooth_normals:
 			t1 := t0
 			t0 := r_s4
 			mem32[t1] = t0
-			// @loc glb_scene.hydro:809
+			// @loc glb_scene.hydro:813
 			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.l24]
 			mem64[t1 + r_s3 * 8] = t0
-			.L234:
-			.L233:
-			// @loc glb_scene.hydro:812
-			r_s4:32 += 1
-			goto .L231
-			.L232:
+			.L193:
+			.L192:
 			// @loc glb_scene.hydro:816
+			r_s4:32 += 1
+			goto .L190
+			.L191:
+			// @loc glb_scene.hydro:820
 			a0 = mem64[stack + frame.l2]
 			invoke clean_f64
 			t0 := r0
@@ -9885,7 +9588,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:817
+			// @loc glb_scene.hydro:821
 			addr_stack @t1, frame.l57
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9922,7 +9625,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:818
+			// @loc glb_scene.hydro:822
 			addr_stack @t1, frame.l58
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9937,10 +9640,10 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L235
+				b.le .L194
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L235
+				jbe .L194
 			end
 			movi @t0, 4607182418800017408
 			if_arch aarch64
@@ -9954,8 +9657,8 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L235:
-			// @loc glb_scene.hydro:819
+			.L194:
+			// @loc glb_scene.hydro:823
 			addr_stack @t1, frame.l58
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -9994,10 +9697,10 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L236
+				b.pl .L195
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L236
+				jbe .L195
 			end
 			movi @t0, 4607182418800017408
 			if_arch aarch64
@@ -10018,33 +9721,33 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L236:
-			// @loc glb_scene.hydro:821
+			.L195:
+			// @loc glb_scene.hydro:825
 			r_s4 = 0
-			// @loc glb_scene.hydro:822
-			.L237:
+			// @loc glb_scene.hydro:826
+			.L196:
 			t0 = mem64[stack + frame.l4]
 			if r_s4 >=u t0 then
-				goto .L238
+				goto .L197
 			end
-			// @loc glb_scene.hydro:823
+			// @loc glb_scene.hydro:827
 			t1 = mem64[stack + frame.l9]
 			t0 = mem32[t1 + r_s4 * 4]
 			mem64[stack + frame.l59] = t0
-			// @loc glb_scene.hydro:824
+			// @loc glb_scene.hydro:828
 			t1 = mem64[stack + frame.l10]
 			t0 = mem32[t1 + r_s4 * 4]
 			mem64[stack + frame.l60] = t0
-			// @loc glb_scene.hydro:825
+			// @loc glb_scene.hydro:829
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + r_s4 * 4]
 			mem64[stack + frame.l61] = t0
-			// @loc glb_scene.hydro:826
+			// @loc glb_scene.hydro:830
 			t0 := r_s4
 			t1 = 3
 			t0 *= t1
 			r_s0 := t0
-			// @loc glb_scene.hydro:827
+			// @loc glb_scene.hydro:831
 			t0 := r_s0
 			if_arch aarch64
 				ldr d0, [@r_s2, @t0, lsl #3]
@@ -10057,7 +9760,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:828
+			// @loc glb_scene.hydro:832
 			t0 := r_s0
 			t0 += 1
 			if_arch aarch64
@@ -10071,7 +9774,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:829
+			// @loc glb_scene.hydro:833
 			t0 := r_s0
 			t0 += 2
 			if_arch aarch64
@@ -10085,7 +9788,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:830
+			// @loc glb_scene.hydro:834
 			addr_stack @t1, frame.l63
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10176,32 +9879,32 @@ write_smooth_normals:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l66] = t0
-			// @loc glb_scene.hydro:832
+			// @loc glb_scene.hydro:836
 			t0 = 0
 			mem64[stack + frame.l67] = t0
-			// @loc glb_scene.hydro:833
-			.L239:
+			// @loc glb_scene.hydro:837
+			.L198:
 			t0 = mem64[stack + frame.l67]
 			if t0 >=u 3 then
-				goto .L240
+				goto .L199
 			end
-			// @loc glb_scene.hydro:834
+			// @loc glb_scene.hydro:838
 			t0 = mem64[stack + frame.l59]
 			mem64[stack + frame.l68] = t0
-			// @loc glb_scene.hydro:835
+			// @loc glb_scene.hydro:839
 			t0 = mem64[stack + frame.l67]
 			if t0 == 1 then
 				t0 = mem64[stack + frame.l60]
 				mem64[stack + frame.l68] = t0
 			else
-				// @loc glb_scene.hydro:836
+				// @loc glb_scene.hydro:840
 				t0 = mem64[stack + frame.l67]
 				if t0 == 2 then
 					t0 = mem64[stack + frame.l61]
 					mem64[stack + frame.l68] = t0
 				end
 			end
-			// @loc glb_scene.hydro:837
+			// @loc glb_scene.hydro:841
 			if_arch aarch64
 				fmov s0, wzr
 			elseif_arch x86
@@ -10213,7 +9916,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:838
+			// @loc glb_scene.hydro:842
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10226,7 +9929,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:839
+			// @loc glb_scene.hydro:843
 			if_arch aarch64
 				fmov s0, wzr
 			elseif_arch x86
@@ -10238,17 +9941,17 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:840
+			// @loc glb_scene.hydro:844
 			t0 = mem64[stack + frame.l68]
 			t1 = mem64[stack + frame.l3]
 			if t0 >=u t1 then
-				goto .L241
+				goto .L200
 			end
 			t0 = mem64[stack + frame.l66]
 			if t0 == 0 then
-				goto .L241
+				goto .L200
 			end
-			// @loc glb_scene.hydro:841
+			// @loc glb_scene.hydro:845
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -10260,7 +9963,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:842
+			// @loc glb_scene.hydro:846
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -10272,7 +9975,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:843
+			// @loc glb_scene.hydro:847
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -10284,34 +9987,34 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:844
+			// @loc glb_scene.hydro:848
 			t0 = mem64[stack + frame.l68]
 			t1 = mem64[stack + frame.l23]
 			t0 = mem64[t1 + t0 * 8]
 			r_s0 := t0
-			// @loc glb_scene.hydro:845
+			// @loc glb_scene.hydro:849
 			t0 = mem64[stack + frame.l68]
 			t0 += 1
 			t1 = mem64[stack + frame.l23]
 			t0 = mem64[t1 + t0 * 8]
 			mem64[stack + frame.l76] = t0
-			// @loc glb_scene.hydro:846
-			.L242:
+			// @loc glb_scene.hydro:850
+			.L201:
 			t0 = mem64[stack + frame.l76]
 			if r_s0 >=u t0 then
-				goto .L243
+				goto .L202
 			end
-			// @loc glb_scene.hydro:847
+			// @loc glb_scene.hydro:851
 			t0 := r_s0
 			t1 = mem64[stack + frame.l25]
 			t0 = mem32[t1 + t0 * 4]
 			r_s3 := t0
-			// @loc glb_scene.hydro:848
+			// @loc glb_scene.hydro:852
 			t0 := r_s3
 			t1 = 3
 			t0 *= t1
 			r_s1 := t0
-			// @loc glb_scene.hydro:849
+			// @loc glb_scene.hydro:853
 			t0 := r_s1
 			if_arch aarch64
 				ldr d0, [@r_s2, @t0, lsl #3]
@@ -10324,7 +10027,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:850
+			// @loc glb_scene.hydro:854
 			t0 := r_s1
 			t0 += 1
 			if_arch aarch64
@@ -10338,7 +10041,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:851
+			// @loc glb_scene.hydro:855
 			t0 := r_s1
 			t0 += 2
 			if_arch aarch64
@@ -10352,7 +10055,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:852
+			// @loc glb_scene.hydro:856
 			addr_stack @t1, frame.l79
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10430,7 +10133,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:853
+			// @loc glb_scene.hydro:857
 			addr_stack @t1, frame.l82
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10445,12 +10148,12 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L244
+				b.le .L203
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L244
+				jbe .L203
 			end
-			// @loc glb_scene.hydro:854
+			// @loc glb_scene.hydro:858
 			addr_stack @t1, frame.l63
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10528,9 +10231,9 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:855
+			// @loc glb_scene.hydro:859
 			if r_s3 == r_s4 then
-				goto .L246
+				goto .L205
 			end
 			addr_stack @t1, frame.l83
 			if_arch aarch64
@@ -10546,13 +10249,13 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.lt .L245
+				b.lt .L204
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jb .L245
+				jb .L204
 			end
-			.L246:
-			// @loc glb_scene.hydro:856
+			.L205:
+			// @loc glb_scene.hydro:860
 			t0 = mem64[stack + frame.l72]
 			t1 = mem64[stack + frame.l79]
 			if_arch aarch64
@@ -10567,7 +10270,7 @@ write_smooth_normals:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l72] = t0
-			// @loc glb_scene.hydro:857
+			// @loc glb_scene.hydro:861
 			t0 = mem64[stack + frame.l73]
 			t1 = mem64[stack + frame.l80]
 			if_arch aarch64
@@ -10582,7 +10285,7 @@ write_smooth_normals:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l73] = t0
-			// @loc glb_scene.hydro:858
+			// @loc glb_scene.hydro:862
 			t0 = mem64[stack + frame.l74]
 			t1 = mem64[stack + frame.l81]
 			if_arch aarch64
@@ -10597,13 +10300,13 @@ write_smooth_normals:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l74] = t0
-			.L245:
-			.L244:
-			// @loc glb_scene.hydro:861
+			.L204:
+			.L203:
+			// @loc glb_scene.hydro:865
 			r_s0 += 1
-			goto .L242
-			.L243:
-			// @loc glb_scene.hydro:863
+			goto .L201
+			.L202:
+			// @loc glb_scene.hydro:867
 			addr_stack @t1, frame.l72
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10694,7 +10397,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:864
+			// @loc glb_scene.hydro:868
 			addr_stack @t1, frame.l84
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10709,12 +10412,12 @@ write_smooth_normals:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L247
+				b.le .L206
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L247
+				jbe .L206
 			end
-			// @loc glb_scene.hydro:865
+			// @loc glb_scene.hydro:869
 			addr_stack @t1, frame.l72
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10738,7 +10441,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:866
+			// @loc glb_scene.hydro:870
 			addr_stack @t1, frame.l73
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10762,7 +10465,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:867
+			// @loc glb_scene.hydro:871
 			addr_stack @t1, frame.l74
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10786,7 +10489,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:868
+			// @loc glb_scene.hydro:872
 			a0 = mem64[stack + frame.l85]
 			invoke safe_f32
 			t0 := r0
@@ -10801,7 +10504,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:869
+			// @loc glb_scene.hydro:873
 			a0 = mem64[stack + frame.l87]
 			invoke safe_f32
 			t0 := r0
@@ -10816,7 +10519,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:870
+			// @loc glb_scene.hydro:874
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -10852,9 +10555,9 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			goto .L248
-			.L247:
-			// @loc glb_scene.hydro:872
+			goto .L207
+			.L206:
+			// @loc glb_scene.hydro:876
 			a0 = mem64[stack + frame.l63]
 			invoke safe_f32
 			t0 := r0
@@ -10869,7 +10572,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:873
+			// @loc glb_scene.hydro:877
 			a0 = mem64[stack + frame.l65]
 			invoke safe_f32
 			t0 := r0
@@ -10884,7 +10587,7 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc glb_scene.hydro:874
+			// @loc glb_scene.hydro:878
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -10920,14 +10623,14 @@ write_smooth_normals:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L248:
-			goto .L249
-			.L241:
-			// @loc glb_scene.hydro:876
+			.L207:
+			goto .L208
+			.L200:
+			// @loc glb_scene.hydro:880
 			t0 = mem64[stack + frame.l68]
 			t1 = mem64[stack + frame.l3]
 			if t0 <u t1 then
-				// @loc glb_scene.hydro:878
+				// @loc glb_scene.hydro:882
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -10939,7 +10642,7 @@ write_smooth_normals:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:879
+				// @loc glb_scene.hydro:883
 				movi @t0, 1065353216
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -10952,7 +10655,7 @@ write_smooth_normals:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:880
+				// @loc glb_scene.hydro:884
 				if_arch aarch64
 					fmov s0, wzr
 				elseif_arch x86
@@ -10965,8 +10668,8 @@ write_smooth_normals:
 					movss [@t1], xmm0
 				end
 			end
-			.L249:
-			// @loc glb_scene.hydro:882
+			.L208:
+			// @loc glb_scene.hydro:886
 			t0 := r_s4
 			t1 = 9
 			t0 *= t1
@@ -10978,7 +10681,7 @@ write_smooth_normals:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc glb_scene.hydro:883
+			// @loc glb_scene.hydro:887
 			t0 := r_s0
 			t0 <<= 2
 			t1 = mem64[stack + frame.l5]
@@ -10986,7 +10689,7 @@ write_smooth_normals:
 			t1 := t0
 			t0 = mem64[stack + frame.l69]
 			mem32[t1] = t0
-			// @loc glb_scene.hydro:884
+			// @loc glb_scene.hydro:888
 			t0 := r_s0
 			t0 += 1
 			t0 <<= 2
@@ -10995,7 +10698,7 @@ write_smooth_normals:
 			t1 := t0
 			t0 = mem64[stack + frame.l70]
 			mem32[t1] = t0
-			// @loc glb_scene.hydro:885
+			// @loc glb_scene.hydro:889
 			t0 := r_s0
 			t0 += 2
 			t0 <<= 2
@@ -11004,95 +10707,93 @@ write_smooth_normals:
 			t1 := t0
 			t0 = mem64[stack + frame.l71]
 			mem32[t1] = t0
-			// @loc glb_scene.hydro:886
+			// @loc glb_scene.hydro:890
 			t0 = mem64[stack + frame.l67]
 			t0:32 += 1
 			mem64[stack + frame.l67] = t0
-			goto .L239
-			.L240:
-			// @loc glb_scene.hydro:888
+			goto .L198
+			.L199:
+			// @loc glb_scene.hydro:892
 			r_s4:32 += 1
-			goto .L237
-			.L238:
-			// @loc glb_scene.hydro:890
+			goto .L196
+			.L197:
+			// @loc glb_scene.hydro:894
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc glb_scene.hydro:728
+			// @loc glb_scene.hydro:732
 			t0 = mem64[stack + frame.l20]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l21]
 			if t0 == t1 then
-				goto .L251
+				goto .L210
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u 0 then
-				goto .L251
+				goto .L210
 			end
 			a0 = mem64[stack + frame.l21]
 			a1 = mem64[stack + frame.e0]
 			invoke vm.free
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			.L251:
-			.L250:
+			.L210:
+			.L209:
 			r0 = mem64[stack + frame.dr0]
-			goto .L199
+			goto .L158
 			t0 = mem64[stack + frame.l20]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l21]
 			if t0 == t1 then
-				goto .L253
+				goto .L212
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u 0 then
-				goto .L253
+				goto .L212
 			end
 			a0 = mem64[stack + frame.l21]
 			a1 = mem64[stack + frame.e0]
 			invoke vm.free
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			.L253:
-			.L252:
-			.L199:
+			.L212:
+			.L211:
+			.L158:
 		end
 		ret
 	end
 
-// @hydro-local glb_scan ctx *GlbCtx glb_scene.hydro 895 1 1 0 8 7
-// @hydro-local glb_scan bin_used u64 glb_scene.hydro 896 0 0 32 8 2
-// @hydro-local glb_scan active u64 glb_scene.hydro 897 0 0 40 8 2
-// @hydro-local glb_scan used_ext u32 glb_scene.hydro 898 0 0 48 4 2
-// @hydro-local glb_scan json_bound u64 glb_scene.hydro 899 0 0 56 8 2
-// @hydro-local glb_scan acc_total u64 glb_scene.hydro 900 0 0 64 8 2
-// @hydro-local glb_scan bv_total u64 glb_scene.hydro 901 0 0 72 8 2
-// @hydro-local glb_scan cam_en u32 glb_scene.hydro 902 0 0 80 4 2
-// @hydro-local glb_scan cam GlbCameraDesc glb_scene.hydro 905 0 0 168 80 2
-// @hydro-local glb_scan _cp *u8 glb_scene.hydro 906 0 0 88 8 2
-// @hydro-local glb_scan mi u64 glb_scene.hydro 919 1 3 0 8 6
-// @hydro-local glb_scan m RegiEditMesh glb_scene.hydro 921 0 0 248 96 2
-// @hydro-local glb_scan info *GlbMeshInfo glb_scene.hydro 923 1 0 0 8 6
-// @hydro-local glb_scan vc u64 glb_scene.hydro 950 1 4 0 8 6
-// @hydro-local glb_scan tc u64 glb_scene.hydro 951 1 2 0 8 6
-// @hydro-local glb_scan evc u64 glb_scene.hydro 956 1 2 0 8 6
-// @hydro-local glb_scan ex RegiMeshExtra glb_scene.hydro 958 0 0 344 272 2
-// @hydro-local glb_scan has_ex bool glb_scene.hydro 959 0 0 96 1 2
-// @hydro-local glb_scan has_uv u32 glb_scene.hydro 960 1 4 0 4 6
-// @hydro-local glb_scan ext GlbMatExtDesc glb_scene.hydro 966 0 0 616 120 2
-// @hydro-local glb_scan _pe *u8 glb_scene.hydro 967 0 0 104 8 2
-// @hydro-local glb_scan ef u32 glb_scene.hydro 968 0 0 112 4 2
-// @hydro-local glb_scan pos_len u64 glb_scene.hydro 979 0 0 120 8 2
-// @hydro-local glb_scan nrm_len u64 glb_scene.hydro 980 0 0 128 8 2
-// @hydro-local glb_scan uv_len u64 glb_scene.hydro 981 0 0 136 8 2
-// @hydro-local glb_scan idx_is16 u32 glb_scene.hydro 983 0 0 144 4 2
-// @hydro-local glb_scan idx_len u64 glb_scene.hydro 985 0 0 152 8 2
-// @hydro-local glb_scan rem u64 glb_scene.hydro 1002 0 0 160 8 2
-// @hydro-local glb_scan bl u64 glb_scene.hydro 1023 1 0 0 8 6
-// @loc glb_scene.hydro:895
+// @hydro-local glb_scan ctx *GlbCtx glb_scene.hydro 899 1 1 0 8 7
+// @hydro-local glb_scan max_bin_bytes u64 glb_scene.hydro 900 0 0 32 8 2
+// @hydro-local glb_scan active u64 glb_scene.hydro 901 0 0 40 8 2
+// @hydro-local glb_scan used_ext u32 glb_scene.hydro 902 1 4 0 4 6
+// @hydro-local glb_scan json_bound u64 glb_scene.hydro 903 0 0 48 8 2
+// @hydro-local glb_scan acc_total u64 glb_scene.hydro 904 0 0 56 8 2
+// @hydro-local glb_scan bv_total u64 glb_scene.hydro 905 0 0 64 8 2
+// @hydro-local glb_scan cam_en u32 glb_scene.hydro 906 0 0 72 4 2
+// @hydro-local glb_scan cam GlbCameraDesc glb_scene.hydro 909 0 0 160 80 2
+// @hydro-local glb_scan _cp *u8 glb_scene.hydro 910 0 0 80 8 2
+// @hydro-local glb_scan mi u64 glb_scene.hydro 923 1 2 0 8 6
+// @hydro-local glb_scan m RegiEditMesh glb_scene.hydro 925 0 0 240 96 2
+// @hydro-local glb_scan info *GlbMeshInfo glb_scene.hydro 927 1 0 0 8 6
+// @hydro-local glb_scan vc u64 glb_scene.hydro 955 0 0 88 8 2
+// @hydro-local glb_scan tc u64 glb_scene.hydro 956 1 3 0 8 6
+// @hydro-local glb_scan idx_cnt u64 glb_scene.hydro 961 0 0 96 8 2
+// @hydro-local glb_scan ex RegiMeshExtra glb_scene.hydro 963 0 0 336 272 2
+// @hydro-local glb_scan has_ex bool glb_scene.hydro 964 0 0 104 1 2
+// @hydro-local glb_scan has_uv u32 glb_scene.hydro 965 1 3 0 4 6
+// @hydro-local glb_scan ext GlbMatExtDesc glb_scene.hydro 971 0 0 608 120 2
+// @hydro-local glb_scan _pe *u8 glb_scene.hydro 972 0 0 112 8 2
+// @hydro-local glb_scan ef u32 glb_scene.hydro 973 0 0 120 4 2
+// @hydro-local glb_scan max_vc u64 glb_scene.hydro 989 0 0 128 8 2
+// @hydro-local glb_scan per_v_bytes u64 glb_scene.hydro 990 0 0 136 8 2
+// @hydro-local glb_scan mesh_max_bytes u64 glb_scene.hydro 993 0 0 144 8 2
+// @hydro-local glb_scan max_idx_bytes u64 glb_scene.hydro 994 0 0 152 8 2
+// @hydro-local glb_scan bl u64 glb_scene.hydro 1014 1 0 0 8 6
+// @loc glb_scene.hydro:899
 align 4
 glb_scan:
 	do
@@ -11100,38 +10801,37 @@ glb_scan:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l8: u8[80], l11: u8[96], l16: u8[272], l19: u8[120]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l13: u64, l15: u64, l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l8: u8[80], l11: u8[96], l16: u8[272], l19: u8[120]), align 16
 			r_s1 := a0
-			// @loc glb_scene.hydro:896
-			t0 = 0
-			mem64[stack + frame.l1] = t0
-			// @loc glb_scene.hydro:897
-			t0 = 0
-			mem64[stack + frame.l2] = t0
-			// @loc glb_scene.hydro:898
-			t0 = 0
-			mem64[stack + frame.l3] = t0
-			// @loc glb_scene.hydro:899
-			t0 = 2048
-			mem64[stack + frame.l4] = t0
 			// @loc glb_scene.hydro:900
 			t0 = 0
-			mem64[stack + frame.l5] = t0
+			mem64[stack + frame.l1] = t0
 			// @loc glb_scene.hydro:901
 			t0 = 0
-			mem64[stack + frame.l6] = t0
+			mem64[stack + frame.l2] = t0
 			// @loc glb_scene.hydro:902
+			r_s4 = 0
+			// @loc glb_scene.hydro:903
+			t0 = 2048
+			mem64[stack + frame.l4] = t0
+			// @loc glb_scene.hydro:904
+			t0 = 0
+			mem64[stack + frame.l5] = t0
+			// @loc glb_scene.hydro:905
+			t0 = 0
+			mem64[stack + frame.l6] = t0
+			// @loc glb_scene.hydro:906
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc glb_scene.hydro:904
+			// @loc glb_scene.hydro:908
 			t0 = mem64[r_s1 + 40]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				// @loc glb_scene.hydro:905
-				// @loc glb_scene.hydro:906
+				// @loc glb_scene.hydro:909
+				// @loc glb_scene.hydro:910
 				addr_stack @t0, frame.l8
 				a0 := t0
 				t0 = mem64[r_s1 + 40]
@@ -11140,7 +10840,7 @@ glb_scan:
 				invoke smem.copy
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc glb_scene.hydro:907
+				// @loc glb_scene.hydro:911
 				addr_stack @t0, frame.l8
 				t0 = mem32[t0]
 				if t0 ~= 0 then
@@ -11148,23 +10848,21 @@ glb_scan:
 					mem64[stack + frame.l7] = t0
 				end
 			end
-			// @loc glb_scene.hydro:909
+			// @loc glb_scene.hydro:913
 			t0 = mem64[r_s1 + 32]
 			if t0 >u 0 then
-				// @loc glb_scene.hydro:910
-				t0 = mem64[stack + frame.l3]
-				t1 = 16
-				t0:32 |= t1:32
-				mem64[stack + frame.l3] = t0
-				// @loc glb_scene.hydro:911
+				// @loc glb_scene.hydro:914
+				t0 = 16
+				r_s4:32 |= t0:32
+				// @loc glb_scene.hydro:915
 				t0 = mem64[r_s1 + 32]
 				movi @t1, 4194303
 				if t0 >u t1 then
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L254
+					goto .L213
 				end
-				// @loc glb_scene.hydro:912
+				// @loc glb_scene.hydro:916
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s1 + 32]
@@ -11180,7 +10878,7 @@ glb_scan:
 				t0 = mem64[stack + frame.e1]
 				if t0 >u t1 then
 					t0 = 0
-					goto .L256
+					goto .L215
 				end
 				t0 = mem64[stack + frame.e0]
 				mem64[stack + frame.e3] = t0
@@ -11190,19 +10888,19 @@ glb_scan:
 				t1 = mem64[stack + frame.e3]
 				mem64[t1] = t0
 				t0 = 1
-				.L256:
+				.L215:
 				if t0 ~= 0 then
-					goto .L255
+					goto .L214
 				end
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L254
-				.L255:
+				goto .L213
+				.L214:
 			end
-			// @loc glb_scene.hydro:914
+			// @loc glb_scene.hydro:918
 			t0 = mem64[stack + frame.l7]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:915
+				// @loc glb_scene.hydro:919
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[t0]
@@ -11214,7 +10912,7 @@ glb_scan:
 				t0 = 1024
 				if t0 >u t1 then
 					t0 = 0
-					goto .L258
+					goto .L217
 				end
 				t0 = mem64[stack + frame.e0]
 				mem64[stack + frame.e2] = t0
@@ -11223,16 +10921,16 @@ glb_scan:
 				t1 = mem64[stack + frame.e2]
 				mem64[t1] = t0
 				t0 = 1
-				.L258:
+				.L217:
 				if t0 ~= 0 then
-					goto .L257
+					goto .L216
 				end
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L254
-				.L257:
+				goto .L213
+				.L216:
 			end
-			// @loc glb_scene.hydro:917
+			// @loc glb_scene.hydro:921
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[t0]
@@ -11244,7 +10942,7 @@ glb_scan:
 			t0 = 512
 			if t0 >u t1 then
 				t0 = 0
-				goto .L260
+				goto .L219
 			end
 			t0 = mem64[stack + frame.e0]
 			mem64[stack + frame.e2] = t0
@@ -11253,173 +10951,177 @@ glb_scan:
 			t1 = mem64[stack + frame.e2]
 			mem64[t1] = t0
 			t0 = 1
-			.L260:
+			.L219:
 			if t0 ~= 0 then
-				goto .L259
+				goto .L218
 			end
 			movi @t0, 18446744073709551609
 			r0 := t0
-			goto .L254
-			.L259:
-			// @loc glb_scene.hydro:919
-			r_s3 = 0
-			// @loc glb_scene.hydro:920
-			.L261:
+			goto .L213
+			.L218:
+			// @loc glb_scene.hydro:923
+			r_s2 = 0
+			// @loc glb_scene.hydro:924
+			.L220:
 			t0 = mem64[r_s1 + 8]
-			if r_s3 >=u t0 then
-				goto .L262
+			if r_s2 >=u t0 then
+				goto .L221
 			end
-			// @loc glb_scene.hydro:921
-			// @loc glb_scene.hydro:922
+			// @loc glb_scene.hydro:925
+			// @loc glb_scene.hydro:926
 			a0 := r_s1
-			a1 := r_s3
+			a1 := r_s2
 			addr_stack @t0, frame.l11
 			a2 := t0
 			invoke read_mesh
-			// @loc glb_scene.hydro:923
+			// @loc glb_scene.hydro:927
 			t0 = mem64[r_s1 + 48]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
-			t1 = 168
+			t0 := r_s2
+			t1 = 176
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc glb_scene.hydro:924
-			t0 = 0
-			mem32[r_s0] = t0
-			// @loc glb_scene.hydro:925
-			t0 = 0
-			mem32[r_s0 + 4] = t0
-			// @loc glb_scene.hydro:926
-			t0 = 0
-			mem32[r_s0 + 8] = t0
-			// @loc glb_scene.hydro:927
-			t0:32 := r_s3:32
-			mem32[r_s0 + 12] = t0
 			// @loc glb_scene.hydro:928
 			t0 = 0
-			mem64[r_s0 + 16] = t0
+			mem32[r_s0] = t0
 			// @loc glb_scene.hydro:929
 			t0 = 0
-			mem64[r_s0 + 24] = t0
+			mem32[r_s0 + 4] = t0
 			// @loc glb_scene.hydro:930
 			t0 = 0
-			mem64[r_s0 + 32] = t0
+			mem32[r_s0 + 8] = t0
 			// @loc glb_scene.hydro:931
-			t0 = 0
-			mem64[r_s0 + 40] = t0
+			t0:32 := r_s2:32
+			mem32[r_s0 + 12] = t0
 			// @loc glb_scene.hydro:932
 			t0 = 0
-			mem64[r_s0 + 48] = t0
+			mem64[r_s0 + 16] = t0
 			// @loc glb_scene.hydro:933
 			t0 = 0
-			mem64[r_s0 + 56] = t0
+			mem64[r_s0 + 24] = t0
 			// @loc glb_scene.hydro:934
 			t0 = 0
-			mem64[r_s0 + 64] = t0
+			mem64[r_s0 + 32] = t0
 			// @loc glb_scene.hydro:935
 			t0 = 0
-			mem64[r_s0 + 72] = t0
+			mem64[r_s0 + 40] = t0
 			// @loc glb_scene.hydro:936
 			t0 = 0
-			mem64[r_s0 + 80] = t0
+			mem64[r_s0 + 48] = t0
 			// @loc glb_scene.hydro:937
 			t0 = 0
-			mem32[r_s0 + 88] = t0
+			mem64[r_s0 + 56] = t0
 			// @loc glb_scene.hydro:938
 			t0 = 0
-			mem32[r_s0 + 92] = t0
+			mem64[r_s0 + 64] = t0
 			// @loc glb_scene.hydro:939
-			addr_stack @t0, frame.l11
-			t0 = mem32[t0 + 72]
-			mem32[r_s0 + 96] = t0
+			t0 = 0
+			mem64[r_s0 + 72] = t0
 			// @loc glb_scene.hydro:940
-			addr_stack @t0, frame.l11
-			t0 = mem32[t0 + 76]
-			mem32[r_s0 + 100] = t0
+			t0 = 0
+			mem64[r_s0 + 80] = t0
 			// @loc glb_scene.hydro:941
 			t0 = 0
-			mem64[r_s0 + 104] = t0
+			mem64[r_s0 + 88] = t0
 			// @loc glb_scene.hydro:942
 			t0 = 0
-			mem64[r_s0 + 112] = t0
+			mem32[r_s0 + 96] = t0
 			// @loc glb_scene.hydro:943
 			t0 = 0
-			mem64[r_s0 + 120] = t0
+			mem32[r_s0 + 100] = t0
 			// @loc glb_scene.hydro:944
-			t0 = 0
-			mem64[r_s0 + 128] = t0
+			addr_stack @t0, frame.l11
+			t0 = mem32[t0 + 72]
+			mem32[r_s0 + 104] = t0
 			// @loc glb_scene.hydro:945
-			t0 = 0
-			mem64[r_s0 + 136] = t0
+			addr_stack @t0, frame.l11
+			t0 = mem32[t0 + 76]
+			mem32[r_s0 + 108] = t0
 			// @loc glb_scene.hydro:946
 			t0 = 0
-			mem64[r_s0 + 144] = t0
+			mem64[r_s0 + 112] = t0
 			// @loc glb_scene.hydro:947
 			t0 = 0
-			mem64[r_s0 + 152] = t0
+			mem64[r_s0 + 120] = t0
 			// @loc glb_scene.hydro:948
 			t0 = 0
-			mem32[r_s0 + 160] = t0
+			mem64[r_s0 + 128] = t0
+			// @loc glb_scene.hydro:949
+			t0 = 0
+			mem64[r_s0 + 136] = t0
 			// @loc glb_scene.hydro:950
+			t0 = 0
+			mem64[r_s0 + 144] = t0
+			// @loc glb_scene.hydro:951
+			t0 = 0
+			mem64[r_s0 + 152] = t0
+			// @loc glb_scene.hydro:952
+			t0 = 0
+			mem64[r_s0 + 160] = t0
+			// @loc glb_scene.hydro:953
+			t0 = 0
+			mem32[r_s0 + 168] = t0
+			// @loc glb_scene.hydro:955
 			addr_stack @t0, frame.l11
 			t0 = mem32[t0 + 56]
-			r_s4 := t0
-			// @loc glb_scene.hydro:951
+			mem64[stack + frame.l13] = t0
+			// @loc glb_scene.hydro:956
 			addr_stack @t0, frame.l11
 			t0 = mem32[t0 + 64]
-			r_s2 := t0
-			// @loc glb_scene.hydro:952
-			if r_s2 >u 0 then
-				// @loc glb_scene.hydro:953
-				if r_s4 == 0 then
-					goto .L264
+			r_s3 := t0
+			// @loc glb_scene.hydro:957
+			if r_s3 >u 0 then
+				// @loc glb_scene.hydro:958
+				t0 = mem64[stack + frame.l13]
+				if t0 == 0 then
+					goto .L223
 				end
 				addr_stack @t0, frame.l11
 				t0 = mem64[t0]
 				if t0 == 0 then
-					goto .L264
+					goto .L223
 				end
 				addr_stack @t0, frame.l11
 				t0 = mem64[t0 + 8]
 				if t0 == 0 then
-					goto .L264
+					goto .L223
 				end
 				addr_stack @t0, frame.l11
 				t0 = mem64[t0 + 16]
 				if t0 == 0 then
-					goto .L264
+					goto .L223
 				end
 				addr_stack @t0, frame.l11
 				t0 = mem64[t0 + 24]
 				if t0 == 0 then
-					goto .L264
+					goto .L223
 				end
 				addr_stack @t0, frame.l11
 				t0 = mem64[t0 + 32]
 				if t0 == 0 then
-					goto .L264
+					goto .L223
 				end
 				addr_stack @t0, frame.l11
 				t0 = mem64[t0 + 40]
 				if t0 ~= 0 then
-					goto .L263
+					goto .L222
 				end
-				.L264:
-				// @loc glb_scene.hydro:954
+				.L223:
+				// @loc glb_scene.hydro:959
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L254
-				.L263:
-				// @loc glb_scene.hydro:956
-				t0 := r_s2
+				goto .L213
+				.L222:
+				// @loc glb_scene.hydro:961
+				t0 := r_s3
 				t1 = 3
 				t0 *= t1
-				r_s2 := t0
-				// @loc glb_scene.hydro:958
-				// @loc glb_scene.hydro:959
+				mem64[stack + frame.l15] = t0
+				// @loc glb_scene.hydro:963
+				// @loc glb_scene.hydro:964
 				addr_stack @t0, frame.l11
 				a0 := t0
 				addr_stack @t0, frame.l16
@@ -11427,40 +11129,40 @@ glb_scan:
 				invoke mesh_read_extra
 				t0 := r0
 				mem64[stack + frame.l17] = t0
-				// @loc glb_scene.hydro:960
-				r_s4 = 0
-				// @loc glb_scene.hydro:961
+				// @loc glb_scene.hydro:965
+				r_s3 = 0
+				// @loc glb_scene.hydro:966
 				t0 = mem64[stack + frame.l17]
 				if t0 == 0 then
-					goto .L265
+					goto .L224
 				end
 				addr_stack @t0, frame.l16
 				t0 = mem64[t0]
 				if t0 == 0 then
-					goto .L265
+					goto .L224
 				end
 				addr_stack @t0, frame.l16
 				t0 = mem64[t0 + 8]
 				if t0 == 0 then
-					goto .L265
+					goto .L224
 				end
-				// @loc glb_scene.hydro:962
-				r_s4 = 1
-				.L265:
-				// @loc glb_scene.hydro:965
+				// @loc glb_scene.hydro:967
+				r_s3 = 1
+				.L224:
+				// @loc glb_scene.hydro:970
 				t0 = mem64[r_s1 + 16]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= t1 then
-					// @loc glb_scene.hydro:966
-					// @loc glb_scene.hydro:967
+					// @loc glb_scene.hydro:971
+					// @loc glb_scene.hydro:972
 					addr_stack @t0, frame.l19
 					a0 := t0
 					t0 = mem64[r_s1 + 16]
 					mem64[stack + frame.e0] = t0
-					t0 := r_s3
+					t0 := r_s2
 					t1 = 120
 					t0 *= t1
 					t1 := t0
@@ -11471,7 +11173,7 @@ glb_scan:
 					invoke smem.copy
 					t0 := r0
 					mem64[stack + frame.l20] = t0
-					// @loc glb_scene.hydro:968
+					// @loc glb_scene.hydro:973
 					addr_stack @t0, frame.l11
 					a0 := t0
 					addr_stack @t0, frame.l19
@@ -11479,12 +11181,9 @@ glb_scan:
 					invoke mat_ext_used_flags
 					t0:32 := r0:32
 					mem64[stack + frame.l21] = t0
-					// @loc glb_scene.hydro:969
-					t0 = mem64[stack + frame.l3]
-					t1 = mem64[stack + frame.l21]
-					t0:32 |= t1:32
-					mem64[stack + frame.l3] = t0
-					// @loc glb_scene.hydro:970
+					// @loc glb_scene.hydro:974
+					r_s4:32 |= t0:32
+					// @loc glb_scene.hydro:975
 					addr_stack @t0, frame.l19
 					t0 = mem64[t0 + 104]
 					mem64[stack + frame.e0] = t0
@@ -11492,22 +11191,22 @@ glb_scan:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 == t1 then
-						goto .L266
+						goto .L225
 					end
 					addr_stack @t0, frame.l19
 					t0 = mem32[t0 + 112]
 					if t0 <=u 0 then
-						goto .L266
+						goto .L225
 					end
-					// @loc glb_scene.hydro:971
+					// @loc glb_scene.hydro:976
 					addr_stack @t0, frame.l19
 					t0 = mem64[t0 + 104]
-					mem64[r_s0 + 152] = t0
-					// @loc glb_scene.hydro:972
+					mem64[r_s0 + 160] = t0
+					// @loc glb_scene.hydro:977
 					addr_stack @t0, frame.l19
 					t0 = mem32[t0 + 112]
-					mem32[r_s0 + 160] = t0
-					// @loc glb_scene.hydro:973
+					mem32[r_s0 + 168] = t0
+					// @loc glb_scene.hydro:978
 					addr_stack @t0, frame.l4
 					mem64[stack + frame.e0] = t0
 					addr_stack @t0, frame.l19
@@ -11525,7 +11224,7 @@ glb_scan:
 					t0 = mem64[stack + frame.e1]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L268
+						goto .L227
 					end
 					t0 = mem64[stack + frame.e0]
 					mem64[stack + frame.e3] = t0
@@ -11535,182 +11234,70 @@ glb_scan:
 					t1 = mem64[stack + frame.e3]
 					mem64[t1] = t0
 					t0 = 1
-					.L268:
+					.L227:
 					if t0 ~= 0 then
-						goto .L267
+						goto .L226
 					end
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L254
-					.L267:
-					.L266:
+					goto .L213
+					.L226:
+					.L225:
 				else
-					// @loc glb_scene.hydro:976
+					// @loc glb_scene.hydro:981
 					addr_stack @t0, frame.l11
 					a0 := t0
 					t0 = 0
 					a1 := t0
 					invoke mat_ext_used_flags
 					t0:32 := r0:32
-					t1 := t0
-					t0 = mem64[stack + frame.l3]
-					t0:32 |= t1:32
-					mem64[stack + frame.l3] = t0
+					r_s4:32 |= t0:32
 				end
-				// @loc glb_scene.hydro:979
-				t0 := r_s2
-				t1 = 12
-				t0 *= t1
-				mem64[stack + frame.l22] = t0
-				// @loc glb_scene.hydro:980
-				t0 := r_s2
-				t1 = 12
-				t0 *= t1
-				mem64[stack + frame.l23] = t0
-				// @loc glb_scene.hydro:981
-				t0 = 0
-				mem64[stack + frame.l24] = t0
-				// @loc glb_scene.hydro:982
-				if r_s4 ~= 0 then
-					t0 := r_s2
-					t0 <<= 3
-					mem64[stack + frame.l24] = t0
-				end
-				// @loc glb_scene.hydro:983
-				t0 = 0
-				mem64[stack + frame.l25] = t0
-				// @loc glb_scene.hydro:984
-				t0 = 65535
-				if r_s2 <=u t0 then
-					t0 = 1
-					mem64[stack + frame.l25] = t0
-				end
-				// @loc glb_scene.hydro:985
-				t0 := r_s2
-				t0 <<= 1
-				mem64[stack + frame.l26] = t0
-				// @loc glb_scene.hydro:986
-				t0 = mem64[stack + frame.l25]
-				if t0 == 0 then
-					t0 := r_s2
-					t0 <<= 2
-					mem64[stack + frame.l26] = t0
-				end
-				// @loc glb_scene.hydro:988
-				t0 = mem64[stack + frame.l1]
-				mem64[r_s0 + 24] = t0
 				// @loc glb_scene.hydro:989
-				addr_stack @t0, frame.l1
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[t0]
-				mem64[stack + frame.e1] = t0
-				movi @t0, 4294967295
-				t1 = mem64[stack + frame.e1]
-				t0 -= t1
-				t1 := t0
-				t0 = mem64[stack + frame.l22]
-				if t0 >u t1 then
-					t0 = 0
-					goto .L270
-				end
-				t0 = mem64[stack + frame.e0]
-				mem64[stack + frame.e2] = t0
-				t0 = mem64[stack + frame.e1]
-				t1 = mem64[stack + frame.l22]
+				t0 = mem64[stack + frame.l13]
+				t1 = mem64[stack + frame.l15]
 				t0 += t1
-				t1 = mem64[stack + frame.e2]
-				mem64[t1] = t0
-				t0 = 1
-				.L270:
-				if t0 ~= 0 then
-					goto .L269
-				end
-				movi @t0, 18446744073709551609
-				r0 := t0
-				goto .L254
-				.L269:
+				mem64[stack + frame.l22] = t0
 				// @loc glb_scene.hydro:990
-				t0 = mem64[stack + frame.l22]
-				mem64[r_s0 + 56] = t0
+				t0 = 24
+				mem64[stack + frame.l23] = t0
 				// @loc glb_scene.hydro:991
-				t0 = mem64[stack + frame.l1]
-				mem64[r_s0 + 32] = t0
+				if r_s3 ~= 0 then
+					t0 = 32
+					mem64[stack + frame.l23] = t0
+				end
 				// @loc glb_scene.hydro:992
-				addr_stack @t0, frame.l1
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[t0]
-				mem64[stack + frame.e1] = t0
 				movi @t0, 4294967295
-				t1 = mem64[stack + frame.e1]
-				t0 -= t1
-				t1 := t0
-				t0 = mem64[stack + frame.l23]
-				if t0 >u t1 then
-					t0 = 0
-					goto .L272
-				end
-				t0 = mem64[stack + frame.e0]
-				mem64[stack + frame.e2] = t0
-				t0 = mem64[stack + frame.e1]
 				t1 = mem64[stack + frame.l23]
-				t0 += t1
-				t1 = mem64[stack + frame.e2]
-				mem64[t1] = t0
-				t0 = 1
-				.L272:
-				if t0 ~= 0 then
-					goto .L271
+				if t1 == 0 then
+					t0 = 0
+				else
+					if_arch x86
+						mov rax, @t0
+						xor edx, edx
+						div @t1
+						mov @t0, rax
+					elseif_arch aarch64
+						udiv @t0, @t0, @t1
+					end
 				end
-				movi @t0, 18446744073709551609
-				r0 := t0
-				goto .L254
-				.L271:
-				// @loc glb_scene.hydro:993
-				t0 = mem64[stack + frame.l23]
-				mem64[r_s0 + 64] = t0
-				// @loc glb_scene.hydro:994
-				if r_s4 ~= 0 then
-					// @loc glb_scene.hydro:995
-					t0 = mem64[stack + frame.l1]
-					mem64[r_s0 + 40] = t0
-					// @loc glb_scene.hydro:996
-					addr_stack @t0, frame.l1
-					mem64[stack + frame.e0] = t0
-					t0 = mem64[t0]
-					mem64[stack + frame.e1] = t0
-					movi @t0, 4294967295
-					t1 = mem64[stack + frame.e1]
-					t0 -= t1
-					t1 := t0
-					t0 = mem64[stack + frame.l24]
-					if t0 >u t1 then
-						t0 = 0
-						goto .L274
-					end
-					t0 = mem64[stack + frame.e0]
-					mem64[stack + frame.e2] = t0
-					t0 = mem64[stack + frame.e1]
-					t1 = mem64[stack + frame.l24]
-					t0 += t1
-					t1 = mem64[stack + frame.e2]
-					mem64[t1] = t0
-					t0 = 1
-					.L274:
-					if t0 ~= 0 then
-						goto .L273
-					end
+				t1 := t0
+				t0 = mem64[stack + frame.l22]
+				if t0 >u t1 then
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L254
-					.L273:
-					// @loc glb_scene.hydro:997
-					t0 = mem64[stack + frame.l24]
-					mem64[r_s0 + 72] = t0
+					goto .L213
 				end
-				// @loc glb_scene.hydro:999
-				t0 = mem64[stack + frame.l1]
-				mem64[r_s0 + 48] = t0
-				// @loc glb_scene.hydro:1000
+				// @loc glb_scene.hydro:993
+				t0 = mem64[stack + frame.l22]
+				t1 = mem64[stack + frame.l23]
+				t0 *= t1
+				mem64[stack + frame.l24] = t0
+				// @loc glb_scene.hydro:994
+				t0 = mem64[stack + frame.l15]
+				t0 <<= 2
+				mem64[stack + frame.l25] = t0
+				// @loc glb_scene.hydro:995
 				addr_stack @t0, frame.l1
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[t0]
@@ -11719,126 +11306,173 @@ glb_scan:
 				t1 = mem64[stack + frame.e1]
 				t0 -= t1
 				t1 := t0
-				t0 = mem64[stack + frame.l26]
+				t0 = mem64[stack + frame.l24]
 				if t0 >u t1 then
 					t0 = 0
-					goto .L276
+					goto .L229
 				end
 				t0 = mem64[stack + frame.e0]
 				mem64[stack + frame.e2] = t0
 				t0 = mem64[stack + frame.e1]
-				t1 = mem64[stack + frame.l26]
+				t1 = mem64[stack + frame.l24]
 				t0 += t1
 				t1 = mem64[stack + frame.e2]
 				mem64[t1] = t0
 				t0 = 1
-				.L276:
+				.L229:
 				if t0 ~= 0 then
-					goto .L275
+					goto .L228
 				end
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L254
-				.L275:
-				// @loc glb_scene.hydro:1001
-				t0 = mem64[stack + frame.l26]
-				mem64[r_s0 + 80] = t0
-				// @loc glb_scene.hydro:1002
-				t0 = mem64[stack + frame.l1]
-				t0 &= 3
-				mem64[stack + frame.l27] = t0
-				// @loc glb_scene.hydro:1003
-				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1004
-					addr_stack @t0, frame.l1
-					a0 := t0
-					t0 = 4
-					t1 = mem64[stack + frame.l27]
-					t0 -= t1
-					a1 := t0
-					invoke cap_add
-					t0 := r0
-					if t0 ~= 0 then
-						goto .L277
-					end
-					movi @t0, 18446744073709551609
-					r0 := t0
-					goto .L254
-					.L277:
+				goto .L213
+				.L228:
+				// @loc glb_scene.hydro:996
+				addr_stack @t0, frame.l1
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[t0]
+				mem64[stack + frame.e1] = t0
+				movi @t0, 4294967295
+				t1 = mem64[stack + frame.e1]
+				t0 -= t1
+				t1 := t0
+				t0 = mem64[stack + frame.l25]
+				if t0 >u t1 then
+					t0 = 0
+					goto .L231
 				end
-				// @loc glb_scene.hydro:1007
+				t0 = mem64[stack + frame.e0]
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.e1]
+				t1 = mem64[stack + frame.l25]
+				t0 += t1
+				t1 = mem64[stack + frame.e2]
+				mem64[t1] = t0
+				t0 = 1
+				.L231:
+				if t0 ~= 0 then
+					goto .L230
+				end
+				movi @t0, 18446744073709551609
+				r0 := t0
+				goto .L213
+				.L230:
+				// @loc glb_scene.hydro:997
+				addr_stack @t0, frame.l1
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[t0]
+				mem64[stack + frame.e1] = t0
+				movi @t0, 4294967295
+				t1 = mem64[stack + frame.e1]
+				t0 -= t1
+				t1 := t0
+				t0 = 4
+				if t0 >u t1 then
+					t0 = 0
+					goto .L233
+				end
+				t0 = mem64[stack + frame.e0]
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.e1]
+				t0 += 4
+				t1 = mem64[stack + frame.e2]
+				mem64[t1] = t0
+				t0 = 1
+				.L233:
+				if t0 ~= 0 then
+					goto .L232
+				end
+				movi @t0, 18446744073709551609
+				r0 := t0
+				goto .L213
+				.L232:
+				// @loc glb_scene.hydro:999
 				t0 = mem64[stack + frame.l5]
 				movi @t1, 4294967295
 				if t0 >u t1 then
-					goto .L279
+					goto .L235
 				end
 				t0 = mem64[stack + frame.l6]
 				movi @t1, 4294967295
 				if t0 <=u t1 then
-					goto .L278
+					goto .L234
 				end
-				.L279:
+				.L235:
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L254
-				.L278:
-				// @loc glb_scene.hydro:1008
+				goto .L213
+				.L234:
+				// @loc glb_scene.hydro:1000
 				t0 = mem64[stack + frame.l5]
 				t0:32 := t0:32
-				mem32[r_s0 + 88] = t0
-				// @loc glb_scene.hydro:1009
+				mem32[r_s0 + 96] = t0
+				// @loc glb_scene.hydro:1001
 				t0 = mem64[stack + frame.l6]
 				t0:32 := t0:32
-				mem32[r_s0 + 92] = t0
-				// @loc glb_scene.hydro:1010
-				t0 := r_s4
+				mem32[r_s0 + 100] = t0
+				// @loc glb_scene.hydro:1002
+				t0 := r_s3
 				t0 += 3
 				t1 := t0
 				t0 = mem64[stack + frame.l5]
 				t0 += t1
 				mem64[stack + frame.l5] = t0
-				// @loc glb_scene.hydro:1011
-				t0 := r_s4
+				// @loc glb_scene.hydro:1003
+				t0 := r_s3
 				t0 += 3
 				t1 := t0
 				t0 = mem64[stack + frame.l6]
 				t0 += t1
 				mem64[stack + frame.l6] = t0
-				// @loc glb_scene.hydro:1013
-				t0 := r_s2
-				mem64[r_s0 + 16] = t0
-				// @loc glb_scene.hydro:1014
-				t0 := r_s4
+				// @loc glb_scene.hydro:1005
+				t0 = mem64[stack + frame.l15]
+				mem64[r_s0 + 24] = t0
+				// @loc glb_scene.hydro:1006
+				t0 := r_s3
 				mem32[r_s0 + 4] = t0
-				// @loc glb_scene.hydro:1015
-				t0 = mem64[stack + frame.l25]
-				mem32[r_s0 + 8] = t0
-				// @loc glb_scene.hydro:1016
+				// @loc glb_scene.hydro:1007
 				t0 = 1
 				mem32[r_s0] = t0
-				// @loc glb_scene.hydro:1017
+				// @loc glb_scene.hydro:1008
 				t0 = mem64[stack + frame.l2]
 				t0 += 1
 				mem64[stack + frame.l2] = t0
-				// @loc glb_scene.hydro:1018
+				// @loc glb_scene.hydro:1009
 				addr_stack @t0, frame.l4
-				a0 := t0
-				a1 = 4096
-				invoke cap_add
-				t0 := r0
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[t0]
+				mem64[stack + frame.e1] = t0
+				movi @t0, 4294967295
+				t1 = mem64[stack + frame.e1]
+				t0 -= t1
+				t1 := t0
+				t0 = 4096
+				if t0 >u t1 then
+					t0 = 0
+					goto .L237
+				end
+				t0 = mem64[stack + frame.e0]
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.e1]
+				t1 = 4096
+				t0 += t1
+				t1 = mem64[stack + frame.e2]
+				mem64[t1] = t0
+				t0 = 1
+				.L237:
 				if t0 ~= 0 then
-					goto .L280
+					goto .L236
 				end
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L254
-				.L280:
+				goto .L213
+				.L236:
 			end
-			// @loc glb_scene.hydro:1020
-			r_s3 += 1
-			goto .L261
-			.L262:
-			// @loc glb_scene.hydro:1023
+			// @loc glb_scene.hydro:1011
+			r_s2 += 1
+			goto .L220
+			.L221:
+			// @loc glb_scene.hydro:1014
 			t0 = mem64[stack + frame.l1]
 			t0 += 3
 			mem64[stack + frame.e0] = t0
@@ -11848,108 +11482,6724 @@ glb_scan:
 			t0 = mem64[stack + frame.e0]
 			t0 &= t1
 			r_s0 := t0
-			// @loc glb_scene.hydro:1024
+			// @loc glb_scene.hydro:1015
 			if r_s0 == 0 then
 				r_s0 = 4
 			end
-			// @loc glb_scene.hydro:1025
+			// @loc glb_scene.hydro:1016
 			movi @t0, 4294967295
 			if r_s0 >u t0 then
-				goto .L282
+				goto .L239
 			end
 			t0 = mem64[stack + frame.l4]
 			movi @t1, 4294967295
 			if t0 <=u t1 then
-				goto .L281
+				goto .L238
 			end
-			.L282:
+			.L239:
 			movi @t0, 18446744073709551609
 			r0 := t0
-			goto .L254
-			.L281:
-			// @loc glb_scene.hydro:1026
-			t0 = mem64[stack + frame.l1]
+			goto .L213
+			.L238:
+			// @loc glb_scene.hydro:1017
+			t0 = 0
 			mem64[r_s1 + 96] = t0
-			// @loc glb_scene.hydro:1027
+			// @loc glb_scene.hydro:1018
 			t0 := r_s0
 			mem64[r_s1 + 104] = t0
-			// @loc glb_scene.hydro:1028
+			// @loc glb_scene.hydro:1019
 			t0 = mem64[stack + frame.l2]
 			mem64[r_s1 + 120] = t0
-			// @loc glb_scene.hydro:1029
-			t0 = mem64[stack + frame.l3]
+			// @loc glb_scene.hydro:1020
+			t0 := r_s4
 			mem32[r_s1 + 136] = t0
-			// @loc glb_scene.hydro:1030
+			// @loc glb_scene.hydro:1021
 			t0 = mem64[stack + frame.l7]
 			mem32[r_s1 + 140] = t0
-			// @loc glb_scene.hydro:1031
+			// @loc glb_scene.hydro:1022
 			t0 = mem64[stack + frame.l4]
 			mem64[r_s1 + 128] = t0
-			// @loc glb_scene.hydro:1032
+			// @loc glb_scene.hydro:1023
 			r0 = 0
+			.L213:
+		end
+		ret
+	end
+
+// @hydro-local reserve_mesh_bin info *GlbMeshInfo glb_scene.hydro 1028 1 1 0 8 7
+// @hydro-local reserve_mesh_bin bin_p *u8 glb_scene.hydro 1028 1 4 0 8 7
+// @hydro-local reserve_mesh_bin bin_cursor *u64 glb_scene.hydro 1028 0 0 24 8 3
+// @hydro-local reserve_mesh_bin out_vc u64 glb_scene.hydro 1028 1 3 0 8 7
+// @hydro-local reserve_mesh_bin idx_cnt u64 glb_scene.hydro 1028 0 0 32 8 3
+// @hydro-local reserve_mesh_bin bin_cap u64 glb_scene.hydro 1028 0 0 40 8 3
+// @hydro-local reserve_mesh_bin has_uv u32 glb_scene.hydro 1029 1 0 0 4 6
+// @hydro-local reserve_mesh_bin pos_len u64 glb_scene.hydro 1030 0 0 48 8 2
+// @hydro-local reserve_mesh_bin nrm_len u64 glb_scene.hydro 1031 0 0 56 8 2
+// @hydro-local reserve_mesh_bin uv_len u64 glb_scene.hydro 1032 0 0 64 8 2
+// @hydro-local reserve_mesh_bin idx_is16 u32 glb_scene.hydro 1034 0 0 72 4 2
+// @hydro-local reserve_mesh_bin idx_len u64 glb_scene.hydro 1038 0 0 80 8 2
+// @hydro-local reserve_mesh_bin cur u64 glb_scene.hydro 1041 0 0 88 8 2
+// @hydro-local reserve_mesh_bin endp u64 glb_scene.hydro 1042 0 0 96 8 2
+// @hydro-local reserve_mesh_bin nrm_off u64 glb_scene.hydro 1044 0 0 104 8 2
+// @hydro-local reserve_mesh_bin uv_off u64 glb_scene.hydro 1046 0 0 112 8 2
+// @hydro-local reserve_mesh_bin idx_off u64 glb_scene.hydro 1051 0 0 120 8 2
+// @hydro-local reserve_mesh_bin rem u64 glb_scene.hydro 1054 0 0 128 8 2
+// @hydro-local reserve_mesh_bin pad u64 glb_scene.hydro 1055 1 2 0 8 6
+// @hydro-local reserve_mesh_bin pk u64 glb_scene.hydro 1077 1 0 0 8 6
+// @hydro-local reserve_mesh_bin pad_off usize glb_scene.hydro 1078 0 0 136 8 2
+// @loc glb_scene.hydro:1028
+align 4
+reserve_mesh_bin:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l20: u64), align 16
+			mem64[stack + frame.l4] = t0
+			t0 := t1
+			mem64[stack + frame.l5] = t0
+			r_s1 := a0
+			r_s4 := a1
+			mem64[stack + frame.l2] = a2
+			r_s3 := a3
+			// @loc glb_scene.hydro:1029
+			t0 = mem32[r_s1 + 4]
+			r_s0 := t0
+			// @loc glb_scene.hydro:1030
+			t0 := r_s3
+			t1 = 12
+			t0 *= t1
+			mem64[stack + frame.l7] = t0
+			// @loc glb_scene.hydro:1031
+			t0 := r_s3
+			t1 = 12
+			t0 *= t1
+			mem64[stack + frame.l8] = t0
+			// @loc glb_scene.hydro:1032
+			t0 = 0
+			mem64[stack + frame.l9] = t0
+			// @loc glb_scene.hydro:1033
+			if r_s0 ~= 0 then
+				t0 := r_s3
+				t0 <<= 3
+				mem64[stack + frame.l9] = t0
+			end
+			// @loc glb_scene.hydro:1034
+			t0 = 0
+			mem64[stack + frame.l10] = t0
+			// @loc glb_scene.hydro:1037
+			t0 = 65535
+			if r_s3 <=u t0 then
+				t0 = 1
+				mem64[stack + frame.l10] = t0
+			end
+			// @loc glb_scene.hydro:1038
+			t0 = mem64[stack + frame.l4]
+			t0 <<= 1
+			mem64[stack + frame.l11] = t0
+			// @loc glb_scene.hydro:1039
+			t0 = mem64[stack + frame.l10]
+			if t0 == 0 then
+				t0 = mem64[stack + frame.l4]
+				t0 <<= 2
+				mem64[stack + frame.l11] = t0
+			end
+			// @loc glb_scene.hydro:1041
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0]
+			mem64[stack + frame.l12] = t0
+			// @loc glb_scene.hydro:1042
+			mem64[stack + frame.l13] = t0
+			// @loc glb_scene.hydro:1043
+			addr_stack @t0, frame.l13
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[t0]
+			mem64[stack + frame.e1] = t0
+			movi @t0, 4294967295
+			t1 = mem64[stack + frame.e1]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.l7]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L242
+			end
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.l7]
+			t0 += t1
+			t1 = mem64[stack + frame.e2]
+			mem64[t1] = t0
+			t0 = 1
+			.L242:
+			if t0 ~= 0 then
+				goto .L241
+			end
+			movi @t0, 18446744073709551609
+			r0 := t0
+			goto .L240
+			.L241:
+			// @loc glb_scene.hydro:1044
+			t0 = mem64[stack + frame.l13]
+			mem64[stack + frame.l14] = t0
+			// @loc glb_scene.hydro:1045
+			addr_stack @t0, frame.l13
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[t0]
+			mem64[stack + frame.e1] = t0
+			movi @t0, 4294967295
+			t1 = mem64[stack + frame.e1]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.l8]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L244
+			end
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.l8]
+			t0 += t1
+			t1 = mem64[stack + frame.e2]
+			mem64[t1] = t0
+			t0 = 1
+			.L244:
+			if t0 ~= 0 then
+				goto .L243
+			end
+			movi @t0, 18446744073709551609
+			r0 := t0
+			goto .L240
+			.L243:
+			// @loc glb_scene.hydro:1046
+			t0 = 0
+			mem64[stack + frame.l15] = t0
+			// @loc glb_scene.hydro:1047
+			if r_s0 ~= 0 then
+				// @loc glb_scene.hydro:1048
+				t0 = mem64[stack + frame.l13]
+				mem64[stack + frame.l15] = t0
+				// @loc glb_scene.hydro:1049
+				addr_stack @t0, frame.l13
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[t0]
+				mem64[stack + frame.e1] = t0
+				movi @t0, 4294967295
+				t1 = mem64[stack + frame.e1]
+				t0 -= t1
+				t1 := t0
+				t0 = mem64[stack + frame.l9]
+				if t0 >u t1 then
+					t0 = 0
+					goto .L246
+				end
+				t0 = mem64[stack + frame.e0]
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.e1]
+				t1 = mem64[stack + frame.l9]
+				t0 += t1
+				t1 = mem64[stack + frame.e2]
+				mem64[t1] = t0
+				t0 = 1
+				.L246:
+				if t0 ~= 0 then
+					goto .L245
+				end
+				movi @t0, 18446744073709551609
+				r0 := t0
+				goto .L240
+				.L245:
+			end
+			// @loc glb_scene.hydro:1051
+			t0 = mem64[stack + frame.l13]
+			mem64[stack + frame.l16] = t0
+			// @loc glb_scene.hydro:1052
+			addr_stack @t0, frame.l13
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[t0]
+			mem64[stack + frame.e1] = t0
+			movi @t0, 4294967295
+			t1 = mem64[stack + frame.e1]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.l11]
+			if t0 >u t1 then
+				t0 = 0
+				goto .L248
+			end
+			t0 = mem64[stack + frame.e0]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.l11]
+			t0 += t1
+			t1 = mem64[stack + frame.e2]
+			mem64[t1] = t0
+			t0 = 1
+			.L248:
+			if t0 ~= 0 then
+				goto .L247
+			end
+			movi @t0, 18446744073709551609
+			r0 := t0
+			goto .L240
+			.L247:
+			// @loc glb_scene.hydro:1054
+			t0 = mem64[stack + frame.l13]
+			t0 &= 3
+			mem64[stack + frame.l17] = t0
+			// @loc glb_scene.hydro:1055
+			r_s2 = 0
+			// @loc glb_scene.hydro:1056
+			t0 = mem64[stack + frame.l17]
+			if t0 ~= 0 then
+				// @loc glb_scene.hydro:1057
+				t0 = 4
+				t1 = mem64[stack + frame.l17]
+				t0 -= t1
+				r_s2 := t0
+				// @loc glb_scene.hydro:1058
+				addr_stack @t0, frame.l13
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[t0]
+				mem64[stack + frame.e1] = t0
+				movi @t0, 4294967295
+				t1 = mem64[stack + frame.e1]
+				t0 -= t1
+				if r_s2 >u t0 then
+					t0 = 0
+					goto .L250
+				end
+				t0 = mem64[stack + frame.e0]
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.e1]
+				t0 += r_s2
+				t1 = mem64[stack + frame.e2]
+				mem64[t1] = t0
+				t0 = 1
+				.L250:
+				if t0 ~= 0 then
+					goto .L249
+				end
+				movi @t0, 18446744073709551609
+				r0 := t0
+				goto .L240
+				.L249:
+			end
+			// @loc glb_scene.hydro:1060
+			t0 = mem64[stack + frame.l13]
+			t1 = mem64[stack + frame.l5]
+			if t0 >u t1 then
+				movi @t0, 18446744073709551609
+				r0 := t0
+				goto .L240
+			end
+			// @loc glb_scene.hydro:1062
+			t0 = mem64[stack + frame.l12]
+			mem64[r_s1 + 32] = t0
+			// @loc glb_scene.hydro:1063
+			t0 = mem64[stack + frame.l7]
+			mem64[r_s1 + 64] = t0
+			// @loc glb_scene.hydro:1064
+			t0 = mem64[stack + frame.l14]
+			mem64[r_s1 + 40] = t0
+			// @loc glb_scene.hydro:1065
+			t0 = mem64[stack + frame.l8]
+			mem64[r_s1 + 72] = t0
+			// @loc glb_scene.hydro:1066
+			if r_s0 ~= 0 then
+				// @loc glb_scene.hydro:1067
+				t0 = mem64[stack + frame.l15]
+				mem64[r_s1 + 48] = t0
+				// @loc glb_scene.hydro:1068
+				t0 = mem64[stack + frame.l9]
+				mem64[r_s1 + 80] = t0
+			else
+				// @loc glb_scene.hydro:1070
+				t0 = 0
+				mem64[r_s1 + 48] = t0
+				// @loc glb_scene.hydro:1071
+				t0 = 0
+				mem64[r_s1 + 80] = t0
+			end
+			// @loc glb_scene.hydro:1073
+			t0 = mem64[stack + frame.l16]
+			mem64[r_s1 + 56] = t0
+			// @loc glb_scene.hydro:1074
+			t0 = mem64[stack + frame.l11]
+			mem64[r_s1 + 88] = t0
+			// @loc glb_scene.hydro:1076
+			if r_s2 ~= 0 then
+				// @loc glb_scene.hydro:1077
+				r_s0 = 0
+				// @loc glb_scene.hydro:1078
+				t0 = mem64[stack + frame.l13]
+				t0 -= r_s2
+				mem64[stack + frame.l20] = t0
+				// @loc glb_scene.hydro:1079
+				.L251:
+				if r_s0 >=u r_s2 then
+					goto .L252
+				end
+				// @loc glb_scene.hydro:1080
+				t0 := r_s0
+				t1 := t0
+				t0 = mem64[stack + frame.l20]
+				t0 += t1
+				t1 := t0
+				t0 = 0
+				mem8[r_s4 + t1] = t0
+				// @loc glb_scene.hydro:1081
+				r_s0 += 1
+				goto .L251
+				.L252:
+			end
+			// @loc glb_scene.hydro:1085
+			t0 := r_s3
+			mem64[r_s1 + 16] = t0
+			// @loc glb_scene.hydro:1086
+			t0 = mem64[stack + frame.l4]
+			mem64[r_s1 + 24] = t0
+			// @loc glb_scene.hydro:1087
+			t0 = mem64[stack + frame.l10]
+			mem32[r_s1 + 8] = t0
+			// @loc glb_scene.hydro:1088
+			t0 = mem64[stack + frame.l2]
+			t1 := t0
+			t0 = mem64[stack + frame.l13]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1089
+			r0 = 0
+			.L240:
+		end
+		ret
+	end
+
+// @hydro-local fast_pass1_face_normals args const*FastPassArgs glb_scene.hydro 1106 1 1 0 8 7
+// @hydro-local fast_pass1_face_normals res u64 glb_scene.hydro 1107 1 0 0 8 6
+// @loc glb_scene.hydro:1106
+align 4
+fast_pass1_face_normals:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.s0, abi.s1, align 16
+			r_s1 := a0
+			// @loc glb_scene.hydro:1107
+			r_s0 = 0
+			// @loc glb_scene.hydro:1108
+			t0 := r_s1
+			a0 := t0
+			let ap @ abi.arg0
+			let out_f @ abi.ret0
+
+			if_arch x86_64
+				// rdi = args, rsi = pos, r8 = fn_p, r9 = sn_p, r10 = ti, r11 = tc
+				mov rsi, [rdi + 0]
+				mov r8,  [rdi + 32]
+				mov r9,  [rdi + 40]
+				xor r10d, r10d
+				mov r11, [rdi + 64]
+				mov eax, 0x0DA24260
+				movd xmm12, eax            // 1.0e-30f
+				mov eax, 0x7F7FFFFF
+				movd xmm13, eax            // max finite f32
+				mov eax, 0x3F800000
+				movd xmm14, eax            // 1.0f
+				xorps xmm15, xmm15         // any_sharp flag (mirrors a64 x11)
+				.p1_x64_loop:
+				cmp r10, r11
+				jae .p1_x64_done
+				mov rax, [rdi + 8]
+				mov eax, dword [rax + r10 * 4]
+				mov rcx, [rdi + 16]
+				mov ecx, dword [rcx + r10 * 4]
+				mov rdx, [rdi + 24]
+				mov edx, dword [rdx + r10 * 4]
+				cmp rax, [rdi + 56]
+				jae .p1_x64_oob
+				cmp rcx, [rdi + 56]
+				jae .p1_x64_oob
+				cmp rdx, [rdi + 56]
+				jae .p1_x64_oob
+				lea rax, [rax + rax * 2]
+				shl rax, 2
+				lea rcx, [rcx + rcx * 2]
+				shl rcx, 2
+				lea rdx, [rdx + rdx * 2]
+				shl rdx, 2
+				movss xmm0, [rsi + rax]
+				movss xmm1, [rsi + rax + 4]
+				movss xmm2, [rsi + rax + 8]
+				movss xmm3, [rsi + rcx]
+				subss xmm3, xmm0
+				movss xmm4, [rsi + rcx + 4]
+				subss xmm4, xmm1
+				movss xmm5, [rsi + rcx + 8]
+				subss xmm5, xmm2
+				movss xmm6, [rsi + rdx]
+				subss xmm6, xmm0
+				movss xmm7, [rsi + rdx + 4]
+				subss xmm7, xmm1
+				movss xmm8, [rsi + rdx + 8]
+				subss xmm8, xmm2
+				// cx = e1y*e2z - e1z*e2y
+				movss xmm9, xmm4
+				mulss xmm9, xmm8
+				movss xmm0, xmm5
+				mulss xmm0, xmm7
+				subss xmm9, xmm0
+				// cy = e1z*e2x - e1x*e2z
+				movss xmm10, xmm5
+				mulss xmm10, xmm6
+				movss xmm0, xmm3
+				mulss xmm0, xmm8
+				subss xmm10, xmm0
+				// cz = e1x*e2y - e1y*e2x
+				movss xmm11, xmm3
+				mulss xmm11, xmm7
+				movss xmm0, xmm4
+				mulss xmm0, xmm6
+				subss xmm11, xmm0
+				// cl2 = cx*cx + cy*cy + cz*cz
+				movss xmm0, xmm9
+				mulss xmm0, xmm9
+				movss xmm1, xmm10
+				mulss xmm1, xmm10
+				addss xmm0, xmm1
+				movss xmm2, xmm11
+				mulss xmm2, xmm11
+				addss xmm0, xmm2
+				ucomiss xmm0, xmm12
+				jbe .p1_x64_degen
+				ucomiss xmm0, xmm13
+				ja .p1_x64_degen
+				sqrtss xmm0, xmm0
+				movss xmm1, xmm14
+				divss xmm1, xmm0
+				mulss xmm9, xmm1
+				mulss xmm10, xmm1
+				mulss xmm11, xmm1
+				movss [r8], xmm9
+				movss [r8 + 4], xmm10
+				movss [r8 + 8], xmm11
+				// sn[i0] += n
+				movss xmm0, [r9 + rax]
+				addss xmm0, xmm9
+				movss [r9 + rax], xmm0
+				movss xmm1, [r9 + rax + 4]
+				addss xmm1, xmm10
+				movss [r9 + rax + 4], xmm1
+				movss xmm2, [r9 + rax + 8]
+				addss xmm2, xmm11
+				movss [r9 + rax + 8], xmm2
+				// sn[i1] += n
+				movss xmm0, [r9 + rcx]
+				addss xmm0, xmm9
+				movss [r9 + rcx], xmm0
+				movss xmm1, [r9 + rcx + 4]
+				addss xmm1, xmm10
+				movss [r9 + rcx + 4], xmm1
+				movss xmm2, [r9 + rcx + 8]
+				addss xmm2, xmm11
+				movss [r9 + rcx + 8], xmm2
+				// sn[i2] += n
+				movss xmm0, [r9 + rdx]
+				addss xmm0, xmm9
+				movss [r9 + rdx], xmm0
+				movss xmm1, [r9 + rdx + 4]
+				addss xmm1, xmm10
+				movss [r9 + rdx + 4], xmm1
+				movss xmm2, [r9 + rdx + 8]
+				addss xmm2, xmm11
+				movss [r9 + rdx + 8], xmm2
+				add r8, 12
+				inc r10
+				jmp .p1_x64_loop
+				.p1_x64_degen:
+				mov rcx, [rdi + 48]
+				mov rax, [rdi + 8]
+				mov eax, dword [rax + r10 * 4]
+				mov byte [rcx + rax], 1
+				mov rax, [rdi + 16]
+				mov eax, dword [rax + r10 * 4]
+				mov byte [rcx + rax], 1
+				mov rax, [rdi + 24]
+				mov eax, dword [rax + r10 * 4]
+				mov byte [rcx + rax], 1
+				mov eax, 1
+				movd xmm15, eax
+				add r8, 12
+				inc r10
+				jmp .p1_x64_loop
+				.p1_x64_oob:
+				mov eax, 2
+				jmp .p1_x64_ret
+				.p1_x64_done:
+				movd eax, xmm15
+				.p1_x64_ret:
+			elseif_arch aarch64
+				// x0 = args, x1 = pos, x2 = ti0, x3 = ti1, x4 = ti2, x5 = fn_p, x6 = sn_p
+				// x7 = sharp_p, x8 = vc, x9 = tc, x10 = ti, x11 = any_sharp
+				ldr x1,  [x0, #0]
+				ldr x2,  [x0, #8]
+				ldr x3,  [x0, #16]
+				ldr x4,  [x0, #24]
+				ldr x5,  [x0, #32]
+				ldr x6,  [x0, #40]
+				ldr x7,  [x0, #48]
+				ldr x8,  [x0, #56]
+				ldr x9,  [x0, #64]
+				mov x10, #0
+				mov x11, #0
+				movz w12, #0x4260
+				movk w12, #0x0DA2, lsl #16
+				fmov s20, w12              // 1.0e-30f
+				movz w12, #0xFFFF
+				movk w12, #0x7F7F, lsl #16
+				fmov s21, w12              // max finite f32
+				fmov s22, #1.0
+				.p1_a64_loop:
+				cmp x10, x9
+				b.hs .p1_a64_done
+				ldr w12, [x2, x10, lsl #2]
+				ldr w13, [x3, x10, lsl #2]
+				ldr w14, [x4, x10, lsl #2]
+				cmp x12, x8
+				b.hs .p1_a64_oob
+				cmp x13, x8
+				b.hs .p1_a64_oob
+				cmp x14, x8
+				b.hs .p1_a64_oob
+				add x15, x12, x12, lsl #1
+				lsl x15, x15, #2
+				add x16, x13, x13, lsl #1
+				lsl x16, x16, #2
+				add x17, x14, x14, lsl #1
+				lsl x17, x17, #2
+				add x0, x1, x15
+				ldr s0, [x0, #0]
+				ldr s1, [x0, #4]
+				ldr s2, [x0, #8]
+				add x0, x1, x16
+				ldr s3, [x0, #0]
+				ldr s4, [x0, #4]
+				ldr s5, [x0, #8]
+				fsub s3, s3, s0
+				fsub s4, s4, s1
+				fsub s5, s5, s2
+				add x0, x1, x17
+				ldr s6, [x0, #0]
+				ldr s7, [x0, #4]
+				ldr s16, [x0, #8]
+				fsub s6, s6, s0
+				fsub s7, s7, s1
+				fsub s16, s16, s2
+				// cx = e1y*e2z - e1z*e2y
+				fmul s17, s4, s16
+				fmul s0,  s5, s7
+				fsub s17, s17, s0
+				// cy = e1z*e2x - e1x*e2z
+				fmul s18, s5, s6
+				fmul s0,  s3, s16
+				fsub s18, s18, s0
+				// cz = e1x*e2y - e1y*e2x
+				fmul s19, s3, s7
+				fmul s0,  s4, s6
+				fsub s19, s19, s0
+				// cl2
+				fmul s0, s17, s17
+				fmul s1, s18, s18
+				fadd s0, s0, s1
+				fmul s2, s19, s19
+				fadd s0, s0, s2
+				fcmp s0, s20
+				b.vs .p1_a64_degen
+				b.ls .p1_a64_degen
+				fcmp s0, s21
+				b.hi .p1_a64_degen
+				fsqrt s0, s0
+				fdiv s0, s22, s0
+				fmul s17, s17, s0
+				fmul s18, s18, s0
+				fmul s19, s19, s0
+				str s17, [x5, #0]
+				str s18, [x5, #4]
+				str s19, [x5, #8]
+				add x0, x6, x15
+				ldr s0, [x0, #0]
+				ldr s1, [x0, #4]
+				ldr s2, [x0, #8]
+				fadd s0, s0, s17
+				fadd s1, s1, s18
+				fadd s2, s2, s19
+				str s0, [x0, #0]
+				str s1, [x0, #4]
+				str s2, [x0, #8]
+				add x0, x6, x16
+				ldr s0, [x0, #0]
+				ldr s1, [x0, #4]
+				ldr s2, [x0, #8]
+				fadd s0, s0, s17
+				fadd s1, s1, s18
+				fadd s2, s2, s19
+				str s0, [x0, #0]
+				str s1, [x0, #4]
+				str s2, [x0, #8]
+				add x0, x6, x17
+				ldr s0, [x0, #0]
+				ldr s1, [x0, #4]
+				ldr s2, [x0, #8]
+				fadd s0, s0, s17
+				fadd s1, s1, s18
+				fadd s2, s2, s19
+				str s0, [x0, #0]
+				str s1, [x0, #4]
+				str s2, [x0, #8]
+				add x5, x5, #12
+				add x10, x10, #1
+				b .p1_a64_loop
+				.p1_a64_degen:
+				mov w0, #1
+				strb w0, [x7, x12]
+				strb w0, [x7, x13]
+				strb w0, [x7, x14]
+				mov x11, #1
+				add x5, x5, #12
+				add x10, x10, #1
+				b .p1_a64_loop
+				.p1_a64_oob:
+				mov x0, #2
+				b .p1_a64_ret
+				.p1_a64_done:
+				mov x0, x11
+				.p1_a64_ret:
+			end
+
+			t0 := r0
+			r_s0 := t0
+			// @loc glb_scene.hydro:1396
+			r0 := r_s0
+			.L253:
+		end
+		ret
+	end
+
+// @hydro-local fast_pass2_norm_sn sn *f32 glb_scene.hydro 1399 1 0 0 8 7
+// @hydro-local fast_pass2_norm_sn vc u64 glb_scene.hydro 1399 1 1 0 8 7
+// @loc glb_scene.hydro:1399
+align 4
+fast_pass2_norm_sn:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc glb_scene.hydro:1400
+			t0 := r_s0
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			mem64[stack + frame.e1] = t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			let snp @ abi.arg0
+			let vcnt @ abi.arg1
+
+			if_arch x86_64
+				// rdi = sn, rsi = vc
+				mov eax, 0x2B8CBCCC
+				movd xmm4, eax             // 1.0e-12f
+				mov eax, 0x3F800000
+				movd xmm5, eax             // 1.0f
+				xorps xmm6, xmm6           // +0.0f
+				.p2_x64_loop:
+				test rsi, rsi
+				jz .p2_x64_done
+				movss xmm0, [rdi]
+				movss xmm1, [rdi + 4]
+				movss xmm2, [rdi + 8]
+				movss xmm3, xmm0
+				mulss xmm3, xmm0
+				movss xmm7, xmm1
+				mulss xmm7, xmm1
+				addss xmm3, xmm7
+				movss xmm7, xmm2
+				mulss xmm7, xmm2
+				addss xmm3, xmm7
+				ucomiss xmm3, xmm4
+				jbe .p2_x64_zero
+				sqrtss xmm3, xmm3
+				movss xmm7, xmm5
+				divss xmm7, xmm3
+				mulss xmm0, xmm7
+				addss xmm0, xmm6
+				mulss xmm1, xmm7
+				addss xmm1, xmm6
+				mulss xmm2, xmm7
+				addss xmm2, xmm6
+				movss [rdi], xmm0
+				movss [rdi + 4], xmm1
+				movss [rdi + 8], xmm2
+				add rdi, 12
+				dec rsi
+				jmp .p2_x64_loop
+				.p2_x64_zero:
+				movss [rdi], xmm6
+				movss [rdi + 4], xmm5
+				movss [rdi + 8], xmm6
+				add rdi, 12
+				dec rsi
+				jmp .p2_x64_loop
+				.p2_x64_done:
+			elseif_arch aarch64
+				// x0 = sn, x1 = vc
+				movz w2, #0xBCCC
+				movk w2, #0x2B8C, lsl #16
+				fmov s4, w2                // 1.0e-12f
+				fmov s5, #1.0
+				fmov s6, wzr               // +0.0f
+				.p2_a64_loop:
+				cbz x1, .p2_a64_done
+				ldr s0, [x0, #0]
+				ldr s1, [x0, #4]
+				ldr s2, [x0, #8]
+				fmul s3, s0, s0
+				fmul s7, s1, s1
+				fadd s3, s3, s7
+				fmul s7, s2, s2
+				fadd s3, s3, s7
+				fcmp s3, s4
+				b.vs .p2_a64_zero
+				b.ls .p2_a64_zero
+				fsqrt s3, s3
+				fdiv s7, s5, s3
+				fmul s0, s0, s7
+				fadd s0, s0, s6
+				fmul s1, s1, s7
+				fadd s1, s1, s6
+				fmul s2, s2, s7
+				fadd s2, s2, s6
+				str s0, [x0, #0]
+				str s1, [x0, #4]
+				str s2, [x0, #8]
+				add x0, x0, #12
+				sub x1, x1, #1
+				b .p2_a64_loop
+				.p2_a64_zero:
+				str s6, [x0, #0]
+				str s5, [x0, #4]
+				str s6, [x0, #8]
+				add x0, x0, #12
+				sub x1, x1, #1
+				b .p2_a64_loop
+				.p2_a64_done:
+			end
+
 			.L254:
 		end
 		ret
 	end
 
-// @hydro-local glb_write_bin ctx *GlbCtx glb_scene.hydro 1037 0 0 8 8 3
-// @hydro-local glb_write_bin mi u64 glb_scene.hydro 1038 0 0 16 8 2
-// @hydro-local glb_write_bin info const*GlbMeshInfo glb_scene.hydro 1040 0 0 24 8 2
-// @hydro-local glb_write_bin m RegiEditMesh glb_scene.hydro 1042 0 0 312 96 2
-// @hydro-local glb_write_bin ex RegiMeshExtra glb_scene.hydro 1044 0 0 408 272 2
-// @hydro-local glb_write_bin has_ex bool glb_scene.hydro 1045 1 0 0 1 6
-// @hydro-local glb_write_bin vc u64 glb_scene.hydro 1046 0 0 32 8 2
-// @hydro-local glb_write_bin tc u64 glb_scene.hydro 1047 0 0 40 8 2
-// @hydro-local glb_write_bin has_uv bool glb_scene.hydro 1048 0 0 48 1 2
-// @hydro-local glb_write_bin corner_uv bool glb_scene.hydro 1049 0 0 56 1 2
-// @hydro-local glb_write_bin smooth_angle f64 glb_scene.hydro 1051 0 0 64 8 2
-// @hydro-local glb_write_bin ext GlbMatExtDesc glb_scene.hydro 1053 0 0 680 120 2
-// @hydro-local glb_write_bin _pe *u8 glb_scene.hydro 1054 1 1 0 8 6
-// @hydro-local glb_write_bin vx const*f64 glb_scene.hydro 1058 0 0 72 8 2
-// @hydro-local glb_write_bin vy const*f64 glb_scene.hydro 1059 0 0 80 8 2
-// @hydro-local glb_write_bin vz const*f64 glb_scene.hydro 1060 0 0 88 8 2
-// @hydro-local glb_write_bin ti0 const*u32 glb_scene.hydro 1061 0 0 96 8 2
-// @hydro-local glb_write_bin ti1 const*u32 glb_scene.hydro 1062 0 0 104 8 2
-// @hydro-local glb_write_bin ti2 const*u32 glb_scene.hydro 1063 0 0 112 8 2
-// @hydro-local glb_write_bin uv_u_p const*f32 glb_scene.hydro 1065 0 0 120 8 2
-// @hydro-local glb_write_bin uv_v_p const*f32 glb_scene.hydro 1066 0 0 128 8 2
-// @hydro-local glb_write_bin uv_max u64 glb_scene.hydro 1067 0 0 136 8 2
-// @hydro-local glb_write_bin ex_vc u64 glb_scene.hydro 1070 1 0 0 8 6
-// @hydro-local glb_write_bin pos_out *f32 glb_scene.hydro 1074 1 3 0 8 6
-// @hydro-local glb_write_bin uv_out *f32 glb_scene.hydro 1075 0 0 144 8 2
-// @hydro-local glb_write_bin idx16_out *u16 glb_scene.hydro 1076 0 0 152 8 2
-// @hydro-local glb_write_bin idx32_out *u32 glb_scene.hydro 1077 0 0 160 8 2
-// @hydro-local glb_write_bin bbmin [6]f64 glb_scene.hydro 1079 0 0 800 48 2
-// @hydro-local glb_write_bin ti u64 glb_scene.hydro 1087 0 0 168 8 2
-// @hydro-local glb_write_bin i0v u32 glb_scene.hydro 1089 0 0 176 4 2
-// @hydro-local glb_write_bin i1v u32 glb_scene.hydro 1090 0 0 184 4 2
-// @hydro-local glb_write_bin i2v u32 glb_scene.hydro 1091 0 0 192 4 2
-// @hydro-local glb_write_bin ev_base u64 glb_scene.hydro 1092 1 4 0 8 6
-// @hydro-local glb_write_bin c u64 glb_scene.hydro 1093 1 1 0 8 6
-// @hydro-local glb_write_bin vid u64 glb_scene.hydro 1095 1 0 0 8 6
-// @hydro-local glb_write_bin px f32 glb_scene.hydro 1098 0 0 200 4 2
-// @hydro-local glb_write_bin py f32 glb_scene.hydro 1099 0 0 208 4 2
-// @hydro-local glb_write_bin pz f32 glb_scene.hydro 1100 0 0 216 4 2
-// @hydro-local glb_write_bin uu f32 glb_scene.hydro 1101 0 0 224 4 2
-// @hydro-local glb_write_bin vv f32 glb_scene.hydro 1102 0 0 232 4 2
-// @hydro-local glb_write_bin x f64 glb_scene.hydro 1104 0 0 240 8 2
-// @hydro-local glb_write_bin y f64 glb_scene.hydro 1105 0 0 248 8 2
-// @hydro-local glb_write_bin z f64 glb_scene.hydro 1106 0 0 256 8 2
-// @hydro-local glb_write_bin fx f32 glb_scene.hydro 1107 0 0 264 4 2
-// @hydro-local glb_write_bin fy f32 glb_scene.hydro 1108 0 0 272 4 2
-// @hydro-local glb_write_bin fz f32 glb_scene.hydro 1109 0 0 280 4 2
-// @hydro-local glb_write_bin uv_idx u64 glb_scene.hydro 1114 1 0 0 8 6
-// @hydro-local glb_write_bin du f32 glb_scene.hydro 1117 0 0 288 4 2
-// @hydro-local glb_write_bin dv f32 glb_scene.hydro 1118 0 0 296 4 2
-// @hydro-local glb_write_bin ev u64 glb_scene.hydro 1124 1 0 0 8 6
-// @hydro-local glb_write_bin o3 usize glb_scene.hydro 1125 1 2 0 8 6
-// @hydro-local glb_write_bin o2 usize glb_scene.hydro 1130 1 2 0 8 6
-// @hydro-local glb_write_bin infom GlbMeshInfo glb_scene.hydro 1145 0 0 848 168 2
-// @hydro-local glb_write_bin _pr *u8 glb_scene.hydro 1146 1 0 0 8 6
-// @hydro-local glb_write_bin _pw *u8 glb_scene.hydro 1153 1 0 0 8 6
-// @hydro-local glb_write_bin nrm_out *u8 glb_scene.hydro 1155 1 0 0 8 6
-// @hydro-local glb_write_bin nrc i64 glb_scene.hydro 1156 0 0 304 8 2
-// @loc glb_scene.hydro:1037
+// @hydro-local fast_pass3_check_sharp args const*FastPassArgs glb_scene.hydro 1497 1 1 0 8 7
+// @hydro-local fast_pass3_check_sharp res u64 glb_scene.hydro 1498 1 0 0 8 6
+// @loc glb_scene.hydro:1497
+align 4
+fast_pass3_check_sharp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.s0, abi.s1, align 16
+			r_s1 := a0
+			// @loc glb_scene.hydro:1498
+			r_s0 = 0
+			// @loc glb_scene.hydro:1499
+			t0 := r_s1
+			a0 := t0
+			let ap @ abi.arg0
+			let out_s @ abi.ret0
+
+			if_arch x86_64
+				// rdi = args, rsi = sharp_p, r8 = fn_p, r9 = sn_p, r10 = ti, r11 = tc
+				mov rsi, [rdi + 48]
+				mov r8,  [rdi + 32]
+				mov r9,  [rdi + 40]
+				xor r10d, r10d
+				mov r11, [rdi + 64]
+				mov eax, dword [rdi + 72]
+				movd xmm4, eax             // cos_half
+				xor edx, edx               // any_sharp flag (mirrors a64 x9)
+				.p3_x64_loop:
+				cmp r10, r11
+				jae .p3_x64_done
+				movss xmm0, [r8]
+				movss xmm1, [r8 + 4]
+				movss xmm2, [r8 + 8]
+				// i0
+				mov rax, [rdi + 8]
+				mov eax, dword [rax + r10 * 4]
+				lea rcx, [rax + rax * 2]
+				shl rcx, 2
+				movss xmm3, xmm0
+				mulss xmm3, [r9 + rcx]
+				movss xmm5, xmm1
+				mulss xmm5, [r9 + rcx + 4]
+				addss xmm3, xmm5
+				movss xmm5, xmm2
+				mulss xmm5, [r9 + rcx + 8]
+				addss xmm3, xmm5
+				ucomiss xmm3, xmm4
+				jae .p3_x64_c1
+				mov byte [rsi + rax], 1
+				mov edx, 1
+				.p3_x64_c1:
+				mov rax, [rdi + 16]
+				mov eax, dword [rax + r10 * 4]
+				lea rcx, [rax + rax * 2]
+				shl rcx, 2
+				movss xmm3, xmm0
+				mulss xmm3, [r9 + rcx]
+				movss xmm5, xmm1
+				mulss xmm5, [r9 + rcx + 4]
+				addss xmm3, xmm5
+				movss xmm5, xmm2
+				mulss xmm5, [r9 + rcx + 8]
+				addss xmm3, xmm5
+				ucomiss xmm3, xmm4
+				jae .p3_x64_c2
+				mov byte [rsi + rax], 1
+				mov edx, 1
+				.p3_x64_c2:
+				mov rax, [rdi + 24]
+				mov eax, dword [rax + r10 * 4]
+				lea rcx, [rax + rax * 2]
+				shl rcx, 2
+				movss xmm3, xmm0
+				mulss xmm3, [r9 + rcx]
+				movss xmm5, xmm1
+				mulss xmm5, [r9 + rcx + 4]
+				addss xmm3, xmm5
+				movss xmm5, xmm2
+				mulss xmm5, [r9 + rcx + 8]
+				addss xmm3, xmm5
+				ucomiss xmm3, xmm4
+				jae .p3_x64_next
+				mov byte [rsi + rax], 1
+				mov edx, 1
+				.p3_x64_next:
+				add r8, 12
+				inc r10
+				jmp .p3_x64_loop
+				.p3_x64_done:
+				mov rax, rdx
+			elseif_arch aarch64
+				// x0 = args, x1 = ti0, x2 = ti1, x3 = ti2, x4 = fn_p, x5 = sn_p
+				// x6 = sharp_p, x7 = tc, x8 = ti, x9 = any_sharp
+				ldr x1, [x0, #8]
+				ldr x2, [x0, #16]
+				ldr x3, [x0, #24]
+				ldr x4, [x0, #32]
+				ldr x5, [x0, #40]
+				ldr x6, [x0, #48]
+				ldr x7, [x0, #64]
+				ldr w10, [x0, #72]
+				fmov s4, w10               // cos_half
+				mov x8, #0
+				mov x9, #0
+				.p3_a64_loop:
+				cmp x8, x7
+				b.hs .p3_a64_done
+				ldr s0, [x4, #0]
+				ldr s1, [x4, #4]
+				ldr s2, [x4, #8]
+				// i0
+				ldr w10, [x1, x8, lsl #2]
+				add x11, x10, x10, lsl #1
+				lsl x11, x11, #2
+				add x12, x5, x11
+				ldr s3, [x12, #0]
+				ldr s5, [x12, #4]
+				ldr s6, [x12, #8]
+				fmul s3, s0, s3
+				fmul s5, s1, s5
+				fadd s3, s3, s5
+				fmul s6, s2, s6
+				fadd s3, s3, s6
+				fcmp s3, s4
+				b.ge .p3_a64_c1
+				mov w12, #1
+				strb w12, [x6, x10]
+				mov x9, #1
+				.p3_a64_c1:
+				ldr w10, [x2, x8, lsl #2]
+				add x11, x10, x10, lsl #1
+				lsl x11, x11, #2
+				add x12, x5, x11
+				ldr s3, [x12, #0]
+				ldr s5, [x12, #4]
+				ldr s6, [x12, #8]
+				fmul s3, s0, s3
+				fmul s5, s1, s5
+				fadd s3, s3, s5
+				fmul s6, s2, s6
+				fadd s3, s3, s6
+				fcmp s3, s4
+				b.ge .p3_a64_c2
+				mov w12, #1
+				strb w12, [x6, x10]
+				mov x9, #1
+				.p3_a64_c2:
+				ldr w10, [x3, x8, lsl #2]
+				add x11, x10, x10, lsl #1
+				lsl x11, x11, #2
+				add x12, x5, x11
+				ldr s3, [x12, #0]
+				ldr s5, [x12, #4]
+				ldr s6, [x12, #8]
+				fmul s3, s0, s3
+				fmul s5, s1, s5
+				fadd s3, s3, s5
+				fmul s6, s2, s6
+				fadd s3, s3, s6
+				fcmp s3, s4
+				b.ge .p3_a64_next
+				mov w12, #1
+				strb w12, [x6, x10]
+				mov x9, #1
+				.p3_a64_next:
+				add x4, x4, #12
+				add x8, x8, #1
+				b .p3_a64_loop
+				.p3_a64_done:
+				mov x0, x9
+			end
+
+			t0 := r0
+			r_s0 := t0
+			// @loc glb_scene.hydro:1659
+			r0 := r_s0
+			.L255:
+		end
+		ret
+	end
+
+// @hydro-local glb_write_mesh_indexed ctx const*GlbCtx glb_scene.hydro 1664 1 2 0 8 7
+// @hydro-local glb_write_mesh_indexed m const*RegiEditMesh glb_scene.hydro 1665 1 0 0 8 7
+// @hydro-local glb_write_mesh_indexed ex const*RegiMeshExtra glb_scene.hydro 1666 1 1 0 8 7
+// @hydro-local glb_write_mesh_indexed info *GlbMeshInfo glb_scene.hydro 1667 0 0 40 8 3
+// @hydro-local glb_write_mesh_indexed bin_cursor *u64 glb_scene.hydro 1668 0 0 48 8 3
+// @hydro-local glb_write_mesh_indexed smooth_angle f64 glb_scene.hydro 1669 0 0 56 8 3
+// @hydro-local glb_write_mesh_indexed vc u32 glb_scene.hydro 1671 0 0 64 4 2
+// @hydro-local glb_write_mesh_indexed tc u32 glb_scene.hydro 1672 0 0 72 4 2
+// @hydro-local glb_write_mesh_indexed vc_s usize glb_scene.hydro 1673 0 0 80 8 2
+// @hydro-local glb_write_mesh_indexed tc_s usize glb_scene.hydro 1674 0 0 88 8 2
+// @hydro-local glb_write_mesh_indexed vx const*f64 glb_scene.hydro 1675 0 0 96 8 2
+// @hydro-local glb_write_mesh_indexed vy const*f64 glb_scene.hydro 1676 0 0 104 8 2
+// @hydro-local glb_write_mesh_indexed vz const*f64 glb_scene.hydro 1677 0 0 112 8 2
+// @hydro-local glb_write_mesh_indexed ti0 const*u32 glb_scene.hydro 1678 0 0 120 8 2
+// @hydro-local glb_write_mesh_indexed ti1 const*u32 glb_scene.hydro 1679 0 0 128 8 2
+// @hydro-local glb_write_mesh_indexed ti2 const*u32 glb_scene.hydro 1680 0 0 136 8 2
+// @hydro-local glb_write_mesh_indexed has_uv bool glb_scene.hydro 1681 0 0 144 1 2
+// @hydro-local glb_write_mesh_indexed uv_u_p const*f32 glb_scene.hydro 1682 0 0 152 8 2
+// @hydro-local glb_write_mesh_indexed uv_v_p const*f32 glb_scene.hydro 1683 0 0 160 8 2
+// @hydro-local glb_write_mesh_indexed uv_max u64 glb_scene.hydro 1684 0 0 168 8 2
+// @hydro-local glb_write_mesh_indexed ex_vc u64 glb_scene.hydro 1686 1 0 0 8 6
+// @hydro-local glb_write_mesh_indexed bin_p *u8 glb_scene.hydro 1690 0 0 176 8 2
+// @hydro-local glb_write_mesh_indexed bin_cap u64 glb_scene.hydro 1691 0 0 184 8 2
+// @hydro-local glb_write_mesh_indexed pos_base_off u64 glb_scene.hydro 1692 1 0 0 8 6
+// @hydro-local glb_write_mesh_indexed pos_base *f32 glb_scene.hydro 1696 1 2 0 8 6
+// @hydro-local glb_write_mesh_indexed minx f32 glb_scene.hydro 1700 0 0 192 4 2
+// @hydro-local glb_write_mesh_indexed miny f32 glb_scene.hydro 1701 0 0 200 4 2
+// @hydro-local glb_write_mesh_indexed minz f32 glb_scene.hydro 1702 0 0 208 4 2
+// @hydro-local glb_write_mesh_indexed maxx f32 glb_scene.hydro 1703 0 0 216 4 2
+// @hydro-local glb_write_mesh_indexed maxy f32 glb_scene.hydro 1704 0 0 224 4 2
+// @hydro-local glb_write_mesh_indexed maxz f32 glb_scene.hydro 1705 0 0 232 4 2
+// @hydro-local glb_write_mesh_indexed vi u32 glb_scene.hydro 1706 1 0 0 4 6
+// @hydro-local glb_write_mesh_indexed x f64 glb_scene.hydro 1708 0 0 240 8 2
+// @hydro-local glb_write_mesh_indexed y f64 glb_scene.hydro 1709 0 0 248 8 2
+// @hydro-local glb_write_mesh_indexed z f64 glb_scene.hydro 1710 0 0 256 8 2
+// @hydro-local glb_write_mesh_indexed px f32 glb_scene.hydro 1711 0 0 264 4 2
+// @hydro-local glb_write_mesh_indexed py f32 glb_scene.hydro 1712 0 0 272 4 2
+// @hydro-local glb_write_mesh_indexed pz f32 glb_scene.hydro 1713 0 0 280 4 2
+// @hydro-local glb_write_mesh_indexed ny_d f64 glb_scene.hydro 1716 0 0 288 8 2
+// @hydro-local glb_write_mesh_indexed o3 usize glb_scene.hydro 1718 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed off_fn usize glb_scene.hydro 1732 1 3 0 8 6
+// @hydro-local glb_write_mesh_indexed off_sn usize glb_scene.hydro 1733 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed off_sharp usize glb_scene.hydro 1734 1 4 0 8 6
+// @hydro-local glb_write_mesh_indexed slab_bytes usize glb_scene.hydro 1735 0 0 296 8 2
+// @hydro-local glb_write_mesh_indexed slab_sz usize glb_scene.hydro 1736 0 0 304 8 2
+// @hydro-local glb_write_mesh_indexed slab_p *u8 glb_scene.hydro 1737 0 0 312 8 2
+// @hydro-local glb_write_mesh_indexed fn *f32 glb_scene.hydro 1741 1 3 0 8 6
+// @hydro-local glb_write_mesh_indexed sn *f32 glb_scene.hydro 1742 0 0 320 8 2
+// @hydro-local glb_write_mesh_indexed is_sharp *u8 glb_scene.hydro 1743 0 0 328 8 2
+// @hydro-local glb_write_mesh_indexed fpa FastPassArgs glb_scene.hydro 1746 0 0 1032 80 2
+// @hydro-local glb_write_mesh_indexed p1_flags u64 glb_scene.hydro 1758 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed any_sharp u32 glb_scene.hydro 1760 1 1 0 4 6
+// @hydro-local glb_write_mesh_indexed angle_c f64 glb_scene.hydro 1764 0 0 336 8 2
+// @hydro-local glb_write_mesh_indexed cos_half f32 glb_scene.hydro 1766 0 0 344 4 2
+// @hydro-local glb_write_mesh_indexed ch_p const*u32 glb_scene.hydro 1767 1 2 0 8 6
+// @hydro-local glb_write_mesh_indexed ti u32 glb_scene.hydro 1774 1 2 0 4 6
+// @hydro-local glb_write_mesh_indexed idx_cnt u64 glb_scene.hydro 1775 0 0 352 8 2
+// @hydro-local glb_write_mesh_indexed rrc i64 glb_scene.hydro 1779 0 0 360 8 2
+// @hydro-local glb_write_mesh_indexed nrm_out *u8 glb_scene.hydro 1782 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed uv_out *f32 glb_scene.hydro 1783 0 0 368 8 2
+// @hydro-local glb_write_mesh_indexed idx16_out *u16 glb_scene.hydro 1784 1 4 0 8 6
+// @hydro-local glb_write_mesh_indexed idx32_out *u32 glb_scene.hydro 1785 0 0 376 8 2
+// @hydro-local glb_write_mesh_indexed _cn *u8 glb_scene.hydro 1788 0 0 384 8 2
+// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 1793 0 0 392 4 2
+// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 1794 0 0 400 4 2
+// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 1797 0 0 408 4 2
+// @hydro-local glb_write_mesh_indexed o2 usize glb_scene.hydro 1800 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed io usize glb_scene.hydro 1810 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed io usize glb_scene.hydro 1819 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed off_vmap usize glb_scene.hydro 1837 0 0 416 8 2
+// @hydro-local glb_write_mesh_indexed off_counts usize glb_scene.hydro 1838 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed off_offsets usize glb_scene.hydro 1839 1 4 0 8 6
+// @hydro-local glb_write_mesh_indexed off_cursor usize glb_scene.hydro 1840 0 0 424 8 2
+// @hydro-local glb_write_mesh_indexed off_inc usize glb_scene.hydro 1841 0 0 432 8 2
+// @hydro-local glb_write_mesh_indexed csr_bytes usize glb_scene.hydro 1842 0 0 440 8 2
+// @hydro-local glb_write_mesh_indexed csr_sz usize glb_scene.hydro 1843 0 0 448 8 2
+// @hydro-local glb_write_mesh_indexed csr_p *u8 glb_scene.hydro 1844 0 0 456 8 2
+// @hydro-local glb_write_mesh_indexed vmap *u32 glb_scene.hydro 1848 0 0 464 8 2
+// @hydro-local glb_write_mesh_indexed counts *u32 glb_scene.hydro 1849 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed offsets *u64 glb_scene.hydro 1850 0 0 472 8 2
+// @hydro-local glb_write_mesh_indexed cursor *u64 glb_scene.hydro 1851 1 4 0 8 6
+// @hydro-local glb_write_mesh_indexed inc *u32 glb_scene.hydro 1852 0 0 480 8 2
+// @hydro-local glb_write_mesh_indexed smooth_count u32 glb_scene.hydro 1855 0 0 488 4 2
+// @hydro-local glb_write_mesh_indexed sharp_corners u64 glb_scene.hydro 1868 0 0 496 8 2
+// @hydro-local glb_write_mesh_indexed i0 u32 glb_scene.hydro 1871 0 0 504 4 2
+// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1872 0 0 512 4 2
+// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1873 0 0 520 4 2
+// @hydro-local glb_write_mesh_indexed cvi u64 glb_scene.hydro 1893 0 0 528 8 2
+// @hydro-local glb_write_mesh_indexed i0 u32 glb_scene.hydro 1902 1 1 0 4 6
+// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1903 0 0 536 4 2
+// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1904 0 0 544 4 2
+// @hydro-local glb_write_mesh_indexed p0 u64 glb_scene.hydro 1906 0 0 552 8 2
+// @hydro-local glb_write_mesh_indexed p1 u64 glb_scene.hydro 1911 0 0 560 8 2
+// @hydro-local glb_write_mesh_indexed p2 u64 glb_scene.hydro 1916 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed out_vc u64 glb_scene.hydro 1923 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed rrc2 i64 glb_scene.hydro 1924 0 0 568 8 2
+// @hydro-local glb_write_mesh_indexed pos_out2 *f32 glb_scene.hydro 1927 0 0 576 8 2
+// @hydro-local glb_write_mesh_indexed nrm_out2 *f32 glb_scene.hydro 1928 0 0 584 8 2
+// @hydro-local glb_write_mesh_indexed uv_out2 *f32 glb_scene.hydro 1929 0 0 592 8 2
+// @hydro-local glb_write_mesh_indexed idx16_out2 *u16 glb_scene.hydro 1930 0 0 600 8 2
+// @hydro-local glb_write_mesh_indexed idx32_out2 *u32 glb_scene.hydro 1931 0 0 608 8 2
+// @hydro-local glb_write_mesh_indexed minx2 f32 glb_scene.hydro 1933 0 0 616 4 2
+// @hydro-local glb_write_mesh_indexed miny2 f32 glb_scene.hydro 1934 0 0 624 4 2
+// @hydro-local glb_write_mesh_indexed minz2 f32 glb_scene.hydro 1935 0 0 632 4 2
+// @hydro-local glb_write_mesh_indexed maxx2 f32 glb_scene.hydro 1936 0 0 640 4 2
+// @hydro-local glb_write_mesh_indexed maxy2 f32 glb_scene.hydro 1937 0 0 648 4 2
+// @hydro-local glb_write_mesh_indexed maxz2 f32 glb_scene.hydro 1938 0 0 656 4 2
+// @hydro-local glb_write_mesh_indexed ov usize glb_scene.hydro 1944 0 0 664 8 2
+// @hydro-local glb_write_mesh_indexed px f32 glb_scene.hydro 1945 0 0 672 4 2
+// @hydro-local glb_write_mesh_indexed py f32 glb_scene.hydro 1946 0 0 680 4 2
+// @hydro-local glb_write_mesh_indexed pz f32 glb_scene.hydro 1947 0 0 688 4 2
+// @hydro-local glb_write_mesh_indexed o3 usize glb_scene.hydro 1948 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed so usize glb_scene.hydro 1959 1 4 0 8 6
+// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 1965 0 0 696 4 2
+// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 1966 0 0 704 4 2
+// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 1969 0 0 712 4 2
+// @hydro-local glb_write_mesh_indexed o2 usize glb_scene.hydro 1972 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed cos_thresh_d f64 glb_scene.hydro 1981 0 0 720 8 2
+// @hydro-local glb_write_mesh_indexed cos_thresh f32 glb_scene.hydro 1984 0 0 728 4 2
+// @hydro-local glb_write_mesh_indexed next_ov u32 glb_scene.hydro 1986 0 0 736 4 2
+// @hydro-local glb_write_mesh_indexed idx_is16_b bool glb_scene.hydro 1987 0 0 744 1 2
+// @hydro-local glb_write_mesh_indexed i0 u32 glb_scene.hydro 1990 0 0 752 4 2
+// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1991 0 0 760 4 2
+// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1992 0 0 768 4 2
+// @hydro-local glb_write_mesh_indexed foff usize glb_scene.hydro 1993 1 0 0 8 6
+// @hydro-local glb_write_mesh_indexed fnx f32 glb_scene.hydro 1994 0 0 776 4 2
+// @hydro-local glb_write_mesh_indexed fny f32 glb_scene.hydro 1995 0 0 784 4 2
+// @hydro-local glb_write_mesh_indexed fnz f32 glb_scene.hydro 1996 0 0 792 4 2
+// @hydro-local glb_write_mesh_indexed has_fn bool glb_scene.hydro 1997 0 0 800 1 2
+// @hydro-local glb_write_mesh_indexed io_base usize glb_scene.hydro 1998 0 0 808 8 2
+// @hydro-local glb_write_mesh_indexed c u32 glb_scene.hydro 2000 0 0 816 4 2
+// @hydro-local glb_write_mesh_indexed vid u32 glb_scene.hydro 2002 1 1 0 4 6
+// @hydro-local glb_write_mesh_indexed ov u32 glb_scene.hydro 2006 0 0 824 4 2
+// @hydro-local glb_write_mesh_indexed ov_s usize glb_scene.hydro 2012 1 0 0 8 6
+// @hydro-local glb_write_mesh_indexed o3 usize glb_scene.hydro 2013 0 0 832 8 2
+// @hydro-local glb_write_mesh_indexed px f32 glb_scene.hydro 2015 0 0 840 4 2
+// @hydro-local glb_write_mesh_indexed py f32 glb_scene.hydro 2016 0 0 848 4 2
+// @hydro-local glb_write_mesh_indexed pz f32 glb_scene.hydro 2017 0 0 856 4 2
+// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 2029 0 0 864 4 2
+// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 2030 0 0 872 4 2
+// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 2033 0 0 880 4 2
+// @hydro-local glb_write_mesh_indexed o2 usize glb_scene.hydro 2036 1 0 0 8 6
+// @hydro-local glb_write_mesh_indexed gx f32 glb_scene.hydro 2041 0 0 888 4 2
+// @hydro-local glb_write_mesh_indexed gy f32 glb_scene.hydro 2042 0 0 896 4 2
+// @hydro-local glb_write_mesh_indexed gz f32 glb_scene.hydro 2043 0 0 904 4 2
+// @hydro-local glb_write_mesh_indexed sx f32 glb_scene.hydro 2045 0 0 912 4 2
+// @hydro-local glb_write_mesh_indexed sy f32 glb_scene.hydro 2046 0 0 920 4 2
+// @hydro-local glb_write_mesh_indexed sz f32 glb_scene.hydro 2047 0 0 928 4 2
+// @hydro-local glb_write_mesh_indexed j u64 glb_scene.hydro 2048 1 0 0 8 6
+// @hydro-local glb_write_mesh_indexed jend u64 glb_scene.hydro 2049 0 0 936 8 2
+// @hydro-local glb_write_mesh_indexed gt u32 glb_scene.hydro 2051 1 4 0 4 6
+// @hydro-local glb_write_mesh_indexed goff usize glb_scene.hydro 2052 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed gnx f32 glb_scene.hydro 2053 0 0 944 4 2
+// @hydro-local glb_write_mesh_indexed gny f32 glb_scene.hydro 2054 0 0 952 4 2
+// @hydro-local glb_write_mesh_indexed gnz f32 glb_scene.hydro 2055 0 0 960 4 2
+// @hydro-local glb_write_mesh_indexed glen2 f32 glb_scene.hydro 2056 0 0 968 4 2
+// @hydro-local glb_write_mesh_indexed dot f32 glb_scene.hydro 2058 0 0 976 4 2
+// @hydro-local glb_write_mesh_indexed sxd f64 glb_scene.hydro 2067 0 0 984 8 2
+// @hydro-local glb_write_mesh_indexed syd f64 glb_scene.hydro 2068 0 0 992 8 2
+// @hydro-local glb_write_mesh_indexed szd f64 glb_scene.hydro 2069 0 0 1000 8 2
+// @hydro-local glb_write_mesh_indexed sl2 f64 glb_scene.hydro 2070 0 0 1008 8 2
+// @hydro-local glb_write_mesh_indexed sl f64 glb_scene.hydro 2072 0 0 1016 8 2
+// @hydro-local glb_write_mesh_indexed inv f32 glb_scene.hydro 2088 0 0 1024 4 2
+// @loc glb_scene.hydro:1663
+align 4
+glb_write_mesh_indexed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l43: u64, l44: u64, l45: u64, l47: u64, l48: u64, l52: u64, l53: u64, l56: u64, l57: u64, l59: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l69: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l79: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l89: u64, l90: u64, l91: u64, l92: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l113: u64, l114: u64, l115: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l132: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l149: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l49: u8[80]), outargs 48, align 16
+			mem64[stack + frame.l4] = t0
+			t0 := t1
+			mem64[stack + frame.l5] = t0
+			r_s2 := a0
+			r_s0 := a1
+			r_s1 := a2
+			mem64[stack + frame.l3] = a3
+			// @loc glb_scene.hydro:1671
+			t0 = mem32[r_s0 + 56]
+			mem64[stack + frame.l6] = t0
+			// @loc glb_scene.hydro:1672
+			t0 = mem32[r_s0 + 64]
+			mem64[stack + frame.l7] = t0
+			// @loc glb_scene.hydro:1673
+			t0 = mem64[stack + frame.l6]
+			mem64[stack + frame.l8] = t0
+			// @loc glb_scene.hydro:1674
+			t0 = mem64[stack + frame.l7]
+			mem64[stack + frame.l9] = t0
+			// @loc glb_scene.hydro:1675
+			t0 = mem64[r_s0]
+			mem64[stack + frame.l10] = t0
+			// @loc glb_scene.hydro:1676
+			t0 = mem64[r_s0 + 8]
+			mem64[stack + frame.l11] = t0
+			// @loc glb_scene.hydro:1677
+			t0 = mem64[r_s0 + 16]
+			mem64[stack + frame.l12] = t0
+			// @loc glb_scene.hydro:1678
+			t0 = mem64[r_s0 + 24]
+			mem64[stack + frame.l13] = t0
+			// @loc glb_scene.hydro:1679
+			t0 = mem64[r_s0 + 32]
+			mem64[stack + frame.l14] = t0
+			// @loc glb_scene.hydro:1680
+			t0 = mem64[r_s0 + 40]
+			mem64[stack + frame.l15] = t0
+			// @loc glb_scene.hydro:1681
+			t0 = mem64[stack + frame.l3]
+			t0 = mem32[t0 + 4]
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ne
+			elseif_arch x86
+				cmp @t0, @t1
+				setne r10b
+				movzx @t0:32, r10b
+			end
+			mem64[stack + frame.l16] = t0
+			// @loc glb_scene.hydro:1682
+			t0 = mem64[r_s1]
+			mem64[stack + frame.l17] = t0
+			// @loc glb_scene.hydro:1683
+			t0 = mem64[r_s1 + 8]
+			mem64[stack + frame.l18] = t0
+			// @loc glb_scene.hydro:1684
+			t0 = mem64[stack + frame.l6]
+			mem64[stack + frame.l19] = t0
+			// @loc glb_scene.hydro:1685
+			t0 = mem32[r_s1 + 76]
+			if t0 >u 0 then
+				// @loc glb_scene.hydro:1686
+				t0 = mem32[r_s1 + 76]
+				r_s0 := t0
+				// @loc glb_scene.hydro:1687
+				t0 = mem64[stack + frame.l19]
+				if r_s0 <u t0 then
+					t0 := r_s0
+					mem64[stack + frame.l19] = t0
+				end
+			end
+			// @loc glb_scene.hydro:1690
+			t0 = mem64[r_s2 + 80]
+			mem64[stack + frame.l21] = t0
+			// @loc glb_scene.hydro:1691
+			t0 = mem64[r_s2 + 104]
+			mem64[stack + frame.l22] = t0
+			// @loc glb_scene.hydro:1692
+			t0 = mem64[stack + frame.l4]
+			t0 = mem64[t0]
+			r_s0 := t0
+			// @loc glb_scene.hydro:1693
+			t0 = mem64[stack + frame.l22]
+			if r_s0 >u t0 then
+				goto .L258
+			end
+			t0 = mem64[stack + frame.l6]
+			t1 = 12
+			t0 *= t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l22]
+			t0 -= r_s0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u t1 then
+				goto .L257
+			end
+			.L258:
+			// @loc glb_scene.hydro:1694
+			movi @t0, 18446744073709551609
+			r0 := t0
+			goto .L256
+			.L257:
+			// @loc glb_scene.hydro:1696
+			t0 = mem64[stack + frame.l21]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s2 := t0
+			// @loc glb_scene.hydro:1700
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l25
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1701
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1702
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l27
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1703
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l28
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1704
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1705
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l30
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1706
+			r_s0 = 0
+			// @loc glb_scene.hydro:1707
+			.L259:
+			t0 = mem64[stack + frame.l6]
+			if r_s0 >=u t0 then
+				goto .L260
+			end
+			// @loc glb_scene.hydro:1708
+			t1 = mem64[stack + frame.l10]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s0 * 8]
+			end
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1709
+			t1 = mem64[stack + frame.l11]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s0 * 8]
+			end
+			addr_stack @t1, frame.l33
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1710
+			t1 = mem64[stack + frame.l12]
+			if_arch aarch64
+				ldr d0, [@t1, @r_s0, lsl #3]
+			elseif_arch x86
+				movsd xmm0, [@t1 + @r_s0 * 8]
+			end
+			addr_stack @t1, frame.l34
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1711
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1712
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l36
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1713
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l37
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1714
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.lt .L261
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jb .L261
+			end
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.hi .L261
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jb .L261
+			end
+			addr_stack @t1, frame.l32
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L261:
+			// @loc glb_scene.hydro:1715
+			addr_stack @t1, frame.l34
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.lt .L262
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jb .L262
+			end
+			addr_stack @t1, frame.l34
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.hi .L262
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jb .L262
+			end
+			addr_stack @t1, frame.l34
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			addr_stack @t1, frame.l36
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L262:
+			// @loc glb_scene.hydro:1716
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			addr_stack @t1, frame.l33
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub d0, d0, d1
+			elseif_arch x86
+				subsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l38
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1717
+			addr_stack @t1, frame.l38
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.lt .L263
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jb .L263
+			end
+			addr_stack @t1, frame.l38
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.hi .L263
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jb .L263
+			end
+			addr_stack @t1, frame.l38
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			if_arch aarch64
+				fmov d0, xzr
+			elseif_arch x86
+				xorpd xmm0, xmm0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			addr_stack @t1, frame.l37
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L263:
+			// @loc glb_scene.hydro:1718
+			t0 := r_s0
+			t1 = 3
+			t0 *= t1
+			r_s1 := t0
+			// @loc glb_scene.hydro:1719
+			t0 := r_s1
+			t1 := t0
+			t0 = mem64[stack + frame.l35]
+			mem32[r_s2 + t1 * 4] = t0
+			// @loc glb_scene.hydro:1720
+			t0 := r_s1
+			t0 += 1
+			t1 := t0
+			t0 = mem64[stack + frame.l36]
+			mem32[r_s2 + t1 * 4] = t0
+			// @loc glb_scene.hydro:1721
+			t0 := r_s1
+			t0 += 2
+			t1 := t0
+			t0 = mem64[stack + frame.l37]
+			mem32[r_s2 + t1 * 4] = t0
+			// @loc glb_scene.hydro:1722
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l25
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.pl .L264
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jbe .L264
+			end
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l25
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L264:
+			// @loc glb_scene.hydro:1723
+			addr_stack @t1, frame.l36
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.pl .L265
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jbe .L265
+			end
+			addr_stack @t1, frame.l36
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l26
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L265:
+			// @loc glb_scene.hydro:1724
+			addr_stack @t1, frame.l37
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l27
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.pl .L266
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jbe .L266
+			end
+			addr_stack @t1, frame.l37
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l27
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L266:
+			// @loc glb_scene.hydro:1725
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l28
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L267
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L267
+			end
+			addr_stack @t1, frame.l35
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l28
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L267:
+			// @loc glb_scene.hydro:1726
+			addr_stack @t1, frame.l36
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L268
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L268
+			end
+			addr_stack @t1, frame.l36
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l29
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L268:
+			// @loc glb_scene.hydro:1727
+			addr_stack @t1, frame.l37
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l30
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L269
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L269
+			end
+			addr_stack @t1, frame.l37
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l30
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L269:
+			// @loc glb_scene.hydro:1728
+			r_s0:32 += 1
+			goto .L259
+			.L260:
+			// @loc glb_scene.hydro:1732
+			r_s3 = 0
+			// @loc glb_scene.hydro:1733
+			t0 = mem64[stack + frame.l9]
+			t1 = 12
+			t0 *= t1
+			t0 += 15
+			mem64[stack + frame.e0] = t0
+			t0 = 15
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s1 := t0
+			// @loc glb_scene.hydro:1734
+			t0 = mem64[stack + frame.l8]
+			t1 = 12
+			t0 *= t1
+			t0 += 15
+			mem64[stack + frame.e0] = t0
+			t0 = 15
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			t1 := t0
+			t0 := r_s1
+			t0 += t1
+			r_s4 := t0
+			// @loc glb_scene.hydro:1735
+			t0 := r_s4
+			t1 = mem64[stack + frame.l8]
+			t0 += t1
+			t0 += 16
+			mem64[stack + frame.l43] = t0
+			// @loc glb_scene.hydro:1736
+			t0 = 0
+			mem64[stack + frame.l44] = t0
+			// @loc glb_scene.hydro:1737
+			t0 = mem64[stack + frame.l43]
+			a0 := t0
+			addr_stack @t0, frame.l44
+			a1 := t0
+			invoke alloc_dyn
+			t0 := r0
+			mem64[stack + frame.l45] = t0
+			// @loc glb_scene.hydro:1738
+			t0 = 0
+			t1 := t0
+			t0 = mem64[stack + frame.l45]
+			if t0 == t1 then
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L256
+			end
+			// @loc glb_scene.hydro:1741
+			t0 = mem64[stack + frame.l45]
+			t0 += r_s3
+			r_s3 := t0
+			// @loc glb_scene.hydro:1742
+			t0 = mem64[stack + frame.l45]
+			t0 += r_s1
+			mem64[stack + frame.l47] = t0
+			// @loc glb_scene.hydro:1743
+			t0 = mem64[stack + frame.l45]
+			t0 += r_s4
+			mem64[stack + frame.l48] = t0
+			// @loc glb_scene.hydro:1746
+			// @loc glb_scene.hydro:1747
+			addr_stack @t0, frame.l49
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1748
+			addr_stack @t0, frame.l49
+			t0 += 8
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l13]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1749
+			addr_stack @t0, frame.l49
+			t0 += 16
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l14]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1750
+			addr_stack @t0, frame.l49
+			t0 += 24
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l15]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1751
+			addr_stack @t0, frame.l49
+			t0 += 32
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1752
+			addr_stack @t0, frame.l49
+			t0 += 40
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l47]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1753
+			addr_stack @t0, frame.l49
+			t0 += 48
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l48]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1754
+			addr_stack @t0, frame.l49
+			t0 += 56
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l6]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1755
+			addr_stack @t0, frame.l49
+			t0 += 64
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l7]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1756
+			addr_stack @t0, frame.l49
+			t0 += 72
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1758
+			addr_stack @t0, frame.l49
+			a0 := t0
+			invoke fast_pass1_face_normals
+			t0 := r0
+			r_s1 := t0
+			// @loc glb_scene.hydro:1759
+			t0 := r_s1
+			t1 = 2
+			t0 &= t1
+			if t0 ~= 0 then
+				r0 = 1
+				mem64[stack + frame.dr0] = r0
+				// @loc glb_scene.hydro:1739
+				t0 = mem64[stack + frame.l44]
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 := t0
+				t0 = mem64[stack + frame.l45]
+				if t0 == t1 then
+					goto .L271
+				end
+				t0 = mem64[stack + frame.e0]
+				if t0 <=u 0 then
+					goto .L271
+				end
+				a0 = mem64[stack + frame.l45]
+				a1 = mem64[stack + frame.e0]
+				invoke vm.free
+				t0 := r0
+				mem64[stack + frame.e1] = t0
+				.L271:
+				.L270:
+				r0 = mem64[stack + frame.dr0]
+				goto .L256
+			end
+			// @loc glb_scene.hydro:1760
+			t0 := r_s1
+			t0 &= 1
+			t0:32 := t0:32
+			r_s1 := t0
+			// @loc glb_scene.hydro:1762
+			a0 = mem64[stack + frame.l47]
+			t0 = mem64[stack + frame.l6]
+			a1 := t0
+			invoke fast_pass2_norm_sn
+			// @loc glb_scene.hydro:1764
+			addr_stack @t1, frame.l5
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			t0 = 0
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L273
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L273
+			end
+			t0 = 0
+			goto .L272
+			.L273:
+			addr_stack @t1, frame.l5
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 4640537203540230144
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L274
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L274
+			end
+			movi @t0, 4640537203540230144
+			goto .L272
+			.L274:
+			t0 = mem64[stack + frame.l5]
+			.L272:
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l52
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1765
+			addr_stack @t1, frame.l52
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 4640537168355858055
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L275
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L275
+			end
+			// @loc glb_scene.hydro:1766
+			addr_stack @t1, frame.l52
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 4602678819172646912
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			movi @t0, 4580687790476533049
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
+			a0 := t0
+			invoke f64_cos
+			t0 := r0
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			movi @t0, 4532020583610935537
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fadd d0, d0, d1
+			elseif_arch x86
+				addsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l53
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1767
+			addr_stack @t0, frame.l53
+			r_s2 := t0
+			// @loc glb_scene.hydro:1768
+			addr_stack @t0, frame.l49
+			t0 += 72
+			mem64[stack + frame.e0] = t0
+			t0 = mem32[r_s2]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1769
+			addr_stack @t0, frame.l49
+			a0 := t0
+			invoke fast_pass3_check_sharp
+			t0 := r0
+			if t0 ~= 0 then
+				// @loc glb_scene.hydro:1770
+				r_s1 = 1
+			end
+			.L275:
+			// @loc glb_scene.hydro:1774
+			r_s2 = 0
+			// @loc glb_scene.hydro:1775
+			t0 = mem64[stack + frame.l7]
+			t1 = 3
+			t0 *= t1
+			mem64[stack + frame.l56] = t0
+			// @loc glb_scene.hydro:1778
+			if r_s1 == 0 then
+				// @loc glb_scene.hydro:1779
+				a0 = mem64[stack + frame.l3]
+				a1 = mem64[stack + frame.l21]
+				a2 = mem64[stack + frame.l4]
+				t0 = mem64[stack + frame.l6]
+				a3 := t0
+				t0 = mem64[stack + frame.l56]
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				t0 = mem64[stack + frame.l22]
+				if_abi win64_x64
+					mov [rsp + 40], @t0
+				elseif_arch x86_64
+					mov r9, @t0
+				elseif_arch aarch64
+					mov x5, @t0
+				end
+				invoke reserve_mesh_bin
+				t0 := r0
+				mem64[stack + frame.l57] = t0
+				// @loc glb_scene.hydro:1780
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.l57]
+					r0 := t0
+					mem64[stack + frame.dr0] = r0
+					// @loc glb_scene.hydro:1739
+					t0 = mem64[stack + frame.l44]
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 := t0
+					t0 = mem64[stack + frame.l45]
+					if t0 == t1 then
+						goto .L277
+					end
+					t0 = mem64[stack + frame.e0]
+					if t0 <=u 0 then
+						goto .L277
+					end
+					a0 = mem64[stack + frame.l45]
+					a1 = mem64[stack + frame.e0]
+					invoke vm.free
+					t0 := r0
+					mem64[stack + frame.e1] = t0
+					.L277:
+					.L276:
+					r0 = mem64[stack + frame.dr0]
+					goto .L256
+				end
+				// @loc glb_scene.hydro:1782
+				t0 = mem64[stack + frame.l21]
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l3]
+				t0 = mem64[t0 + 40]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 += t1
+				r_s1 := t0
+				// @loc glb_scene.hydro:1783
+				t0 = mem64[stack + frame.l21]
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l3]
+				t0 = mem64[t0 + 48]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.l59] = t0
+				// @loc glb_scene.hydro:1784
+				t0 = mem64[stack + frame.l21]
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l3]
+				t0 = mem64[t0 + 56]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 += t1
+				r_s4 := t0
+				// @loc glb_scene.hydro:1785
+				t0 = mem64[stack + frame.l21]
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l3]
+				t0 = mem64[t0 + 56]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.l61] = t0
+				// @loc glb_scene.hydro:1788
+				a0 := r_s1
+				t0 = mem64[stack + frame.l47]
+				a1 := t0
+				t0 = mem64[stack + frame.l8]
+				t1 = 12
+				t0 *= t1
+				a2 := t0
+				invoke smem.copy
+				t0 := r0
+				mem64[stack + frame.l62] = t0
+				// @loc glb_scene.hydro:1790
+				t0 = mem64[stack + frame.l16]
+				if t0 ~= 0 then
+					// @loc glb_scene.hydro:1791
+					r_s0 = 0
+					// @loc glb_scene.hydro:1792
+					.L278:
+					t0 = mem64[stack + frame.l6]
+					if r_s0 >=u t0 then
+						goto .L279
+					end
+					// @loc glb_scene.hydro:1793
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l63
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:1794
+					movi @t0, 4607182418800017408
+					if_arch aarch64
+						fmov d0, @t0
+					elseif_arch x86
+						movq xmm0, @t0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l64
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:1795
+					t0 := r_s0
+					t1 = mem64[stack + frame.l19]
+					if t0 <u t1 then
+						// @loc glb_scene.hydro:1796
+						t1 = mem64[stack + frame.l17]
+						t0 = mem32[t1 + r_s0 * 4]
+						mem64[stack + frame.e0] = t0
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						movi @t0, 5183643170390849588
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fneg d0, d0
+						elseif_arch x86
+							pcmpeqd xmm1, xmm1
+							psllq xmm1, 63
+							xorpd xmm0, xmm1
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						if_arch aarch64
+							fmov s1, s0
+						elseif_arch x86
+							movss xmm1, xmm0
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						if_arch aarch64
+							fcmp s0, s1
+							b.lt .L281
+						elseif_arch x86
+							ucomiss xmm0, xmm1
+							jb .L281
+						end
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						movi @t0, 5183643170390849588
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						if_arch aarch64
+							fmov s1, s0
+						elseif_arch x86
+							movss xmm1, xmm0
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						if_arch aarch64
+							fcmp s0, s1
+							b.hi .L281
+						elseif_arch x86
+							ucomiss xmm1, xmm0
+							jb .L281
+						end
+						if_arch aarch64
+							fmov d0, xzr
+						elseif_arch x86
+							xorpd xmm0, xmm0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fadd s0, s0, s1
+						elseif_arch x86
+							addss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov @t0:32, s0
+						elseif_arch x86
+							movd @t0:32, xmm0
+						end
+						goto .L280
+						.L281:
+						t0 = 0
+						if_arch aarch64
+							fmov d0, @t0
+							fcvt s0, d0
+							fmov @t0:32, s0
+						elseif_arch x86
+							movq xmm0, @t0
+							cvtsd2ss xmm0, xmm0
+							movd @t0:32, xmm0
+						end
+						.L280:
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l63
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc glb_scene.hydro:1797
+						t1 = mem64[stack + frame.l18]
+						t0 = mem32[t1 + r_s0 * 4]
+						mem64[stack + frame.e0] = t0
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						movi @t0, 5183643170390849588
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fneg d0, d0
+						elseif_arch x86
+							pcmpeqd xmm1, xmm1
+							psllq xmm1, 63
+							xorpd xmm0, xmm1
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						if_arch aarch64
+							fmov s1, s0
+						elseif_arch x86
+							movss xmm1, xmm0
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						if_arch aarch64
+							fcmp s0, s1
+							b.lt .L283
+						elseif_arch x86
+							ucomiss xmm0, xmm1
+							jb .L283
+						end
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						movi @t0, 5183643170390849588
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						if_arch aarch64
+							fmov s1, s0
+						elseif_arch x86
+							movss xmm1, xmm0
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						if_arch aarch64
+							fcmp s0, s1
+							b.hi .L283
+						elseif_arch x86
+							ucomiss xmm1, xmm0
+							jb .L283
+						end
+						if_arch aarch64
+							fmov d0, xzr
+						elseif_arch x86
+							xorpd xmm0, xmm0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fadd s0, s0, s1
+						elseif_arch x86
+							addss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov @t0:32, s0
+						elseif_arch x86
+							movd @t0:32, xmm0
+						end
+						goto .L282
+						.L283:
+						t0 = 0
+						if_arch aarch64
+							fmov d0, @t0
+							fcvt s0, d0
+							fmov @t0:32, s0
+						elseif_arch x86
+							movq xmm0, @t0
+							cvtsd2ss xmm0, xmm0
+							movd @t0:32, xmm0
+						end
+						.L282:
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l65
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc glb_scene.hydro:1798
+						movi @t0, 4607182418800017408
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						addr_stack @t1, frame.l65
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fsub s0, s0, s1
+						elseif_arch x86
+							subss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov @t0:32, s0
+						elseif_arch x86
+							movd @t0:32, xmm0
+						end
+						mem64[stack + frame.e0] = t0
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						movi @t0, 5183643170390849588
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fneg d0, d0
+						elseif_arch x86
+							pcmpeqd xmm1, xmm1
+							psllq xmm1, 63
+							xorpd xmm0, xmm1
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						if_arch aarch64
+							fmov s1, s0
+						elseif_arch x86
+							movss xmm1, xmm0
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						if_arch aarch64
+							fcmp s0, s1
+							b.lt .L285
+						elseif_arch x86
+							ucomiss xmm0, xmm1
+							jb .L285
+						end
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						movi @t0, 5183643170390849588
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						if_arch aarch64
+							fmov s1, s0
+						elseif_arch x86
+							movss xmm1, xmm0
+						end
+						addr_stack @t1, frame.e1
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						if_arch aarch64
+							fcmp s0, s1
+							b.hi .L285
+						elseif_arch x86
+							ucomiss xmm1, xmm0
+							jb .L285
+						end
+						if_arch aarch64
+							fmov d0, xzr
+						elseif_arch x86
+							xorpd xmm0, xmm0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						addr_stack @t1, frame.e0
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fadd s0, s0, s1
+						elseif_arch x86
+							addss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov @t0:32, s0
+						elseif_arch x86
+							movd @t0:32, xmm0
+						end
+						goto .L284
+						.L285:
+						t0 = 0
+						if_arch aarch64
+							fmov d0, @t0
+							fcvt s0, d0
+							fmov @t0:32, s0
+						elseif_arch x86
+							movq xmm0, @t0
+							cvtsd2ss xmm0, xmm0
+							movd @t0:32, xmm0
+						end
+						.L284:
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l64
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+					end
+					// @loc glb_scene.hydro:1800
+					t0 := r_s0
+					t0 <<= 1
+					r_s1 := t0
+					// @loc glb_scene.hydro:1801
+					t0 := r_s1
+					t0 <<= 2
+					t1 = mem64[stack + frame.l59]
+					t0 += t1
+					t1 := t0
+					t0 = mem64[stack + frame.l63]
+					mem32[t1] = t0
+					// @loc glb_scene.hydro:1802
+					t0 := r_s1
+					t0 += 1
+					t0 <<= 2
+					t1 = mem64[stack + frame.l59]
+					t0 += t1
+					t1 := t0
+					t0 = mem64[stack + frame.l64]
+					mem32[t1] = t0
+					// @loc glb_scene.hydro:1803
+					r_s0:32 += 1
+					goto .L278
+					.L279:
+				end
+				// @loc glb_scene.hydro:1807
+				t0 = mem64[stack + frame.l3]
+				t0 = mem32[t0 + 8]
+				if t0 ~= 0 then
+					// @loc glb_scene.hydro:1808
+					r_s2 = 0
+					// @loc glb_scene.hydro:1809
+					.L286:
+					t0 = mem64[stack + frame.l7]
+					if r_s2 >=u t0 then
+						goto .L287
+					end
+					// @loc glb_scene.hydro:1810
+					t0 := r_s2
+					t1 = 3
+					t0 *= t1
+					r_s1 := t0
+					// @loc glb_scene.hydro:1811
+					t0 := r_s1
+					t0 <<= 1
+					t1 := r_s4
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t1 = mem64[stack + frame.l13]
+					t0 = mem32[t1 + r_s2 * 4]
+					t0 = zext16(t0)
+					t1 = mem64[stack + frame.e0]
+					mem16[t1] = t0
+					// @loc glb_scene.hydro:1812
+					t0 := r_s1
+					t0 += 1
+					t0 <<= 1
+					t1 := r_s4
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t1 = mem64[stack + frame.l14]
+					t0 = mem32[t1 + r_s2 * 4]
+					t0 = zext16(t0)
+					t1 = mem64[stack + frame.e0]
+					mem16[t1] = t0
+					// @loc glb_scene.hydro:1813
+					t0 := r_s1
+					t0 += 2
+					t0 <<= 1
+					t1 := r_s4
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t1 = mem64[stack + frame.l15]
+					t0 = mem32[t1 + r_s2 * 4]
+					t0 = zext16(t0)
+					t1 = mem64[stack + frame.e0]
+					mem16[t1] = t0
+					// @loc glb_scene.hydro:1814
+					r_s2:32 += 1
+					goto .L286
+					.L287:
+				else
+					// @loc glb_scene.hydro:1817
+					r_s2 = 0
+					// @loc glb_scene.hydro:1818
+					.L288:
+					t0 = mem64[stack + frame.l7]
+					if r_s2 >=u t0 then
+						goto .L289
+					end
+					// @loc glb_scene.hydro:1819
+					t0 := r_s2
+					t1 = 3
+					t0 *= t1
+					r_s1 := t0
+					// @loc glb_scene.hydro:1820
+					t0 := r_s1
+					t0 <<= 2
+					t1 = mem64[stack + frame.l61]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t1 = mem64[stack + frame.l13]
+					t0 = mem32[t1 + r_s2 * 4]
+					t1 = mem64[stack + frame.e0]
+					mem32[t1] = t0
+					// @loc glb_scene.hydro:1821
+					t0 := r_s1
+					t0 += 1
+					t0 <<= 2
+					t1 = mem64[stack + frame.l61]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t1 = mem64[stack + frame.l14]
+					t0 = mem32[t1 + r_s2 * 4]
+					t1 = mem64[stack + frame.e0]
+					mem32[t1] = t0
+					// @loc glb_scene.hydro:1822
+					t0 := r_s1
+					t0 += 2
+					t0 <<= 2
+					t1 = mem64[stack + frame.l61]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t1 = mem64[stack + frame.l15]
+					t0 = mem32[t1 + r_s2 * 4]
+					t1 = mem64[stack + frame.e0]
+					mem32[t1] = t0
+					// @loc glb_scene.hydro:1823
+					r_s2:32 += 1
+					goto .L288
+					.L289:
+				end
+				// @loc glb_scene.hydro:1827
+				t0 = mem64[stack + frame.l3]
+				t0 += 112
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l25]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:1828
+				t0 = mem64[stack + frame.l3]
+				t0 += 120
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l26]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:1829
+				t0 = mem64[stack + frame.l3]
+				t0 += 128
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l27]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:1830
+				t0 = mem64[stack + frame.l3]
+				t0 += 136
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l28]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:1831
+				t0 = mem64[stack + frame.l3]
+				t0 += 144
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l29]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:1832
+				t0 = mem64[stack + frame.l3]
+				t0 += 152
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l30]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:1833
+				r0 = 0
+				mem64[stack + frame.dr0] = r0
+				// @loc glb_scene.hydro:1739
+				t0 = mem64[stack + frame.l44]
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 := t0
+				t0 = mem64[stack + frame.l45]
+				if t0 == t1 then
+					goto .L291
+				end
+				t0 = mem64[stack + frame.e0]
+				if t0 <=u 0 then
+					goto .L291
+				end
+				a0 = mem64[stack + frame.l45]
+				a1 = mem64[stack + frame.e0]
+				invoke vm.free
+				t0 := r0
+				mem64[stack + frame.e1] = t0
+				.L291:
+				.L290:
+				r0 = mem64[stack + frame.dr0]
+				goto .L256
+			end
+			// @loc glb_scene.hydro:1837
+			t0 = 0
+			mem64[stack + frame.l69] = t0
+			// @loc glb_scene.hydro:1838
+			t0 = mem64[stack + frame.l8]
+			t0 <<= 2
+			t0 += 7
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s1 := t0
+			// @loc glb_scene.hydro:1839
+			t0 = mem64[stack + frame.l8]
+			t0 <<= 2
+			t0 += 7
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			t1 := t0
+			t0 := r_s1
+			t0 += t1
+			r_s4 := t0
+			// @loc glb_scene.hydro:1840
+			t0 = mem64[stack + frame.l8]
+			t0 += 1
+			t0 <<= 3
+			t1 := t0
+			t0 := r_s4
+			t0 += t1
+			mem64[stack + frame.l72] = t0
+			// @loc glb_scene.hydro:1841
+			t0 = mem64[stack + frame.l8]
+			t0 <<= 3
+			t1 := t0
+			t0 = mem64[stack + frame.l72]
+			t0 += t1
+			mem64[stack + frame.l73] = t0
+			// @loc glb_scene.hydro:1842
+			t0 = mem64[stack + frame.l9]
+			t1 = 12
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.l73]
+			t0 += t1
+			t0 += 16
+			mem64[stack + frame.l74] = t0
+			// @loc glb_scene.hydro:1843
+			t0 = 0
+			mem64[stack + frame.l75] = t0
+			// @loc glb_scene.hydro:1844
+			t0 = mem64[stack + frame.l74]
+			a0 := t0
+			addr_stack @t0, frame.l75
+			a1 := t0
+			invoke alloc_dyn
+			t0 := r0
+			mem64[stack + frame.l76] = t0
+			// @loc glb_scene.hydro:1845
+			t0 = 0
+			t1 := t0
+			t0 = mem64[stack + frame.l76]
+			if t0 == t1 then
+				movi @t0, 18446744073709551615
+				r0 := t0
+				mem64[stack + frame.dr0] = r0
+				// @loc glb_scene.hydro:1739
+				t0 = mem64[stack + frame.l44]
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 := t0
+				t0 = mem64[stack + frame.l45]
+				if t0 == t1 then
+					goto .L293
+				end
+				t0 = mem64[stack + frame.e0]
+				if t0 <=u 0 then
+					goto .L293
+				end
+				a0 = mem64[stack + frame.l45]
+				a1 = mem64[stack + frame.e0]
+				invoke vm.free
+				t0 := r0
+				mem64[stack + frame.e1] = t0
+				.L293:
+				.L292:
+				r0 = mem64[stack + frame.dr0]
+				goto .L256
+			end
+			// @loc glb_scene.hydro:1848
+			t0 = mem64[stack + frame.l76]
+			t1 = mem64[stack + frame.l69]
+			t0 += t1
+			mem64[stack + frame.l77] = t0
+			// @loc glb_scene.hydro:1849
+			t0 = mem64[stack + frame.l76]
+			t0 += r_s1
+			r_s1 := t0
+			// @loc glb_scene.hydro:1850
+			t0 = mem64[stack + frame.l76]
+			t0 += r_s4
+			mem64[stack + frame.l79] = t0
+			// @loc glb_scene.hydro:1851
+			t0 = mem64[stack + frame.l76]
+			t1 = mem64[stack + frame.l72]
+			t0 += t1
+			r_s4 := t0
+			// @loc glb_scene.hydro:1852
+			t0 = mem64[stack + frame.l76]
+			t1 = mem64[stack + frame.l73]
+			t0 += t1
+			mem64[stack + frame.l81] = t0
+			// @loc glb_scene.hydro:1855
+			t0 = 0
+			mem64[stack + frame.l82] = t0
+			// @loc glb_scene.hydro:1856
+			r_s0 = 0
+			// @loc glb_scene.hydro:1857
+			.L294:
+			t0 = mem64[stack + frame.l6]
+			if r_s0 >=u t0 then
+				goto .L295
+			end
+			// @loc glb_scene.hydro:1858
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + r_s0]
+			if t0 == 0 then
+				// @loc glb_scene.hydro:1859
+				t0 = mem64[stack + frame.l82]
+				t1 = mem64[stack + frame.l77]
+				mem32[t1 + r_s0 * 4] = t0
+				// @loc glb_scene.hydro:1860
+				t0 = mem64[stack + frame.l82]
+				t0:32 += 1
+				mem64[stack + frame.l82] = t0
+			else
+				// @loc glb_scene.hydro:1862
+				movi @t0, 4294967295
+				t1 = mem64[stack + frame.l77]
+				mem32[t1 + r_s0 * 4] = t0
+			end
+			// @loc glb_scene.hydro:1864
+			r_s0:32 += 1
+			goto .L294
+			.L295:
+			// @loc glb_scene.hydro:1868
+			t0 = 0
+			mem64[stack + frame.l83] = t0
+			// @loc glb_scene.hydro:1869
+			r_s2 = 0
+			// @loc glb_scene.hydro:1870
+			.L296:
+			t0 = mem64[stack + frame.l7]
+			if r_s2 >=u t0 then
+				goto .L297
+			end
+			// @loc glb_scene.hydro:1871
+			t1 = mem64[stack + frame.l13]
+			t0 = mem32[t1 + r_s2 * 4]
+			mem64[stack + frame.l84] = t0
+			// @loc glb_scene.hydro:1872
+			t1 = mem64[stack + frame.l14]
+			t0 = mem32[t1 + r_s2 * 4]
+			mem64[stack + frame.l85] = t0
+			// @loc glb_scene.hydro:1873
+			t1 = mem64[stack + frame.l15]
+			t0 = mem32[t1 + r_s2 * 4]
+			mem64[stack + frame.l86] = t0
+			// @loc glb_scene.hydro:1874
+			t0 = mem64[stack + frame.l84]
+			t0:32 := t0:32
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + t0]
+			if t0 ~= 0 then
+				// @loc glb_scene.hydro:1875
+				t0 = mem64[stack + frame.l83]
+				t0 += 1
+				mem64[stack + frame.l83] = t0
+				// @loc glb_scene.hydro:1876
+				t0 = mem64[stack + frame.l84]
+				t0 <<= 2
+				t1 := r_s1
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l84]
+				t0:32 := t0:32
+				t0 = mem32[r_s1 + t0 * 4]
+				t0:32 += 1
+				t1 = mem64[stack + frame.e0]
+				mem32[t1] = t0
+			end
+			// @loc glb_scene.hydro:1878
+			t0 = mem64[stack + frame.l85]
+			t0:32 := t0:32
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + t0]
+			if t0 ~= 0 then
+				// @loc glb_scene.hydro:1879
+				t0 = mem64[stack + frame.l83]
+				t0 += 1
+				mem64[stack + frame.l83] = t0
+				// @loc glb_scene.hydro:1880
+				t0 = mem64[stack + frame.l85]
+				t1 = mem64[stack + frame.l84]
+				if t0 ~= t1 then
+					t0 = mem64[stack + frame.l85]
+					t0 <<= 2
+					t1 := r_s1
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[stack + frame.l85]
+					t0:32 := t0:32
+					t0 = mem32[r_s1 + t0 * 4]
+					t0:32 += 1
+					t1 = mem64[stack + frame.e0]
+					mem32[t1] = t0
+				end
+			end
+			// @loc glb_scene.hydro:1882
+			t0 = mem64[stack + frame.l86]
+			t0:32 := t0:32
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + t0]
+			if t0 ~= 0 then
+				// @loc glb_scene.hydro:1883
+				t0 = mem64[stack + frame.l83]
+				t0 += 1
+				mem64[stack + frame.l83] = t0
+				// @loc glb_scene.hydro:1884
+				t0 = mem64[stack + frame.l86]
+				t1 = mem64[stack + frame.l84]
+				if t0 == t1 then
+					goto .L298
+				end
+				t0 = mem64[stack + frame.l86]
+				t1 = mem64[stack + frame.l85]
+				if t0 == t1 then
+					goto .L298
+				end
+				t0 = mem64[stack + frame.l86]
+				t0 <<= 2
+				t1 := r_s1
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l86]
+				t0:32 := t0:32
+				t0 = mem32[r_s1 + t0 * 4]
+				t0:32 += 1
+				t1 = mem64[stack + frame.e0]
+				mem32[t1] = t0
+				.L298:
+			end
+			// @loc glb_scene.hydro:1886
+			r_s2:32 += 1
+			goto .L296
+			.L297:
+			// @loc glb_scene.hydro:1890
+			t0 = 0
+			t0 <<= 3
+			t1 = mem64[stack + frame.l79]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1891
+			r_s0 = 0
+			// @loc glb_scene.hydro:1892
+			.L299:
+			t0 = mem64[stack + frame.l6]
+			if r_s0 >=u t0 then
+				goto .L300
+			end
+			// @loc glb_scene.hydro:1893
+			t0 = mem32[r_s1 + r_s0 * 4]
+			mem64[stack + frame.l87] = t0
+			// @loc glb_scene.hydro:1894
+			t0 := r_s0
+			t0 += 1
+			t0 <<= 3
+			t1 = mem64[stack + frame.l79]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 = mem64[stack + frame.l79]
+			t0 = mem64[t1 + t0 * 8]
+			t1 = mem64[stack + frame.l87]
+			t0 += t1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:1895
+			t0 := r_s0
+			t1 = mem64[stack + frame.l79]
+			t0 = mem64[t1 + t0 * 8]
+			mem64[r_s4 + r_s0 * 8] = t0
+			// @loc glb_scene.hydro:1896
+			r_s0:32 += 1
+			goto .L299
+			.L300:
+			// @loc glb_scene.hydro:1900
+			r_s2 = 0
+			// @loc glb_scene.hydro:1901
+			.L301:
+			t0 = mem64[stack + frame.l7]
+			if r_s2 >=u t0 then
+				goto .L302
+			end
+			// @loc glb_scene.hydro:1902
+			t1 = mem64[stack + frame.l13]
+			t0 = mem32[t1 + r_s2 * 4]
+			r_s1 := t0
+			// @loc glb_scene.hydro:1903
+			t1 = mem64[stack + frame.l14]
+			t0 = mem32[t1 + r_s2 * 4]
+			mem64[stack + frame.l89] = t0
+			// @loc glb_scene.hydro:1904
+			t1 = mem64[stack + frame.l15]
+			t0 = mem32[t1 + r_s2 * 4]
+			mem64[stack + frame.l90] = t0
+			// @loc glb_scene.hydro:1905
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + r_s1]
+			if t0 ~= 0 then
+				// @loc glb_scene.hydro:1906
+				t0 = mem64[r_s4 + r_s1 * 8]
+				mem64[stack + frame.l91] = t0
+				// @loc glb_scene.hydro:1907
+				t0 <<= 2
+				t1 = mem64[stack + frame.l81]
+				t0 += t1
+				t1 := t0
+				t0 := r_s2
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:1908
+				t0 = mem64[stack + frame.l91]
+				t0 += 1
+				mem64[r_s4 + r_s1 * 8] = t0
+			end
+			// @loc glb_scene.hydro:1910
+			t0 = mem64[stack + frame.l89]
+			t0:32 := t0:32
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + t0]
+			if t0 == 0 then
+				goto .L303
+			end
+			t0 = mem64[stack + frame.l89]
+			if t0 == r_s1 then
+				goto .L303
+			end
+			// @loc glb_scene.hydro:1911
+			t0 = mem64[stack + frame.l89]
+			t0:32 := t0:32
+			t0 = mem64[r_s4 + t0 * 8]
+			mem64[stack + frame.l92] = t0
+			// @loc glb_scene.hydro:1912
+			t0 <<= 2
+			t1 = mem64[stack + frame.l81]
+			t0 += t1
+			t1 := t0
+			t0 := r_s2
+			mem32[t1] = t0
+			// @loc glb_scene.hydro:1913
+			t0 = mem64[stack + frame.l89]
+			t0 <<= 3
+			t1 := r_s4
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l92]
+			t0 += 1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			.L303:
+			// @loc glb_scene.hydro:1915
+			t0 = mem64[stack + frame.l90]
+			t0:32 := t0:32
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + t0]
+			if t0 == 0 then
+				goto .L304
+			end
+			t0 = mem64[stack + frame.l90]
+			if t0 == r_s1 then
+				goto .L304
+			end
+			t0 = mem64[stack + frame.l90]
+			t1 = mem64[stack + frame.l89]
+			if t0 == t1 then
+				goto .L304
+			end
+			// @loc glb_scene.hydro:1916
+			t0 = mem64[stack + frame.l90]
+			t0:32 := t0:32
+			t0 = mem64[r_s4 + t0 * 8]
+			r_s1 := t0
+			// @loc glb_scene.hydro:1917
+			t0 := r_s1
+			t0 <<= 2
+			t1 = mem64[stack + frame.l81]
+			t0 += t1
+			t1 := t0
+			t0 := r_s2
+			mem32[t1] = t0
+			// @loc glb_scene.hydro:1918
+			t0 = mem64[stack + frame.l90]
+			t0 <<= 3
+			t1 := r_s4
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t0 += 1
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			.L304:
+			// @loc glb_scene.hydro:1920
+			r_s2:32 += 1
+			goto .L301
+			.L302:
+			// @loc glb_scene.hydro:1923
+			t0 = mem64[stack + frame.l82]
+			t1 = mem64[stack + frame.l83]
+			t0 += t1
+			r_s1 := t0
+			// @loc glb_scene.hydro:1924
+			a0 = mem64[stack + frame.l3]
+			a1 = mem64[stack + frame.l21]
+			a2 = mem64[stack + frame.l4]
+			a3 := r_s1
+			t0 = mem64[stack + frame.l56]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			t0 = mem64[stack + frame.l22]
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke reserve_mesh_bin
+			t0 := r0
+			mem64[stack + frame.l95] = t0
+			// @loc glb_scene.hydro:1925
+			if t0 ~= 0 then
+				t0 = mem64[stack + frame.l95]
+				r0 := t0
+				mem64[stack + frame.dr0] = r0
+				// @loc glb_scene.hydro:1846
+				t0 = mem64[stack + frame.l75]
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 := t0
+				t0 = mem64[stack + frame.l76]
+				if t0 == t1 then
+					goto .L306
+				end
+				t0 = mem64[stack + frame.e0]
+				if t0 <=u 0 then
+					goto .L306
+				end
+				a0 = mem64[stack + frame.l76]
+				a1 = mem64[stack + frame.e0]
+				invoke vm.free
+				t0 := r0
+				mem64[stack + frame.e1] = t0
+				.L306:
+				.L305:
+				// @loc glb_scene.hydro:1739
+				t0 = mem64[stack + frame.l44]
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 := t0
+				t0 = mem64[stack + frame.l45]
+				if t0 == t1 then
+					goto .L308
+				end
+				t0 = mem64[stack + frame.e0]
+				if t0 <=u 0 then
+					goto .L308
+				end
+				a0 = mem64[stack + frame.l45]
+				a1 = mem64[stack + frame.e0]
+				invoke vm.free
+				t0 := r0
+				mem64[stack + frame.e1] = t0
+				.L308:
+				.L307:
+				r0 = mem64[stack + frame.dr0]
+				goto .L256
+			end
+			// @loc glb_scene.hydro:1927
+			t0 = mem64[stack + frame.l21]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 = mem64[t0 + 32]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.l96] = t0
+			// @loc glb_scene.hydro:1928
+			t0 = mem64[stack + frame.l21]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 = mem64[t0 + 40]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.l97] = t0
+			// @loc glb_scene.hydro:1929
+			t0 = mem64[stack + frame.l21]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 = mem64[t0 + 48]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.l98] = t0
+			// @loc glb_scene.hydro:1930
+			t0 = mem64[stack + frame.l21]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 = mem64[t0 + 56]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.l99] = t0
+			// @loc glb_scene.hydro:1931
+			t0 = mem64[stack + frame.l21]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 = mem64[t0 + 56]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.l100] = t0
+			// @loc glb_scene.hydro:1933
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l101
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1934
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l102
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1935
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l103
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1936
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l104
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1937
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l105
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1938
+			movi @t0, 5183643170390849588
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l106
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1941
+			r_s0 = 0
+			// @loc glb_scene.hydro:1942
+			.L309:
+			t0 = mem64[stack + frame.l6]
+			if r_s0 >=u t0 then
+				goto .L310
+			end
+			// @loc glb_scene.hydro:1943
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + r_s0]
+			if t0 == 0 then
+				// @loc glb_scene.hydro:1944
+				t1 = mem64[stack + frame.l77]
+				t0 = mem32[t1 + r_s0 * 4]
+				mem64[stack + frame.l107] = t0
+				// @loc glb_scene.hydro:1945
+				t1 = mem64[stack + frame.l10]
+				t0 = mem64[t1 + r_s0 * 8]
+				mem64[stack + frame.e0] = t0
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.e2
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				movi @t0, 5183643170390849588
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fneg d0, d0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					psllq xmm1, 63
+					xorpd xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov d1, d0
+				elseif_arch x86
+					movsd xmm1, xmm0
+				end
+				addr_stack @t1, frame.e2
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				if_arch aarch64
+					fcmp d0, d1
+					b.lt .L312
+				elseif_arch x86
+					ucomisd xmm0, xmm1
+					jb .L312
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				movi @t0, 5183643170390849588
+				if_arch aarch64
+					fmov d1, @t0
+				elseif_arch x86
+					movq xmm1, @t0
+				end
+				if_arch aarch64
+					fcmp d0, d1
+					b.hi .L312
+				elseif_arch x86
+					ucomisd xmm1, xmm0
+					jb .L312
+				end
+				t0 = mem64[stack + frame.e0]
+				if_arch aarch64
+					fmov d0, @t0
+					fcvt s0, d0
+					fmov @t0:32, s0
+				elseif_arch x86
+					movq xmm0, @t0
+					cvtsd2ss xmm0, xmm0
+					movd @t0:32, xmm0
+				end
+				mem64[stack + frame.e1] = t0
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.e1
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fadd s0, s0, s1
+				elseif_arch x86
+					addss xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov @t0:32, s0
+				elseif_arch x86
+					movd @t0:32, xmm0
+				end
+				goto .L311
+				.L312:
+				t0 = 0
+				if_arch aarch64
+					fmov d0, @t0
+					fcvt s0, d0
+					fmov @t0:32, s0
+				elseif_arch x86
+					movq xmm0, @t0
+					cvtsd2ss xmm0, xmm0
+					movd @t0:32, xmm0
+				end
+				.L311:
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l108
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:1946
+				t1 = mem64[stack + frame.l12]
+				t0 = mem64[t1 + r_s0 * 8]
+				mem64[stack + frame.e0] = t0
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				addr_stack @t1, frame.e2
+				if_arch aarch64
+					str d0, [@t1]
+				elseif_arch x86
+					movsd [@t1], xmm0
+				end
+				movi @t0, 5183643170390849588
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fneg d0, d0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					psllq xmm1, 63
+					xorpd xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov d1, d0
+				elseif_arch x86
+					movsd xmm1, xmm0
+				end
+				addr_stack @t1, frame.e2
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				if_arch aarch64
+					fcmp d0, d1
+					b.lt .L314
+				elseif_arch x86
+					ucomisd xmm0, xmm1
+					jb .L314
+				end
+				addr_stack @t1, frame.e0
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				movi @t0, 5183643170390849588
+				if_arch aarch64
+					fmov d1, @t0
+				elseif_arch x86
+					movq xmm1, @t0
+				end
+				if_arch aarch64
+					fcmp d0, d1
+					b.hi .L314
+				elseif_arch x86
+					ucomisd xmm1, xmm0
+					jb .L314
+				end
+				t0 = mem64[stack + frame.e0]
+				if_arch aarch64
+					fmov d0, @t0
+					fcvt s0, d0
+					fmov @t0:32, s0
+				elseif_arch x86
+					movq xmm0, @t0
+					cvtsd2ss xmm0, xmm0
+					movd @t0:32, xmm0
+				end
+				mem64[stack + frame.e1] = t0
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.e1
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fadd s0, s0, s1
+				elseif_arch x86
+					addss xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov @t0:32, s0
+				elseif_arch x86
+					movd @t0:32, xmm0
+				end
+				goto .L313
+				.L314:
+				t0 = 0
+				if_arch aarch64
+					fmov d0, @t0
+					fcvt s0, d0
+					fmov @t0:32, s0
+				elseif_arch x86
+					movq xmm0, @t0
+					cvtsd2ss xmm0, xmm0
+					movd @t0:32, xmm0
+				end
+				.L313:
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l109
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:1947
+				t1 = mem64[stack + frame.l11]
+				if_arch aarch64
+					ldr d0, [@t1, @r_s0, lsl #3]
+				elseif_arch x86
+					movsd xmm0, [@t1 + @r_s0 * 8]
+				end
+				if_arch aarch64
+					fmov d1, xzr
+				elseif_arch x86
+					xorpd xmm1, xmm1
+				end
+				if_arch aarch64
+					fsub d0, d1, d0
+				elseif_arch x86
+					subsd xmm1, xmm0
+					movsd xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov @t0, d0
+				elseif_arch x86
+					movq @t0, xmm0
+				end
+				a0 := t0
+				invoke safe_f32
+				t0 := r0
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l110
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:1948
+				t0 = mem64[stack + frame.l107]
+				t1 = 3
+				t0 *= t1
+				r_s1 := t0
+				// @loc glb_scene.hydro:1949
+				t0 := r_s1
+				t0 <<= 2
+				t1 = mem64[stack + frame.l96]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l108]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:1950
+				t0 := r_s1
+				t0 += 1
+				t0 <<= 2
+				t1 = mem64[stack + frame.l96]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l109]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:1951
+				t0 := r_s1
+				t0 += 2
+				t0 <<= 2
+				t1 = mem64[stack + frame.l96]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l110]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:1952
+				addr_stack @t1, frame.l108
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l101
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L315
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L315
+				end
+				addr_stack @t1, frame.l108
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l101
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L315:
+				// @loc glb_scene.hydro:1953
+				addr_stack @t1, frame.l109
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l102
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L316
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L316
+				end
+				addr_stack @t1, frame.l109
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l102
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L316:
+				// @loc glb_scene.hydro:1954
+				addr_stack @t1, frame.l110
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l103
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L317
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L317
+				end
+				addr_stack @t1, frame.l110
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l103
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L317:
+				// @loc glb_scene.hydro:1955
+				addr_stack @t1, frame.l108
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l104
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L318
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L318
+				end
+				addr_stack @t1, frame.l108
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l104
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L318:
+				// @loc glb_scene.hydro:1956
+				addr_stack @t1, frame.l109
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l105
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L319
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L319
+				end
+				addr_stack @t1, frame.l109
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l105
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L319:
+				// @loc glb_scene.hydro:1957
+				addr_stack @t1, frame.l110
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l106
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L320
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L320
+				end
+				addr_stack @t1, frame.l110
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l106
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L320:
+				// @loc glb_scene.hydro:1959
+				t0 := r_s0
+				t1 = 3
+				t0 *= t1
+				r_s4 := t0
+				// @loc glb_scene.hydro:1960
+				t0 := r_s1
+				t0 <<= 2
+				t1 = mem64[stack + frame.l97]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 := r_s4
+				t1 = mem64[stack + frame.l47]
+				t0 = mem32[t1 + t0 * 4]
+				t1 = mem64[stack + frame.e0]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:1961
+				t0 := r_s1
+				t0 += 1
+				t0 <<= 2
+				t1 = mem64[stack + frame.l97]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 := r_s4
+				t0 += 1
+				t1 = mem64[stack + frame.l47]
+				t0 = mem32[t1 + t0 * 4]
+				t1 = mem64[stack + frame.e0]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:1962
+				t0 := r_s1
+				t0 += 2
+				t0 <<= 2
+				t1 = mem64[stack + frame.l97]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 := r_s4
+				t0 += 2
+				t1 = mem64[stack + frame.l47]
+				t0 = mem32[t1 + t0 * 4]
+				t1 = mem64[stack + frame.e0]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:1964
+				t0 = mem64[stack + frame.l16]
+				if t0 ~= 0 then
+					// @loc glb_scene.hydro:1965
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l113
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:1966
+					movi @t0, 4607182418800017408
+					if_arch aarch64
+						fmov d0, @t0
+					elseif_arch x86
+						movq xmm0, @t0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l114
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:1967
+					t0 := r_s0
+					t1 = mem64[stack + frame.l19]
+					if t0 <u t1 then
+						// @loc glb_scene.hydro:1968
+						t1 = mem64[stack + frame.l17]
+						t0 = mem32[t1 + r_s0 * 4]
+						a0 := t0
+						invoke safe_f32_from_f32
+						t0 := r0
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l113
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc glb_scene.hydro:1969
+						t1 = mem64[stack + frame.l18]
+						t0 = mem32[t1 + r_s0 * 4]
+						a0 := t0
+						invoke safe_f32_from_f32
+						t0 := r0
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l115
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc glb_scene.hydro:1970
+						movi @t0, 4607182418800017408
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						addr_stack @t1, frame.l115
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fsub s0, s0, s1
+						elseif_arch x86
+							subss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov @t0:32, s0
+						elseif_arch x86
+							movd @t0:32, xmm0
+						end
+						a0 := t0
+						invoke safe_f32_from_f32
+						t0 := r0
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l114
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+					end
+					// @loc glb_scene.hydro:1972
+					t0 = mem64[stack + frame.l107]
+					t0 <<= 1
+					r_s1 := t0
+					// @loc glb_scene.hydro:1973
+					t0 := r_s1
+					t0 <<= 2
+					t1 = mem64[stack + frame.l98]
+					t0 += t1
+					t1 := t0
+					t0 = mem64[stack + frame.l113]
+					mem32[t1] = t0
+					// @loc glb_scene.hydro:1974
+					t0 := r_s1
+					t0 += 1
+					t0 <<= 2
+					t1 = mem64[stack + frame.l98]
+					t0 += t1
+					t1 := t0
+					t0 = mem64[stack + frame.l114]
+					mem32[t1] = t0
+				end
+			end
+			// @loc glb_scene.hydro:1977
+			r_s0:32 += 1
+			goto .L309
+			.L310:
+			// @loc glb_scene.hydro:1981
+			addr_stack @t1, frame.l52
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 4580687790476533049
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
+			a0 := t0
+			invoke f64_cos
+			t0 := r0
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l117
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1982
+			addr_stack @t1, frame.l117
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.le .L321
+			elseif_arch x86
+				ucomisd xmm0, xmm1
+				jbe .L321
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			addr_stack @t1, frame.l117
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L321:
+			// @loc glb_scene.hydro:1983
+			addr_stack @t1, frame.l117
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp d0, d1
+				b.pl .L322
+			elseif_arch x86
+				ucomisd xmm1, xmm0
+				jbe .L322
+			end
+			movi @t0, 4607182418800017408
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fneg d0, d0
+			elseif_arch x86
+				pcmpeqd xmm1, xmm1
+				psllq xmm1, 63
+				xorpd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l117
+			if_arch aarch64
+				str d0, [@t1]
+			elseif_arch x86
+				movsd [@t1], xmm0
+			end
+			.L322:
+			// @loc glb_scene.hydro:1984
+			addr_stack @t1, frame.l117
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcvt s0, d0
+			elseif_arch x86
+				cvtsd2ss xmm0, xmm0
+			end
+			addr_stack @t1, frame.l118
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1986
+			t0 = mem64[stack + frame.l82]
+			mem64[stack + frame.l119] = t0
+			// @loc glb_scene.hydro:1987
+			t0 = mem64[stack + frame.l3]
+			t0 = mem32[t0 + 8]
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ne
+			elseif_arch x86
+				cmp @t0, @t1
+				setne r10b
+				movzx @t0:32, r10b
+			end
+			mem64[stack + frame.l120] = t0
+			// @loc glb_scene.hydro:1988
+			r_s2 = 0
+			// @loc glb_scene.hydro:1989
+			.L323:
+			t0 = mem64[stack + frame.l7]
+			if r_s2 >=u t0 then
+				goto .L324
+			end
+			// @loc glb_scene.hydro:1990
+			t1 = mem64[stack + frame.l13]
+			t0 = mem32[t1 + r_s2 * 4]
+			mem64[stack + frame.l121] = t0
+			// @loc glb_scene.hydro:1991
+			t1 = mem64[stack + frame.l14]
+			t0 = mem32[t1 + r_s2 * 4]
+			mem64[stack + frame.l122] = t0
+			// @loc glb_scene.hydro:1992
+			t1 = mem64[stack + frame.l15]
+			t0 = mem32[t1 + r_s2 * 4]
+			mem64[stack + frame.l123] = t0
+			// @loc glb_scene.hydro:1993
+			t0 := r_s2
+			t1 = 3
+			t0 *= t1
+			r_s0 := t0
+			// @loc glb_scene.hydro:1994
+			t0 := r_s0
+			if_arch aarch64
+				ldr s0, [@r_s3, @t0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@r_s3 + @t0 * 4]
+			end
+			addr_stack @t1, frame.l125
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1995
+			t0 := r_s0
+			t0 += 1
+			if_arch aarch64
+				ldr s0, [@r_s3, @t0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@r_s3 + @t0 * 4]
+			end
+			addr_stack @t1, frame.l126
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1996
+			t0 := r_s0
+			t0 += 2
+			if_arch aarch64
+				ldr s0, [@r_s3, @t0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@r_s3 + @t0 * 4]
+			end
+			addr_stack @t1, frame.l127
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc glb_scene.hydro:1997
+			addr_stack @t1, frame.l125
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l125
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			addr_stack @t1, frame.l126
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l126
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			addr_stack @t1, frame.l127
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l127
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			if_arch aarch64
+				fmov @t0:32, s0
+			elseif_arch x86
+				movd @t0:32, xmm0
+			end
+			mem64[stack + frame.e0] = t0
+			movi @t0, 4598175219545276416
+			if_arch aarch64
+				fmov d0, @t0
+				fcvt s0, d0
+				fmov @t0:32, s0
+			elseif_arch x86
+				movq xmm0, @t0
+				cvtsd2ss xmm0, xmm0
+				movd @t0:32, xmm0
+			end
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if_arch aarch64
+				fmov s0, @t0:32
+				fmov s1, @t1:32
+				fcmp s0, s1
+				cset @t0:32, gt
+			elseif_arch x86
+				movd xmm0, @t0:32
+				movd xmm1, @t1:32
+				ucomiss xmm0, xmm1
+				seta r10b
+				movzx @t0:32, r10b
+			end
+			mem64[stack + frame.l128] = t0
+			// @loc glb_scene.hydro:1998
+			t0 := r_s2
+			t1 = 3
+			t0 *= t1
+			mem64[stack + frame.l129] = t0
+			// @loc glb_scene.hydro:2000
+			t0 = 0
+			mem64[stack + frame.l130] = t0
+			// @loc glb_scene.hydro:2001
+			.L325:
+			t0 = mem64[stack + frame.l130]
+			if t0 >=u 3 then
+				goto .L326
+			end
+			// @loc glb_scene.hydro:2002
+			r_s1 = mem64[stack + frame.l121]
+			// @loc glb_scene.hydro:2003
+			t0 = mem64[stack + frame.l130]
+			if t0 == 1 then
+				r_s1 = mem64[stack + frame.l122]
+			else
+				// @loc glb_scene.hydro:2004
+				t0 = mem64[stack + frame.l130]
+				if t0 == 2 then
+					r_s1 = mem64[stack + frame.l123]
+				end
+			end
+			// @loc glb_scene.hydro:2006
+			t0 = 0
+			mem64[stack + frame.l132] = t0
+			// @loc glb_scene.hydro:2007
+			t1 = mem64[stack + frame.l48]
+			t0 = mem8[t1 + r_s1]
+			if t0 == 0 then
+				// @loc glb_scene.hydro:2008
+				t1 = mem64[stack + frame.l77]
+				t0 = mem32[t1 + r_s1 * 4]
+				mem64[stack + frame.l132] = t0
+			else
+				// @loc glb_scene.hydro:2010
+				t0 = mem64[stack + frame.l119]
+				mem64[stack + frame.l132] = t0
+				// @loc glb_scene.hydro:2011
+				t0 = mem64[stack + frame.l119]
+				t0:32 += 1
+				mem64[stack + frame.l119] = t0
+				// @loc glb_scene.hydro:2012
+				t0 = mem64[stack + frame.l132]
+				r_s0 := t0
+				// @loc glb_scene.hydro:2013
+				t0 := r_s0
+				t1 = 3
+				t0 *= t1
+				mem64[stack + frame.l134] = t0
+				// @loc glb_scene.hydro:2015
+				t1 = mem64[stack + frame.l10]
+				t0 = mem64[t1 + r_s1 * 8]
+				a0 := t0
+				invoke safe_f32
+				t0 := r0
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l135
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2016
+				t1 = mem64[stack + frame.l12]
+				t0 = mem64[t1 + r_s1 * 8]
+				a0 := t0
+				invoke safe_f32
+				t0 := r0
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l136
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2017
+				t1 = mem64[stack + frame.l11]
+				if_arch aarch64
+					ldr d0, [@t1, @r_s1, lsl #3]
+				elseif_arch x86
+					movsd xmm0, [@t1 + @r_s1 * 8]
+				end
+				if_arch aarch64
+					fmov d1, xzr
+				elseif_arch x86
+					xorpd xmm1, xmm1
+				end
+				if_arch aarch64
+					fsub d0, d1, d0
+				elseif_arch x86
+					subsd xmm1, xmm0
+					movsd xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov @t0, d0
+				elseif_arch x86
+					movq @t0, xmm0
+				end
+				a0 := t0
+				invoke safe_f32
+				t0 := r0
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l137
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2018
+				t0 = mem64[stack + frame.l134]
+				t0 <<= 2
+				t1 = mem64[stack + frame.l96]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l135]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:2019
+				t0 = mem64[stack + frame.l134]
+				t0 += 1
+				t0 <<= 2
+				t1 = mem64[stack + frame.l96]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l136]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:2020
+				t0 = mem64[stack + frame.l134]
+				t0 += 2
+				t0 <<= 2
+				t1 = mem64[stack + frame.l96]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l137]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:2021
+				addr_stack @t1, frame.l135
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l101
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L327
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L327
+				end
+				addr_stack @t1, frame.l135
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l101
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L327:
+				// @loc glb_scene.hydro:2022
+				addr_stack @t1, frame.l136
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l102
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L328
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L328
+				end
+				addr_stack @t1, frame.l136
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l102
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L328:
+				// @loc glb_scene.hydro:2023
+				addr_stack @t1, frame.l137
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l103
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L329
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L329
+				end
+				addr_stack @t1, frame.l137
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l103
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L329:
+				// @loc glb_scene.hydro:2024
+				addr_stack @t1, frame.l135
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l104
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L330
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L330
+				end
+				addr_stack @t1, frame.l135
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l104
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L330:
+				// @loc glb_scene.hydro:2025
+				addr_stack @t1, frame.l136
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l105
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L331
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L331
+				end
+				addr_stack @t1, frame.l136
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l105
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L331:
+				// @loc glb_scene.hydro:2026
+				addr_stack @t1, frame.l137
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l106
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L332
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L332
+				end
+				addr_stack @t1, frame.l137
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l106
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L332:
+				// @loc glb_scene.hydro:2028
+				t0 = mem64[stack + frame.l16]
+				if t0 ~= 0 then
+					// @loc glb_scene.hydro:2029
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l138
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2030
+					movi @t0, 4607182418800017408
+					if_arch aarch64
+						fmov d0, @t0
+					elseif_arch x86
+						movq xmm0, @t0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l139
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2031
+					t0 := r_s1
+					t1 = mem64[stack + frame.l19]
+					if t0 <u t1 then
+						// @loc glb_scene.hydro:2032
+						t1 = mem64[stack + frame.l17]
+						t0 = mem32[t1 + r_s1 * 4]
+						a0 := t0
+						invoke safe_f32_from_f32
+						t0 := r0
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l138
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc glb_scene.hydro:2033
+						t1 = mem64[stack + frame.l18]
+						t0 = mem32[t1 + r_s1 * 4]
+						a0 := t0
+						invoke safe_f32_from_f32
+						t0 := r0
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l140
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc glb_scene.hydro:2034
+						movi @t0, 4607182418800017408
+						if_arch aarch64
+							fmov d0, @t0
+						elseif_arch x86
+							movq xmm0, @t0
+						end
+						if_arch aarch64
+							fcvt s0, d0
+						elseif_arch x86
+							cvtsd2ss xmm0, xmm0
+						end
+						addr_stack @t1, frame.l140
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fsub s0, s0, s1
+						elseif_arch x86
+							subss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov @t0:32, s0
+						elseif_arch x86
+							movd @t0:32, xmm0
+						end
+						a0 := t0
+						invoke safe_f32_from_f32
+						t0 := r0
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l139
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+					end
+					// @loc glb_scene.hydro:2036
+					t0 := r_s0
+					t0 <<= 1
+					r_s0 := t0
+					// @loc glb_scene.hydro:2037
+					t0 := r_s0
+					t0 <<= 2
+					t1 = mem64[stack + frame.l98]
+					t0 += t1
+					t1 := t0
+					t0 = mem64[stack + frame.l138]
+					mem32[t1] = t0
+					// @loc glb_scene.hydro:2038
+					t0 := r_s0
+					t0 += 1
+					t0 <<= 2
+					t1 = mem64[stack + frame.l98]
+					t0 += t1
+					t1 := t0
+					t0 = mem64[stack + frame.l139]
+					mem32[t1] = t0
+				end
+				// @loc glb_scene.hydro:2041
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l142
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2042
+				movi @t0, 4607182418800017408
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l143
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2043
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l144
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2044
+				t0 = mem64[stack + frame.l128]
+				if t0 ~= 0 then
+					// @loc glb_scene.hydro:2045
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l145
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2046
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l146
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2047
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l147
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2048
+					t0 := r_s1
+					t1 = mem64[stack + frame.l79]
+					t0 = mem64[t1 + t0 * 8]
+					r_s0 := t0
+					// @loc glb_scene.hydro:2049
+					t0 := r_s1
+					t0 += 1
+					t1 = mem64[stack + frame.l79]
+					t0 = mem64[t1 + t0 * 8]
+					mem64[stack + frame.l149] = t0
+					// @loc glb_scene.hydro:2050
+					.L333:
+					t0 = mem64[stack + frame.l149]
+					if r_s0 >=u t0 then
+						goto .L334
+					end
+					// @loc glb_scene.hydro:2051
+					t0 := r_s0
+					t1 = mem64[stack + frame.l81]
+					t0 = mem32[t1 + t0 * 4]
+					r_s4 := t0
+					// @loc glb_scene.hydro:2052
+					t0 := r_s4
+					t1 = 3
+					t0 *= t1
+					r_s1 := t0
+					// @loc glb_scene.hydro:2053
+					t0 := r_s1
+					if_arch aarch64
+						ldr s0, [@r_s3, @t0, lsl #2]
+					elseif_arch x86
+						movss xmm0, [@r_s3 + @t0 * 4]
+					end
+					addr_stack @t1, frame.l152
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2054
+					t0 := r_s1
+					t0 += 1
+					if_arch aarch64
+						ldr s0, [@r_s3, @t0, lsl #2]
+					elseif_arch x86
+						movss xmm0, [@r_s3 + @t0 * 4]
+					end
+					addr_stack @t1, frame.l153
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2055
+					t0 := r_s1
+					t0 += 2
+					if_arch aarch64
+						ldr s0, [@r_s3, @t0, lsl #2]
+					elseif_arch x86
+						movss xmm0, [@r_s3 + @t0 * 4]
+					end
+					addr_stack @t1, frame.l154
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2056
+					addr_stack @t1, frame.l152
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l152
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					addr_stack @t1, frame.l153
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l153
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					addr_stack @t1, frame.l154
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l154
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					addr_stack @t1, frame.l155
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2057
+					addr_stack @t1, frame.l155
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					movi @t0, 4598175219545276416
+					if_arch aarch64
+						fmov d0, @t0
+					elseif_arch x86
+						movq xmm0, @t0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.le .L335
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jbe .L335
+					end
+					// @loc glb_scene.hydro:2058
+					addr_stack @t1, frame.l125
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l152
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					addr_stack @t1, frame.l126
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l153
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					addr_stack @t1, frame.l127
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l154
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					addr_stack @t1, frame.l156
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2059
+					if r_s4 == r_s2 then
+						goto .L337
+					end
+					addr_stack @t1, frame.l156
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l118
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.lt .L336
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jb .L336
+					end
+					.L337:
+					// @loc glb_scene.hydro:2060
+					t0 = mem64[stack + frame.l145]
+					t1 = mem64[stack + frame.l152]
+					if_arch aarch64
+						fmov s0, @t0:32
+						fmov s1, @t1:32
+						fadd s0, s0, s1
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd xmm0, @t0:32
+						movd xmm1, @t1:32
+						addss xmm0, xmm1
+						movd @t0:32, xmm0
+					end
+					mem64[stack + frame.l145] = t0
+					// @loc glb_scene.hydro:2061
+					t0 = mem64[stack + frame.l146]
+					t1 = mem64[stack + frame.l153]
+					if_arch aarch64
+						fmov s0, @t0:32
+						fmov s1, @t1:32
+						fadd s0, s0, s1
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd xmm0, @t0:32
+						movd xmm1, @t1:32
+						addss xmm0, xmm1
+						movd @t0:32, xmm0
+					end
+					mem64[stack + frame.l146] = t0
+					// @loc glb_scene.hydro:2062
+					t0 = mem64[stack + frame.l147]
+					t1 = mem64[stack + frame.l154]
+					if_arch aarch64
+						fmov s0, @t0:32
+						fmov s1, @t1:32
+						fadd s0, s0, s1
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd xmm0, @t0:32
+						movd xmm1, @t1:32
+						addss xmm0, xmm1
+						movd @t0:32, xmm0
+					end
+					mem64[stack + frame.l147] = t0
+					.L336:
+					.L335:
+					// @loc glb_scene.hydro:2065
+					r_s0 += 1
+					goto .L333
+					.L334:
+					// @loc glb_scene.hydro:2067
+					addr_stack @t1, frame.l145
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					if_arch aarch64
+						fcvt d0, s0
+					elseif_arch x86
+						cvtss2sd xmm0, xmm0
+					end
+					addr_stack @t1, frame.l157
+					if_arch aarch64
+						str d0, [@t1]
+					elseif_arch x86
+						movsd [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2068
+					addr_stack @t1, frame.l146
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					if_arch aarch64
+						fcvt d0, s0
+					elseif_arch x86
+						cvtss2sd xmm0, xmm0
+					end
+					addr_stack @t1, frame.l158
+					if_arch aarch64
+						str d0, [@t1]
+					elseif_arch x86
+						movsd [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2069
+					addr_stack @t1, frame.l147
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					if_arch aarch64
+						fcvt d0, s0
+					elseif_arch x86
+						cvtss2sd xmm0, xmm0
+					end
+					addr_stack @t1, frame.l159
+					if_arch aarch64
+						str d0, [@t1]
+					elseif_arch x86
+						movsd [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2070
+					addr_stack @t1, frame.l157
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l157
+					if_arch aarch64
+						ldr d1, [@t1]
+					elseif_arch x86
+						movsd xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul d0, d0, d1
+					elseif_arch x86
+						mulsd xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov d2, d0
+					elseif_arch x86
+						movsd xmm2, xmm0
+					end
+					addr_stack @t1, frame.l158
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l158
+					if_arch aarch64
+						ldr d1, [@t1]
+					elseif_arch x86
+						movsd xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul d0, d0, d1
+					elseif_arch x86
+						mulsd xmm0, xmm1
+					end
+					if_arch aarch64
+						fadd d0, d0, d2
+					elseif_arch x86
+						addsd xmm0, xmm2
+					end
+					if_arch aarch64
+						fmov d2, d0
+					elseif_arch x86
+						movsd xmm2, xmm0
+					end
+					addr_stack @t1, frame.l159
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l159
+					if_arch aarch64
+						ldr d1, [@t1]
+					elseif_arch x86
+						movsd xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul d0, d0, d1
+					elseif_arch x86
+						mulsd xmm0, xmm1
+					end
+					if_arch aarch64
+						fadd d0, d0, d2
+					elseif_arch x86
+						addsd xmm0, xmm2
+					end
+					addr_stack @t1, frame.l160
+					if_arch aarch64
+						str d0, [@t1]
+					elseif_arch x86
+						movsd [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2071
+					addr_stack @t1, frame.l160
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					movi @t0, 4427486594234968593
+					if_arch aarch64
+						fmov d1, @t0
+					elseif_arch x86
+						movq xmm1, @t0
+					end
+					if_arch aarch64
+						fcmp d0, d1
+						b.le .L338
+					elseif_arch x86
+						ucomisd xmm0, xmm1
+						jbe .L338
+					end
+					// @loc glb_scene.hydro:2072
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					addr_stack @t1, frame.l161
+					if_arch aarch64
+						str d0, [@t1]
+					elseif_arch x86
+						movsd [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2073
+					t0 = mem64[stack + frame.l160]
+					a0 := t0
+					let sq_in3 @ abi.arg0
+					let sq_out3 @ abi.ret0
+
+					if_arch aarch64
+						fmov d0, @sq_in3
+						fsqrt d0, d0
+						fmov @sq_out3, d0
+					elseif_arch x86_64
+						movq xmm0, @sq_in3
+						sqrtsd xmm0, xmm0
+						movq @sq_out3, xmm0
+					end
+
+					t0 := r0
+					mem64[stack + frame.l161] = t0
+					// @loc glb_scene.hydro:2088
+					movi @t0, 4607182418800017408
+					if_arch aarch64
+						fmov d0, @t0
+					elseif_arch x86
+						movq xmm0, @t0
+					end
+					addr_stack @t1, frame.l161
+					if_arch aarch64
+						ldr d1, [@t1]
+					elseif_arch x86
+						movsd xmm1, [@t1]
+					end
+					if_arch aarch64
+						fdiv d0, d0, d1
+					elseif_arch x86
+						divsd xmm0, xmm1
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l162
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2089
+					addr_stack @t1, frame.l145
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l162
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					addr_stack @t1, frame.l142
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2090
+					addr_stack @t1, frame.l146
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l162
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					addr_stack @t1, frame.l143
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2091
+					addr_stack @t1, frame.l147
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l162
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					addr_stack @t1, frame.l144
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					goto .L339
+					.L338:
+					// @loc glb_scene.hydro:2093
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l125
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l142
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2094
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l126
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l143
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2095
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.l127
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l144
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L339:
+				end
+				// @loc glb_scene.hydro:2098
+				t0 = mem64[stack + frame.l134]
+				t0 <<= 2
+				t1 = mem64[stack + frame.l97]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l142]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:2099
+				t0 = mem64[stack + frame.l134]
+				t0 += 1
+				t0 <<= 2
+				t1 = mem64[stack + frame.l97]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l143]
+				mem32[t1] = t0
+				// @loc glb_scene.hydro:2100
+				t0 = mem64[stack + frame.l134]
+				t0 += 2
+				t0 <<= 2
+				t1 = mem64[stack + frame.l97]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l144]
+				mem32[t1] = t0
+			end
+			// @loc glb_scene.hydro:2103
+			t0 = mem64[stack + frame.l120]
+			if t0 ~= 0 then
+				// @loc glb_scene.hydro:2104
+				t0 = mem64[stack + frame.l130]
+				t1 := t0
+				t0 = mem64[stack + frame.l129]
+				t0 += t1
+				t0 <<= 1
+				t1 = mem64[stack + frame.l99]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l132]
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+			else
+				// @loc glb_scene.hydro:2106
+				t0 = mem64[stack + frame.l130]
+				t1 := t0
+				t0 = mem64[stack + frame.l129]
+				t0 += t1
+				t0 <<= 2
+				t1 = mem64[stack + frame.l100]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l132]
+				mem32[t1] = t0
+			end
+			// @loc glb_scene.hydro:2108
+			t0 = mem64[stack + frame.l130]
+			t0:32 += 1
+			mem64[stack + frame.l130] = t0
+			goto .L325
+			.L326:
+			// @loc glb_scene.hydro:2110
+			r_s2:32 += 1
+			goto .L323
+			.L324:
+			// @loc glb_scene.hydro:2113
+			t0 = mem64[stack + frame.l3]
+			t0 += 112
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l101]
+			if_arch aarch64
+				fmov s0, @t0:32
+				fcvt d0, s0
+				fmov @t0, d0
+			elseif_arch x86
+				movd xmm0, @t0:32
+				cvtss2sd xmm0, xmm0
+				movq @t0, xmm0
+			end
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:2114
+			t0 = mem64[stack + frame.l3]
+			t0 += 120
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l102]
+			if_arch aarch64
+				fmov s0, @t0:32
+				fcvt d0, s0
+				fmov @t0, d0
+			elseif_arch x86
+				movd xmm0, @t0:32
+				cvtss2sd xmm0, xmm0
+				movq @t0, xmm0
+			end
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:2115
+			t0 = mem64[stack + frame.l3]
+			t0 += 128
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l103]
+			if_arch aarch64
+				fmov s0, @t0:32
+				fcvt d0, s0
+				fmov @t0, d0
+			elseif_arch x86
+				movd xmm0, @t0:32
+				cvtss2sd xmm0, xmm0
+				movq @t0, xmm0
+			end
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:2116
+			t0 = mem64[stack + frame.l3]
+			t0 += 136
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l104]
+			if_arch aarch64
+				fmov s0, @t0:32
+				fcvt d0, s0
+				fmov @t0, d0
+			elseif_arch x86
+				movd xmm0, @t0:32
+				cvtss2sd xmm0, xmm0
+				movq @t0, xmm0
+			end
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:2117
+			t0 = mem64[stack + frame.l3]
+			t0 += 144
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l105]
+			if_arch aarch64
+				fmov s0, @t0:32
+				fcvt d0, s0
+				fmov @t0, d0
+			elseif_arch x86
+				movd xmm0, @t0:32
+				cvtss2sd xmm0, xmm0
+				movq @t0, xmm0
+			end
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:2118
+			t0 = mem64[stack + frame.l3]
+			t0 += 152
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l106]
+			if_arch aarch64
+				fmov s0, @t0:32
+				fcvt d0, s0
+				fmov @t0, d0
+			elseif_arch x86
+				movd xmm0, @t0:32
+				cvtss2sd xmm0, xmm0
+				movq @t0, xmm0
+			end
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:2119
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc glb_scene.hydro:1846
+			t0 = mem64[stack + frame.l75]
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 := t0
+			t0 = mem64[stack + frame.l76]
+			if t0 == t1 then
+				goto .L341
+			end
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u 0 then
+				goto .L341
+			end
+			a0 = mem64[stack + frame.l76]
+			a1 = mem64[stack + frame.e0]
+			invoke vm.free
+			t0 := r0
+			mem64[stack + frame.e1] = t0
+			.L341:
+			.L340:
+			// @loc glb_scene.hydro:1739
+			t0 = mem64[stack + frame.l44]
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 := t0
+			t0 = mem64[stack + frame.l45]
+			if t0 == t1 then
+				goto .L343
+			end
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u 0 then
+				goto .L343
+			end
+			a0 = mem64[stack + frame.l45]
+			a1 = mem64[stack + frame.e0]
+			invoke vm.free
+			t0 := r0
+			mem64[stack + frame.e1] = t0
+			.L343:
+			.L342:
+			r0 = mem64[stack + frame.dr0]
+			goto .L256
+			// @loc glb_scene.hydro:1846
+			t0 = mem64[stack + frame.l75]
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 := t0
+			t0 = mem64[stack + frame.l76]
+			if t0 == t1 then
+				goto .L345
+			end
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u 0 then
+				goto .L345
+			end
+			a0 = mem64[stack + frame.l76]
+			a1 = mem64[stack + frame.e0]
+			invoke vm.free
+			t0 := r0
+			mem64[stack + frame.e1] = t0
+			.L345:
+			.L344:
+			// @loc glb_scene.hydro:1739
+			t0 = mem64[stack + frame.l44]
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 := t0
+			t0 = mem64[stack + frame.l45]
+			if t0 == t1 then
+				goto .L347
+			end
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u 0 then
+				goto .L347
+			end
+			a0 = mem64[stack + frame.l45]
+			a1 = mem64[stack + frame.e0]
+			invoke vm.free
+			t0 := r0
+			mem64[stack + frame.e1] = t0
+			.L347:
+			.L346:
+			.L256:
+		end
+		ret
+	end
+
+// @hydro-local glb_write_bin ctx *GlbCtx glb_scene.hydro 2122 0 0 24 8 3
+// @hydro-local glb_write_bin bin_cursor u64 glb_scene.hydro 2123 0 0 32 8 2
+// @hydro-local glb_write_bin mi u64 glb_scene.hydro 2124 0 0 40 8 2
+// @hydro-local glb_write_bin info *GlbMeshInfo glb_scene.hydro 2126 0 0 48 8 2
+// @hydro-local glb_write_bin m RegiEditMesh glb_scene.hydro 2128 0 0 352 96 2
+// @hydro-local glb_write_bin ex RegiMeshExtra glb_scene.hydro 2130 0 0 448 272 2
+// @hydro-local glb_write_bin has_ex bool glb_scene.hydro 2131 1 1 0 1 6
+// @hydro-local glb_write_bin vc u64 glb_scene.hydro 2132 0 0 56 8 2
+// @hydro-local glb_write_bin tc u64 glb_scene.hydro 2133 0 0 64 8 2
+// @hydro-local glb_write_bin has_uv bool glb_scene.hydro 2134 0 0 72 1 2
+// @hydro-local glb_write_bin corner_uv bool glb_scene.hydro 2135 0 0 80 1 2
+// @hydro-local glb_write_bin has_skin bool glb_scene.hydro 2136 1 2 0 1 6
+// @hydro-local glb_write_bin smooth_angle f64 glb_scene.hydro 2138 0 0 88 8 2
+// @hydro-local glb_write_bin ext GlbMatExtDesc glb_scene.hydro 2140 0 0 720 120 2
+// @hydro-local glb_write_bin _pe *u8 glb_scene.hydro 2141 1 0 0 8 6
+// @hydro-local glb_write_bin handled bool glb_scene.hydro 2145 1 0 0 1 6
+// @hydro-local glb_write_bin irc i64 glb_scene.hydro 2147 0 0 96 8 2
+// @hydro-local glb_write_bin evc u64 glb_scene.hydro 2156 1 0 0 8 6
+// @hydro-local glb_write_bin rrc i64 glb_scene.hydro 2157 0 0 104 8 2
+// @hydro-local glb_write_bin vx const*f64 glb_scene.hydro 2160 0 0 112 8 2
+// @hydro-local glb_write_bin vy const*f64 glb_scene.hydro 2161 0 0 120 8 2
+// @hydro-local glb_write_bin vz const*f64 glb_scene.hydro 2162 0 0 128 8 2
+// @hydro-local glb_write_bin ti0 const*u32 glb_scene.hydro 2163 0 0 136 8 2
+// @hydro-local glb_write_bin ti1 const*u32 glb_scene.hydro 2164 0 0 144 8 2
+// @hydro-local glb_write_bin ti2 const*u32 glb_scene.hydro 2165 0 0 152 8 2
+// @hydro-local glb_write_bin uv_u_p const*f32 glb_scene.hydro 2167 0 0 160 8 2
+// @hydro-local glb_write_bin uv_v_p const*f32 glb_scene.hydro 2168 0 0 168 8 2
+// @hydro-local glb_write_bin uv_max u64 glb_scene.hydro 2169 0 0 176 8 2
+// @hydro-local glb_write_bin ex_vc u64 glb_scene.hydro 2172 1 0 0 8 6
+// @hydro-local glb_write_bin pos_out *f32 glb_scene.hydro 2176 1 3 0 8 6
+// @hydro-local glb_write_bin uv_out *f32 glb_scene.hydro 2177 0 0 184 8 2
+// @hydro-local glb_write_bin idx16_out *u16 glb_scene.hydro 2178 0 0 192 8 2
+// @hydro-local glb_write_bin idx32_out *u32 glb_scene.hydro 2179 0 0 200 8 2
+// @hydro-local glb_write_bin idx_is16_b bool glb_scene.hydro 2180 0 0 208 1 2
+// @hydro-local glb_write_bin minx f32 glb_scene.hydro 2182 0 0 216 4 2
+// @hydro-local glb_write_bin miny f32 glb_scene.hydro 2183 0 0 224 4 2
+// @hydro-local glb_write_bin minz f32 glb_scene.hydro 2184 0 0 232 4 2
+// @hydro-local glb_write_bin maxx f32 glb_scene.hydro 2185 0 0 240 4 2
+// @hydro-local glb_write_bin maxy f32 glb_scene.hydro 2186 0 0 248 4 2
+// @hydro-local glb_write_bin maxz f32 glb_scene.hydro 2187 0 0 256 4 2
+// @hydro-local glb_write_bin ti u64 glb_scene.hydro 2189 0 0 264 8 2
+// @hydro-local glb_write_bin i0v u32 glb_scene.hydro 2191 0 0 272 4 2
+// @hydro-local glb_write_bin i1v u32 glb_scene.hydro 2192 0 0 280 4 2
+// @hydro-local glb_write_bin i2v u32 glb_scene.hydro 2193 0 0 288 4 2
+// @hydro-local glb_write_bin ev_base u64 glb_scene.hydro 2194 1 4 0 8 6
+// @hydro-local glb_write_bin c u64 glb_scene.hydro 2195 1 1 0 8 6
+// @hydro-local glb_write_bin vid u64 glb_scene.hydro 2197 1 0 0 8 6
+// @hydro-local glb_write_bin px f32 glb_scene.hydro 2200 0 0 296 4 2
+// @hydro-local glb_write_bin py f32 glb_scene.hydro 2201 0 0 304 4 2
+// @hydro-local glb_write_bin pz f32 glb_scene.hydro 2202 0 0 312 4 2
+// @hydro-local glb_write_bin uu f32 glb_scene.hydro 2203 0 0 320 4 2
+// @hydro-local glb_write_bin vv f32 glb_scene.hydro 2204 0 0 328 4 2
+// @hydro-local glb_write_bin uv_idx u64 glb_scene.hydro 2210 1 0 0 8 6
+// @hydro-local glb_write_bin dv f32 glb_scene.hydro 2214 0 0 336 4 2
+// @hydro-local glb_write_bin ev u64 glb_scene.hydro 2219 1 0 0 8 6
+// @hydro-local glb_write_bin o3 usize glb_scene.hydro 2220 1 2 0 8 6
+// @hydro-local glb_write_bin o2 usize glb_scene.hydro 2225 1 2 0 8 6
+// @hydro-local glb_write_bin nrm_out *u8 glb_scene.hydro 2252 1 0 0 8 6
+// @hydro-local glb_write_bin nrc i64 glb_scene.hydro 2253 0 0 344 8 2
+// @hydro-local glb_write_bin bl u64 glb_scene.hydro 2265 1 0 0 8 6
+// @loc glb_scene.hydro:2122
 align 4
 glb_write_bin:
 	do
@@ -11957,60 +18207,63 @@ glb_write_bin:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l47: u64, l48: u64, l56: u64, l3: u8[96], l4: u8[272], l11: u8[120], l27: u8[48], l52: u8[168]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l3: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l53: u64, l58: u64, l4: u8[96], l5: u8[272], l13: u8[120]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
-			// @loc glb_scene.hydro:1038
+			// @loc glb_scene.hydro:2123
 			t0 = 0
 			mem64[stack + frame.l1] = t0
-			// @loc glb_scene.hydro:1039
-			.L284:
+			// @loc glb_scene.hydro:2124
+			t0 = 0
+			mem64[stack + frame.l2] = t0
+			// @loc glb_scene.hydro:2125
+			.L349:
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
 			t1 := t0
-			t0 = mem64[stack + frame.l1]
+			t0 = mem64[stack + frame.l2]
 			if t0 >=u t1 then
-				goto .L285
+				goto .L350
 			end
-			// @loc glb_scene.hydro:1040
+			// @loc glb_scene.hydro:2126
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 48]
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l1]
-			t1 = 168
+			t0 = mem64[stack + frame.l2]
+			t1 = 176
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.l2] = t0
-			// @loc glb_scene.hydro:1041
+			mem64[stack + frame.l3] = t0
+			// @loc glb_scene.hydro:2127
 			t0 = mem32[t0]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1042
-				// @loc glb_scene.hydro:1043
+				// @loc glb_scene.hydro:2128
+				// @loc glb_scene.hydro:2129
 				a0 = mem64[stack + frame.l0]
-				a1 = mem64[stack + frame.l1]
-				addr_stack @t0, frame.l3
+				a1 = mem64[stack + frame.l2]
+				addr_stack @t0, frame.l4
 				a2 := t0
 				invoke read_mesh
-				// @loc glb_scene.hydro:1044
-				// @loc glb_scene.hydro:1045
-				addr_stack @t0, frame.l3
-				a0 := t0
+				// @loc glb_scene.hydro:2130
+				// @loc glb_scene.hydro:2131
 				addr_stack @t0, frame.l4
+				a0 := t0
+				addr_stack @t0, frame.l5
 				a1 := t0
 				invoke mesh_read_extra
 				t0 := r0
-				r_s0 := t0
-				// @loc glb_scene.hydro:1046
-				addr_stack @t0, frame.l3
+				r_s1 := t0
+				// @loc glb_scene.hydro:2132
+				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 56]
-				mem64[stack + frame.l6] = t0
-				// @loc glb_scene.hydro:1047
-				addr_stack @t0, frame.l3
-				t0 = mem32[t0 + 64]
 				mem64[stack + frame.l7] = t0
-				// @loc glb_scene.hydro:1048
-				t0 = mem64[stack + frame.l2]
+				// @loc glb_scene.hydro:2133
+				addr_stack @t0, frame.l4
+				t0 = mem32[t0 + 64]
+				mem64[stack + frame.l8] = t0
+				// @loc glb_scene.hydro:2134
+				t0 = mem64[stack + frame.l3]
 				t0 = mem32[t0 + 4]
 				t1 = 0
 				if_arch aarch64
@@ -12021,9 +18274,9 @@ glb_write_bin:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				mem64[stack + frame.l8] = t0
-				// @loc glb_scene.hydro:1049
-				addr_stack @t0, frame.l3
+				mem64[stack + frame.l9] = t0
+				// @loc glb_scene.hydro:2135
+				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 80]
 				t1 = 2
 				t0:32 &= t1:32
@@ -12036,20 +18289,68 @@ glb_write_bin:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				mem64[stack + frame.l9] = t0
-				// @loc glb_scene.hydro:1051
+				mem64[stack + frame.l10] = t0
+				// @loc glb_scene.hydro:2136
+				t0 := r_s1
+				if t0 == 0 then
+					goto .L353
+				end
+				addr_stack @t0, frame.l5
+				t0 = mem32[t0 + 72]
+				t1 = 0
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, hi
+				elseif_arch x86
+					cmp @t0, @t1
+					seta r10b
+					movzx @t0:32, r10b
+				end
+				.L353:
+				if t0 == 0 then
+					goto .L352
+				end
+				addr_stack @t0, frame.l5
+				t0 = mem64[t0 + 48]
+				t1 = 0
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, ne
+				elseif_arch x86
+					cmp @t0, @t1
+					setne r10b
+					movzx @t0:32, r10b
+				end
+				.L352:
+				if t0 == 0 then
+					goto .L351
+				end
+				addr_stack @t0, frame.l5
+				t0 = mem64[t0 + 56]
+				t1 = 0
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, ne
+				elseif_arch x86
+					cmp @t0, @t1
+					setne r10b
+					movzx @t0:32, r10b
+				end
+				.L351:
+				r_s2 := t0
+				// @loc glb_scene.hydro:2138
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
 					xorpd xmm0, xmm0
 				end
-				addr_stack @t1, frame.l10
+				addr_stack @t1, frame.l12
 				if_arch aarch64
 					str d0, [@t1]
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1052
+				// @loc glb_scene.hydro:2139
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 16]
 				mem64[stack + frame.e0] = t0
@@ -12057,14 +18358,14 @@ glb_write_bin:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= t1 then
-					// @loc glb_scene.hydro:1053
-					// @loc glb_scene.hydro:1054
-					addr_stack @t0, frame.l11
+					// @loc glb_scene.hydro:2140
+					// @loc glb_scene.hydro:2141
+					addr_stack @t0, frame.l13
 					a0 := t0
 					t0 = mem64[stack + frame.l0]
 					t0 = mem64[t0 + 16]
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l1]
+					t0 = mem64[stack + frame.l2]
 					t1 = 120
 					t0 *= t1
 					t1 := t0
@@ -12074,20 +18375,20 @@ glb_write_bin:
 					a2 = 120
 					invoke smem.copy
 					t0 := r0
-					r_s1 := t0
-					// @loc glb_scene.hydro:1055
-					addr_stack @t0, frame.l11
+					r_s0 := t0
+					// @loc glb_scene.hydro:2142
+					addr_stack @t0, frame.l13
 					t0 = mem64[t0 + 96]
 					mem64[stack + frame.e0] = t0
 					a0 := t0
 					invoke f64_is_finite
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L287
+						goto .L355
 					end
 					t0 = 0
-					goto .L286
-					.L287:
+					goto .L354
+					.L355:
 					addr_stack @t1, frame.e0
 					if_arch aarch64
 						ldr d0, [@t1]
@@ -12101,261 +18402,284 @@ glb_write_bin:
 					end
 					if_arch aarch64
 						fcmp d0, d1
-						b.ne .L288
+						b.ne .L356
 					elseif_arch x86
 						ucomisd xmm0, xmm1
-						jp .L288
-						jne .L288
+						jp .L356
+						jne .L356
 					end
 					t0 = 0
-					goto .L286
-					.L288:
+					goto .L354
+					.L356:
 					t0 = mem64[stack + frame.e0]
-					.L286:
+					.L354:
 					if_arch aarch64
 						fmov d0, @t0
 					elseif_arch x86
 						movq xmm0, @t0
 					end
-					addr_stack @t1, frame.l10
+					addr_stack @t1, frame.l12
 					if_arch aarch64
 						str d0, [@t1]
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
 				end
-				// @loc glb_scene.hydro:1058
-				addr_stack @t0, frame.l3
-				t0 = mem64[t0]
-				mem64[stack + frame.l13] = t0
-				// @loc glb_scene.hydro:1059
-				addr_stack @t0, frame.l3
-				t0 = mem64[t0 + 8]
-				mem64[stack + frame.l14] = t0
-				// @loc glb_scene.hydro:1060
-				addr_stack @t0, frame.l3
-				t0 = mem64[t0 + 16]
-				mem64[stack + frame.l15] = t0
-				// @loc glb_scene.hydro:1061
-				addr_stack @t0, frame.l3
-				t0 = mem64[t0 + 24]
+				// @loc glb_scene.hydro:2145
+				r_s0 = 0
+				// @loc glb_scene.hydro:2146
+				addr_stack @t1, frame.l12
+				if_arch aarch64
+					ldr d0, [@t1]
+				elseif_arch x86
+					movsd xmm0, [@t1]
+				end
+				if_arch aarch64
+					fmov d1, xzr
+				elseif_arch x86
+					xorpd xmm1, xmm1
+				end
+				if_arch aarch64
+					fcmp d0, d1
+					b.le .L357
+				elseif_arch x86
+					ucomisd xmm0, xmm1
+					jbe .L357
+				end
+				t0 = mem64[stack + frame.l10]
+				if t0 ~= 0 then
+					goto .L357
+				end
+				if r_s2 ~= 0 then
+					goto .L357
+				end
+				// @loc glb_scene.hydro:2147
+				a0 = mem64[stack + frame.l0]
+				addr_stack @t0, frame.l4
+				a1 := t0
+				addr_stack @t0, frame.l5
+				a2 := t0
+				a3 = mem64[stack + frame.l3]
+				addr_stack @t0, frame.l1
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				t0 = mem64[stack + frame.l12]
+				if_abi win64_x64
+					mov [rsp + 40], @t0
+				elseif_arch x86_64
+					mov r9, @t0
+				elseif_arch aarch64
+					mov x5, @t0
+				end
+				invoke glb_write_mesh_indexed
+				t0 := r0
 				mem64[stack + frame.l16] = t0
-				// @loc glb_scene.hydro:1062
-				addr_stack @t0, frame.l3
-				t0 = mem64[t0 + 32]
-				mem64[stack + frame.l17] = t0
-				// @loc glb_scene.hydro:1063
-				addr_stack @t0, frame.l3
-				t0 = mem64[t0 + 40]
+				// @loc glb_scene.hydro:2148
+				if t0 == 0 then
+					// @loc glb_scene.hydro:2149
+					r_s0 = 1
+				else
+					// @loc glb_scene.hydro:2150
+					t0 = mem64[stack + frame.l16]
+					if t0 <s 0 then
+						// @loc glb_scene.hydro:2151
+						t0 = mem64[stack + frame.l16]
+						r0 := t0
+						goto .L348
+					end
+				end
+				.L357:
+				// @loc glb_scene.hydro:2155
+				if r_s0 ~= 0 then
+					goto .L358
+				end
+				// @loc glb_scene.hydro:2156
+				t0 = mem64[stack + frame.l8]
+				t1 = 3
+				t0 *= t1
+				r_s0 := t0
+				// @loc glb_scene.hydro:2157
+				a0 = mem64[stack + frame.l3]
+				t0 = mem64[stack + frame.l0]
+				t0 = mem64[t0 + 80]
+				a1 := t0
+				addr_stack @t0, frame.l1
+				a2 := t0
+				a3 := r_s0
+				t0 := r_s0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				t0 = mem64[stack + frame.l0]
+				t0 = mem64[t0 + 104]
+				if_abi win64_x64
+					mov [rsp + 40], @t0
+				elseif_arch x86_64
+					mov r9, @t0
+				elseif_arch aarch64
+					mov x5, @t0
+				end
+				invoke reserve_mesh_bin
+				t0 := r0
 				mem64[stack + frame.l18] = t0
-				// @loc glb_scene.hydro:1065
+				// @loc glb_scene.hydro:2158
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.l18]
+					r0 := t0
+					goto .L348
+				end
+				// @loc glb_scene.hydro:2160
 				addr_stack @t0, frame.l4
 				t0 = mem64[t0]
 				mem64[stack + frame.l19] = t0
-				// @loc glb_scene.hydro:1066
+				// @loc glb_scene.hydro:2161
 				addr_stack @t0, frame.l4
 				t0 = mem64[t0 + 8]
 				mem64[stack + frame.l20] = t0
-				// @loc glb_scene.hydro:1067
-				t0 = mem64[stack + frame.l6]
-				mem64[stack + frame.l21] = t0
-				// @loc glb_scene.hydro:1068
-				t0 = mem64[stack + frame.l9]
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l7]
-					t1 = 3
-					t0 *= t1
-					mem64[stack + frame.l21] = t0
-				end
-				// @loc glb_scene.hydro:1069
-				if r_s0 == 0 then
-					goto .L289
-				end
+				// @loc glb_scene.hydro:2162
 				addr_stack @t0, frame.l4
+				t0 = mem64[t0 + 16]
+				mem64[stack + frame.l21] = t0
+				// @loc glb_scene.hydro:2163
+				addr_stack @t0, frame.l4
+				t0 = mem64[t0 + 24]
+				mem64[stack + frame.l22] = t0
+				// @loc glb_scene.hydro:2164
+				addr_stack @t0, frame.l4
+				t0 = mem64[t0 + 32]
+				mem64[stack + frame.l23] = t0
+				// @loc glb_scene.hydro:2165
+				addr_stack @t0, frame.l4
+				t0 = mem64[t0 + 40]
+				mem64[stack + frame.l24] = t0
+				// @loc glb_scene.hydro:2167
+				addr_stack @t0, frame.l5
+				t0 = mem64[t0]
+				mem64[stack + frame.l25] = t0
+				// @loc glb_scene.hydro:2168
+				addr_stack @t0, frame.l5
+				t0 = mem64[t0 + 8]
+				mem64[stack + frame.l26] = t0
+				// @loc glb_scene.hydro:2169
+				t0 = mem64[stack + frame.l7]
+				mem64[stack + frame.l27] = t0
+				// @loc glb_scene.hydro:2170
+				t0 = mem64[stack + frame.l10]
+				if t0 ~= 0 then
+					t0 := r_s0
+					mem64[stack + frame.l27] = t0
+				end
+				// @loc glb_scene.hydro:2171
+				if r_s1 == 0 then
+					goto .L359
+				end
+				addr_stack @t0, frame.l5
 				t0 = mem32[t0 + 76]
 				if t0 <=u 0 then
-					goto .L289
+					goto .L359
 				end
-				// @loc glb_scene.hydro:1070
-				addr_stack @t0, frame.l4
+				// @loc glb_scene.hydro:2172
+				addr_stack @t0, frame.l5
 				t0 = mem32[t0 + 76]
 				r_s0 := t0
-				// @loc glb_scene.hydro:1071
-				t0 = mem64[stack + frame.l21]
+				// @loc glb_scene.hydro:2173
+				t0 = mem64[stack + frame.l27]
 				if r_s0 <u t0 then
 					t0 := r_s0
-					mem64[stack + frame.l21] = t0
+					mem64[stack + frame.l27] = t0
 				end
-				.L289:
-				// @loc glb_scene.hydro:1074
+				.L359:
+				// @loc glb_scene.hydro:2176
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 80]
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l2]
-				t0 = mem64[t0 + 24]
+				t0 = mem64[stack + frame.l3]
+				t0 = mem64[t0 + 32]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s3 := t0
-				// @loc glb_scene.hydro:1075
+				// @loc glb_scene.hydro:2177
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 80]
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l2]
-				t0 = mem64[t0 + 40]
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 += t1
-				mem64[stack + frame.l24] = t0
-				// @loc glb_scene.hydro:1076
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 80]
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l2]
+				t0 = mem64[stack + frame.l3]
 				t0 = mem64[t0 + 48]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
-				mem64[stack + frame.l25] = t0
-				// @loc glb_scene.hydro:1077
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 80]
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l2]
-				t0 = mem64[t0 + 48]
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 += t1
-				mem64[stack + frame.l26] = t0
-				// @loc glb_scene.hydro:1079
-				// @loc glb_scene.hydro:1080
-				addr_stack @t0, frame.l27
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				t0 <<= 3
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				t1 := t0
-				movi @t0, 9094988921128908188
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1081
-				addr_stack @t0, frame.l27
-				mem64[stack + frame.e0] = t0
-				t0 = 1
-				t0 <<= 3
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				t1 := t0
-				movi @t0, 9094988921128908188
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1082
-				addr_stack @t0, frame.l27
-				mem64[stack + frame.e0] = t0
-				t0 = 2
-				t0 <<= 3
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				t1 := t0
-				movi @t0, 9094988921128908188
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1083
-				addr_stack @t0, frame.l27
-				mem64[stack + frame.e0] = t0
-				t0 = 3
-				t0 <<= 3
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				movi @t0, 9094988921128908188
-				t1 = 1
-				t1 <<= 63
-				t0 ~= t1
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1084
-				addr_stack @t0, frame.l27
-				mem64[stack + frame.e0] = t0
-				t0 = 4
-				t0 <<= 3
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				movi @t0, 9094988921128908188
-				t1 = 1
-				t1 <<= 63
-				t0 ~= t1
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1085
-				addr_stack @t0, frame.l27
-				mem64[stack + frame.e0] = t0
-				t0 = 5
-				t0 <<= 3
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				movi @t0, 9094988921128908188
-				t1 = 1
-				t1 <<= 63
-				t0 ~= t1
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1087
-				t0 = 0
-				mem64[stack + frame.l28] = t0
-				// @loc glb_scene.hydro:1088
-				.L290:
-				t0 = mem64[stack + frame.l28]
-				t1 = mem64[stack + frame.l7]
-				if t0 >=u t1 then
-					goto .L291
-				end
-				// @loc glb_scene.hydro:1089
-				t0 = mem64[stack + frame.l28]
-				t1 = mem64[stack + frame.l16]
-				t0 = mem32[t1 + t0 * 4]
-				mem64[stack + frame.l29] = t0
-				// @loc glb_scene.hydro:1090
-				t0 = mem64[stack + frame.l28]
-				t1 = mem64[stack + frame.l17]
-				t0 = mem32[t1 + t0 * 4]
 				mem64[stack + frame.l30] = t0
-				// @loc glb_scene.hydro:1091
-				t0 = mem64[stack + frame.l28]
-				t1 = mem64[stack + frame.l18]
-				t0 = mem32[t1 + t0 * 4]
+				// @loc glb_scene.hydro:2178
+				t0 = mem64[stack + frame.l0]
+				t0 = mem64[t0 + 80]
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l3]
+				t0 = mem64[t0 + 56]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 += t1
 				mem64[stack + frame.l31] = t0
-				// @loc glb_scene.hydro:1092
-				t0 = mem64[stack + frame.l28]
-				t1 = 3
-				t0 *= t1
-				r_s4 := t0
-				// @loc glb_scene.hydro:1093
-				r_s1 = 0
-				// @loc glb_scene.hydro:1094
-				.L292:
-				if r_s1 >=u 3 then
-					goto .L293
-				end
-				// @loc glb_scene.hydro:1095
-				t0 = mem64[stack + frame.l29]
-				r_s0 := t0
-				// @loc glb_scene.hydro:1096
-				if r_s1 == 1 then
-					t0 = mem64[stack + frame.l30]
-					r_s0 := t0
-				else
-					// @loc glb_scene.hydro:1097
-					if r_s1 == 2 then
-						t0 = mem64[stack + frame.l31]
-						r_s0 := t0
-					end
-				end
-				// @loc glb_scene.hydro:1098
+				// @loc glb_scene.hydro:2179
+				t0 = mem64[stack + frame.l0]
+				t0 = mem64[t0 + 80]
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l3]
+				t0 = mem64[t0 + 56]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.l32] = t0
+				// @loc glb_scene.hydro:2180
+				t0 = mem64[stack + frame.l3]
+				t0 = mem32[t0 + 8]
+				t1 = 0
 				if_arch aarch64
-					fmov s0, wzr
+					cmp @t0, @t1
+					cset @t0:32, ne
 				elseif_arch x86
-					xorps xmm0, xmm0
+					cmp @t0, @t1
+					setne r10b
+					movzx @t0:32, r10b
+				end
+				mem64[stack + frame.l33] = t0
+				// @loc glb_scene.hydro:2182
+				movi @t0, 5183643170390849588
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l34
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2183
+				movi @t0, 5183643170390849588
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
 				end
 				addr_stack @t1, frame.l35
 				if_arch aarch64
@@ -12363,11 +18687,17 @@ glb_write_bin:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1099
+				// @loc glb_scene.hydro:2184
+				movi @t0, 5183643170390849588
 				if_arch aarch64
-					fmov s0, wzr
+					fmov d0, @t0
 				elseif_arch x86
-					xorps xmm0, xmm0
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
 				end
 				addr_stack @t1, frame.l36
 				if_arch aarch64
@@ -12375,11 +18705,24 @@ glb_write_bin:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1100
+				// @loc glb_scene.hydro:2185
+				movi @t0, 5183643170390849588
 				if_arch aarch64
-					fmov s0, wzr
+					fmov d0, @t0
 				elseif_arch x86
-					xorps xmm0, xmm0
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fneg d0, d0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					psllq xmm1, 63
+					xorpd xmm0, xmm1
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
 				end
 				addr_stack @t1, frame.l37
 				if_arch aarch64
@@ -12387,11 +18730,24 @@ glb_write_bin:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1101
+				// @loc glb_scene.hydro:2186
+				movi @t0, 5183643170390849588
 				if_arch aarch64
-					fmov s0, wzr
+					fmov d0, @t0
 				elseif_arch x86
-					xorps xmm0, xmm0
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fneg d0, d0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					psllq xmm1, 63
+					xorpd xmm0, xmm1
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
 				end
 				addr_stack @t1, frame.l38
 				if_arch aarch64
@@ -12399,12 +18755,24 @@ glb_write_bin:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1102
-				movi @t0, 1065353216
+				// @loc glb_scene.hydro:2187
+				movi @t0, 5183643170390849588
 				if_arch aarch64
-					fmov s0, @t0:32
+					fmov d0, @t0
 				elseif_arch x86
-					movd xmm0, @t0:32
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fneg d0, d0
+				elseif_arch x86
+					pcmpeqd xmm1, xmm1
+					psllq xmm1, 63
+					xorpd xmm0, xmm1
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
 				end
 				addr_stack @t1, frame.l39
 				if_arch aarch64
@@ -12412,238 +18780,409 @@ glb_write_bin:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1103
-				t0 = mem64[stack + frame.l6]
+				// @loc glb_scene.hydro:2189
+				t0 = 0
+				mem64[stack + frame.l40] = t0
+				// @loc glb_scene.hydro:2190
+				.L360:
+				t0 = mem64[stack + frame.l40]
+				t1 = mem64[stack + frame.l8]
+				if t0 >=u t1 then
+					goto .L361
+				end
+				// @loc glb_scene.hydro:2191
+				t0 = mem64[stack + frame.l40]
+				t1 = mem64[stack + frame.l22]
+				t0 = mem32[t1 + t0 * 4]
+				mem64[stack + frame.l41] = t0
+				// @loc glb_scene.hydro:2192
+				t0 = mem64[stack + frame.l40]
+				t1 = mem64[stack + frame.l23]
+				t0 = mem32[t1 + t0 * 4]
+				mem64[stack + frame.l42] = t0
+				// @loc glb_scene.hydro:2193
+				t0 = mem64[stack + frame.l40]
+				t1 = mem64[stack + frame.l24]
+				t0 = mem32[t1 + t0 * 4]
+				mem64[stack + frame.l43] = t0
+				// @loc glb_scene.hydro:2194
+				t0 = mem64[stack + frame.l40]
+				t1 = 3
+				t0 *= t1
+				r_s4 := t0
+				// @loc glb_scene.hydro:2195
+				r_s1 = 0
+				// @loc glb_scene.hydro:2196
+				.L362:
+				if r_s1 >=u 3 then
+					goto .L363
+				end
+				// @loc glb_scene.hydro:2197
+				t0 = mem64[stack + frame.l41]
+				r_s0 := t0
+				// @loc glb_scene.hydro:2198
+				if r_s1 == 1 then
+					t0 = mem64[stack + frame.l42]
+					r_s0 := t0
+				else
+					// @loc glb_scene.hydro:2199
+					if r_s1 == 2 then
+						t0 = mem64[stack + frame.l43]
+						r_s0 := t0
+					end
+				end
+				// @loc glb_scene.hydro:2200
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l47
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2201
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l48
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2202
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l49
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2203
+				if_arch aarch64
+					fmov d0, xzr
+				elseif_arch x86
+					xorpd xmm0, xmm0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l50
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2204
+				movi @t0, 4607182418800017408
+				if_arch aarch64
+					fmov d0, @t0
+				elseif_arch x86
+					movq xmm0, @t0
+				end
+				if_arch aarch64
+					fcvt s0, d0
+				elseif_arch x86
+					cvtsd2ss xmm0, xmm0
+				end
+				addr_stack @t1, frame.l51
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc glb_scene.hydro:2205
+				t0 = mem64[stack + frame.l7]
 				if r_s0 <u t0 then
-					// @loc glb_scene.hydro:1104
+					// @loc glb_scene.hydro:2206
 					t0 := r_s0
-					t1 = mem64[stack + frame.l13]
+					t1 = mem64[stack + frame.l19]
 					t0 = mem64[t1 + t0 * 8]
 					mem64[stack + frame.e0] = t0
-					a0 := t0
-					invoke f64_is_finite
-					t0 := r0
-					if t0 ~= 0 then
-						goto .L295
-					end
-					t0 = 0
-					goto .L294
-					.L295:
 					addr_stack @t1, frame.e0
 					if_arch aarch64
 						ldr d0, [@t1]
 					elseif_arch x86
 						movsd xmm0, [@t1]
 					end
-					if_arch aarch64
-						fmov d1, xzr
-					elseif_arch x86
-						xorpd xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp d0, d1
-						b.ne .L296
-					elseif_arch x86
-						ucomisd xmm0, xmm1
-						jp .L296
-						jne .L296
-					end
-					t0 = 0
-					goto .L294
-					.L296:
-					t0 = mem64[stack + frame.e0]
-					.L294:
-					if_arch aarch64
-						fmov d0, @t0
-					elseif_arch x86
-						movq xmm0, @t0
-					end
-					addr_stack @t1, frame.l40
+					addr_stack @t1, frame.e2
 					if_arch aarch64
 						str d0, [@t1]
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc glb_scene.hydro:1105
-					t0 := r_s0
-					t1 = mem64[stack + frame.l14]
-					t0 = mem64[t1 + t0 * 8]
-					mem64[stack + frame.e0] = t0
-					a0 := t0
-					invoke f64_is_finite
-					t0 := r0
-					if t0 ~= 0 then
-						goto .L298
+					movi @t0, 5183643170390849588
+					if_arch aarch64
+						fmov d0, @t0
+					elseif_arch x86
+						movq xmm0, @t0
 					end
-					t0 = 0
-					goto .L297
-					.L298:
-					addr_stack @t1, frame.e0
+					if_arch aarch64
+						fneg d0, d0
+					elseif_arch x86
+						pcmpeqd xmm1, xmm1
+						psllq xmm1, 63
+						xorpd xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov d1, d0
+					elseif_arch x86
+						movsd xmm1, xmm0
+					end
+					addr_stack @t1, frame.e2
 					if_arch aarch64
 						ldr d0, [@t1]
 					elseif_arch x86
 						movsd xmm0, [@t1]
 					end
 					if_arch aarch64
-						fmov d1, xzr
-					elseif_arch x86
-						xorpd xmm1, xmm1
-					end
-					if_arch aarch64
 						fcmp d0, d1
-						b.ne .L299
+						b.lt .L365
 					elseif_arch x86
 						ucomisd xmm0, xmm1
-						jp .L299
-						jne .L299
+						jb .L365
 					end
-					t0 = 0
-					goto .L297
-					.L299:
-					t0 = mem64[stack + frame.e0]
-					.L297:
-					if_arch aarch64
-						fmov d0, @t0
-					elseif_arch x86
-						movq xmm0, @t0
-					end
-					addr_stack @t1, frame.l41
-					if_arch aarch64
-						str d0, [@t1]
-					elseif_arch x86
-						movsd [@t1], xmm0
-					end
-					// @loc glb_scene.hydro:1106
-					t0 := r_s0
-					t1 = mem64[stack + frame.l15]
-					t0 = mem64[t1 + t0 * 8]
-					mem64[stack + frame.e0] = t0
-					a0 := t0
-					invoke f64_is_finite
-					t0 := r0
-					if t0 ~= 0 then
-						goto .L301
-					end
-					t0 = 0
-					goto .L300
-					.L301:
 					addr_stack @t1, frame.e0
 					if_arch aarch64
 						ldr d0, [@t1]
 					elseif_arch x86
 						movsd xmm0, [@t1]
 					end
+					movi @t0, 5183643170390849588
 					if_arch aarch64
-						fmov d1, xzr
+						fmov d1, @t0
 					elseif_arch x86
-						xorpd xmm1, xmm1
+						movq xmm1, @t0
 					end
 					if_arch aarch64
 						fcmp d0, d1
-						b.ne .L302
+						b.hi .L365
 					elseif_arch x86
-						ucomisd xmm0, xmm1
-						jp .L302
-						jne .L302
+						ucomisd xmm1, xmm0
+						jb .L365
 					end
-					t0 = 0
-					goto .L300
-					.L302:
 					t0 = mem64[stack + frame.e0]
-					.L300:
 					if_arch aarch64
 						fmov d0, @t0
+						fcvt s0, d0
+						fmov @t0:32, s0
 					elseif_arch x86
 						movq xmm0, @t0
+						cvtsd2ss xmm0, xmm0
+						movd @t0:32, xmm0
 					end
-					addr_stack @t1, frame.l42
+					mem64[stack + frame.e1] = t0
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					goto .L364
+					.L365:
+					t0 = 0
+					if_arch aarch64
+						fmov d0, @t0
+						fcvt s0, d0
+						fmov @t0:32, s0
+					elseif_arch x86
+						movq xmm0, @t0
+						cvtsd2ss xmm0, xmm0
+						movd @t0:32, xmm0
+					end
+					.L364:
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l47
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc glb_scene.hydro:2207
+					t0 := r_s0
+					t1 = mem64[stack + frame.l21]
+					t0 = mem64[t1 + t0 * 8]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e2
 					if_arch aarch64
 						str d0, [@t1]
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc glb_scene.hydro:1107
-					a0 = mem64[stack + frame.l40]
-					invoke safe_f32
-					t0 := r0
+					movi @t0, 5183643170390849588
+					if_arch aarch64
+						fmov d0, @t0
+					elseif_arch x86
+						movq xmm0, @t0
+					end
+					if_arch aarch64
+						fneg d0, d0
+					elseif_arch x86
+						pcmpeqd xmm1, xmm1
+						psllq xmm1, 63
+						xorpd xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov d1, d0
+					elseif_arch x86
+						movsd xmm1, xmm0
+					end
+					addr_stack @t1, frame.e2
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					if_arch aarch64
+						fcmp d0, d1
+						b.lt .L367
+					elseif_arch x86
+						ucomisd xmm0, xmm1
+						jb .L367
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					movi @t0, 5183643170390849588
+					if_arch aarch64
+						fmov d1, @t0
+					elseif_arch x86
+						movq xmm1, @t0
+					end
+					if_arch aarch64
+						fcmp d0, d1
+						b.hi .L367
+					elseif_arch x86
+						ucomisd xmm1, xmm0
+						jb .L367
+					end
+					t0 = mem64[stack + frame.e0]
+					if_arch aarch64
+						fmov d0, @t0
+						fcvt s0, d0
+						fmov @t0:32, s0
+					elseif_arch x86
+						movq xmm0, @t0
+						cvtsd2ss xmm0, xmm0
+						movd @t0:32, xmm0
+					end
+					mem64[stack + frame.e1] = t0
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					goto .L366
+					.L367:
+					t0 = 0
+					if_arch aarch64
+						fmov d0, @t0
+						fcvt s0, d0
+						fmov @t0:32, s0
+					elseif_arch x86
+						movq xmm0, @t0
+						cvtsd2ss xmm0, xmm0
+						movd @t0:32, xmm0
+					end
+					.L366:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l43
+					addr_stack @t1, frame.l48
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc glb_scene.hydro:1108
-					a0 = mem64[stack + frame.l41]
-					invoke safe_f32
-					t0 := r0
+					// @loc glb_scene.hydro:2208
+					t0 := r_s0
+					t1 = mem64[stack + frame.l20]
 					if_arch aarch64
-						fmov s0, @t0:32
+						ldr d0, [@t1, @t0, lsl #3]
 					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l44
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc glb_scene.hydro:1109
-					a0 = mem64[stack + frame.l42]
-					invoke safe_f32
-					t0 := r0
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l45
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc glb_scene.hydro:1110
-					addr_stack @t1, frame.l43
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l35
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc glb_scene.hydro:1111
-					addr_stack @t1, frame.l45
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l36
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc glb_scene.hydro:1112
-					addr_stack @t1, frame.l44
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					if_arch aarch64
-						fcvt d0, s0
-					elseif_arch x86
-						cvtss2sd xmm0, xmm0
+						movsd xmm0, [@t1 + @t0 * 8]
 					end
 					if_arch aarch64
 						fmov d1, xzr
@@ -12661,197 +19200,595 @@ glb_write_bin:
 					elseif_arch x86
 						movq @t0, xmm0
 					end
-					a0 := t0
-					invoke safe_f32
-					t0 := r0
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e2
+					if_arch aarch64
+						str d0, [@t1]
+					elseif_arch x86
+						movsd [@t1], xmm0
+					end
+					movi @t0, 5183643170390849588
+					if_arch aarch64
+						fmov d0, @t0
+					elseif_arch x86
+						movq xmm0, @t0
+					end
+					if_arch aarch64
+						fneg d0, d0
+					elseif_arch x86
+						pcmpeqd xmm1, xmm1
+						psllq xmm1, 63
+						xorpd xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov d1, d0
+					elseif_arch x86
+						movsd xmm1, xmm0
+					end
+					addr_stack @t1, frame.e2
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					if_arch aarch64
+						fcmp d0, d1
+						b.lt .L369
+					elseif_arch x86
+						ucomisd xmm0, xmm1
+						jb .L369
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr d0, [@t1]
+					elseif_arch x86
+						movsd xmm0, [@t1]
+					end
+					movi @t0, 5183643170390849588
+					if_arch aarch64
+						fmov d1, @t0
+					elseif_arch x86
+						movq xmm1, @t0
+					end
+					if_arch aarch64
+						fcmp d0, d1
+						b.hi .L369
+					elseif_arch x86
+						ucomisd xmm1, xmm0
+						jb .L369
+					end
+					t0 = mem64[stack + frame.e0]
+					if_arch aarch64
+						fmov d0, @t0
+						fcvt s0, d0
+						fmov @t0:32, s0
+					elseif_arch x86
+						movq xmm0, @t0
+						cvtsd2ss xmm0, xmm0
+						movd @t0:32, xmm0
+					end
+					mem64[stack + frame.e1] = t0
+					if_arch aarch64
+						fmov d0, xzr
+					elseif_arch x86
+						xorpd xmm0, xmm0
+					end
+					if_arch aarch64
+						fcvt s0, d0
+					elseif_arch x86
+						cvtsd2ss xmm0, xmm0
+					end
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					goto .L368
+					.L369:
+					t0 = 0
+					if_arch aarch64
+						fmov d0, @t0
+						fcvt s0, d0
+						fmov @t0:32, s0
+					elseif_arch x86
+						movq xmm0, @t0
+						cvtsd2ss xmm0, xmm0
+						movd @t0:32, xmm0
+					end
+					.L368:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l37
+					addr_stack @t1, frame.l49
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc glb_scene.hydro:1113
-					t0 = mem64[stack + frame.l8]
+					// @loc glb_scene.hydro:2209
+					t0 = mem64[stack + frame.l9]
 					if t0 ~= 0 then
-						// @loc glb_scene.hydro:1114
-						// @loc glb_scene.hydro:1115
-						t0 = mem64[stack + frame.l9]
+						// @loc glb_scene.hydro:2210
+						// @loc glb_scene.hydro:2211
+						t0 = mem64[stack + frame.l10]
 						if t0 ~= 0 then
 							t0 := r_s4
 							t0 += r_s1
 							r_s0 := t0
 						end
-						// @loc glb_scene.hydro:1116
-						t0 = mem64[stack + frame.l21]
+						// @loc glb_scene.hydro:2212
+						t0 = mem64[stack + frame.l27]
 						if r_s0 <u t0 then
-							// @loc glb_scene.hydro:1117
+							// @loc glb_scene.hydro:2213
 							t0 := r_s0
-							t1 = mem64[stack + frame.l19]
-							if_arch aarch64
-								ldr s0, [@t1, @t0, lsl #2]
-							elseif_arch x86
-								movss xmm0, [@t1 + @t0 * 4]
-							end
-							addr_stack @t1, frame.l47
-							if_arch aarch64
-								str s0, [@t1]
-							elseif_arch x86
-								movss [@t1], xmm0
-							end
-							// @loc glb_scene.hydro:1118
-							t0 := r_s0
-							t1 = mem64[stack + frame.l20]
-							if_arch aarch64
-								ldr s0, [@t1, @t0, lsl #2]
-							elseif_arch x86
-								movss xmm0, [@t1 + @t0 * 4]
-							end
-							addr_stack @t1, frame.l48
-							if_arch aarch64
-								str s0, [@t1]
-							elseif_arch x86
-								movss [@t1], xmm0
-							end
-							// @loc glb_scene.hydro:1119
-							t0 = mem64[stack + frame.l47]
-							if_arch aarch64
-								fmov s0, @t0:32
-								fcvt d0, s0
-								fmov @t0, d0
-							elseif_arch x86
-								movd xmm0, @t0:32
-								cvtss2sd xmm0, xmm0
-								movq @t0, xmm0
-							end
+							t1 = mem64[stack + frame.l25]
+							t0 = mem32[t1 + t0 * 4]
 							mem64[stack + frame.e0] = t0
-							a0 := t0
-							invoke f64_is_finite
-							t0 := r0
-							if t0 ~= 0 then
-								goto .L304
-							end
-							t0 = 0
-							goto .L303
-							.L304:
 							addr_stack @t1, frame.e0
 							if_arch aarch64
-								ldr d0, [@t1]
+								ldr s0, [@t1]
 							elseif_arch x86
-								movsd xmm0, [@t1]
+								movss xmm0, [@t1]
 							end
-							if_arch aarch64
-								fmov d1, xzr
-							elseif_arch x86
-								xorpd xmm1, xmm1
-							end
-							if_arch aarch64
-								fcmp d0, d1
-								b.ne .L305
-							elseif_arch x86
-								ucomisd xmm0, xmm1
-								jp .L305
-								jne .L305
-							end
-							t0 = 0
-							goto .L303
-							.L305:
-							t0 = mem64[stack + frame.e0]
-							.L303:
-							a0 := t0
-							invoke safe_f32
-							t0 := r0
-							if_arch aarch64
-								fmov s0, @t0:32
-							elseif_arch x86
-								movd xmm0, @t0:32
-							end
-							addr_stack @t1, frame.l38
+							addr_stack @t1, frame.e1
 							if_arch aarch64
 								str s0, [@t1]
 							elseif_arch x86
 								movss [@t1], xmm0
 							end
-							// @loc glb_scene.hydro:1120
-							t0 = mem64[stack + frame.l48]
-							if_arch aarch64
-								fmov s0, @t0:32
-								fcvt d0, s0
-								fmov @t0, d0
-							elseif_arch x86
-								movd xmm0, @t0:32
-								cvtss2sd xmm0, xmm0
-								movq @t0, xmm0
-							end
-							mem64[stack + frame.e0] = t0
-							a0 := t0
-							invoke f64_is_finite
-							t0 := r0
-							if t0 ~= 0 then
-								goto .L307
-							end
-							t0 = 0
-							goto .L306
-							.L307:
-							addr_stack @t1, frame.e0
-							if_arch aarch64
-								ldr d0, [@t1]
-							elseif_arch x86
-								movsd xmm0, [@t1]
-							end
-							if_arch aarch64
-								fmov d1, xzr
-							elseif_arch x86
-								xorpd xmm1, xmm1
-							end
-							if_arch aarch64
-								fcmp d0, d1
-								b.ne .L308
-							elseif_arch x86
-								ucomisd xmm0, xmm1
-								jp .L308
-								jne .L308
-							end
-							t0 = 0
-							goto .L306
-							.L308:
-							t0 = mem64[stack + frame.e0]
-							.L306:
+							movi @t0, 5183643170390849588
 							if_arch aarch64
 								fmov d0, @t0
 							elseif_arch x86
 								movq xmm0, @t0
 							end
-							movi @t0, 4607182418800017408
 							if_arch aarch64
-								fmov d1, @t0
+								fneg d0, d0
 							elseif_arch x86
-								movq xmm1, @t0
+								pcmpeqd xmm1, xmm1
+								psllq xmm1, 63
+								xorpd xmm0, xmm1
 							end
 							if_arch aarch64
-								fsub d0, d1, d0
+								fcvt s0, d0
 							elseif_arch x86
-								subsd xmm1, xmm0
-								movsd xmm0, xmm1
+								cvtsd2ss xmm0, xmm0
 							end
 							if_arch aarch64
-								fmov @t0, d0
+								fmov s1, s0
 							elseif_arch x86
-								movq @t0, xmm0
+								movss xmm1, xmm0
 							end
-							a0 := t0
-							invoke safe_f32
-							t0 := r0
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							if_arch aarch64
+								fcmp s0, s1
+								b.lt .L371
+							elseif_arch x86
+								ucomiss xmm0, xmm1
+								jb .L371
+							end
+							addr_stack @t1, frame.e0
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								str s0, [@t1]
+							elseif_arch x86
+								movss [@t1], xmm0
+							end
+							movi @t0, 5183643170390849588
+							if_arch aarch64
+								fmov d0, @t0
+							elseif_arch x86
+								movq xmm0, @t0
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							if_arch aarch64
+								fmov s1, s0
+							elseif_arch x86
+								movss xmm1, xmm0
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							if_arch aarch64
+								fcmp s0, s1
+								b.hi .L371
+							elseif_arch x86
+								ucomiss xmm1, xmm0
+								jb .L371
+							end
+							if_arch aarch64
+								fmov d0, xzr
+							elseif_arch x86
+								xorpd xmm0, xmm0
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							addr_stack @t1, frame.e0
+							if_arch aarch64
+								ldr s1, [@t1]
+							elseif_arch x86
+								movss xmm1, [@t1]
+							end
+							if_arch aarch64
+								fadd s0, s0, s1
+							elseif_arch x86
+								addss xmm0, xmm1
+							end
+							if_arch aarch64
+								fmov @t0:32, s0
+							elseif_arch x86
+								movd @t0:32, xmm0
+							end
+							goto .L370
+							.L371:
+							t0 = 0
+							if_arch aarch64
+								fmov d0, @t0
+								fcvt s0, d0
+								fmov @t0:32, s0
+							elseif_arch x86
+								movq xmm0, @t0
+								cvtsd2ss xmm0, xmm0
+								movd @t0:32, xmm0
+							end
+							.L370:
 							if_arch aarch64
 								fmov s0, @t0:32
 							elseif_arch x86
 								movd xmm0, @t0:32
 							end
-							addr_stack @t1, frame.l39
+							addr_stack @t1, frame.l50
+							if_arch aarch64
+								str s0, [@t1]
+							elseif_arch x86
+								movss [@t1], xmm0
+							end
+							// @loc glb_scene.hydro:2214
+							t0 := r_s0
+							t1 = mem64[stack + frame.l26]
+							t0 = mem32[t1 + t0 * 4]
+							mem64[stack + frame.e0] = t0
+							addr_stack @t1, frame.e0
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								str s0, [@t1]
+							elseif_arch x86
+								movss [@t1], xmm0
+							end
+							movi @t0, 5183643170390849588
+							if_arch aarch64
+								fmov d0, @t0
+							elseif_arch x86
+								movq xmm0, @t0
+							end
+							if_arch aarch64
+								fneg d0, d0
+							elseif_arch x86
+								pcmpeqd xmm1, xmm1
+								psllq xmm1, 63
+								xorpd xmm0, xmm1
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							if_arch aarch64
+								fmov s1, s0
+							elseif_arch x86
+								movss xmm1, xmm0
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							if_arch aarch64
+								fcmp s0, s1
+								b.lt .L373
+							elseif_arch x86
+								ucomiss xmm0, xmm1
+								jb .L373
+							end
+							addr_stack @t1, frame.e0
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								str s0, [@t1]
+							elseif_arch x86
+								movss [@t1], xmm0
+							end
+							movi @t0, 5183643170390849588
+							if_arch aarch64
+								fmov d0, @t0
+							elseif_arch x86
+								movq xmm0, @t0
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							if_arch aarch64
+								fmov s1, s0
+							elseif_arch x86
+								movss xmm1, xmm0
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							if_arch aarch64
+								fcmp s0, s1
+								b.hi .L373
+							elseif_arch x86
+								ucomiss xmm1, xmm0
+								jb .L373
+							end
+							if_arch aarch64
+								fmov d0, xzr
+							elseif_arch x86
+								xorpd xmm0, xmm0
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							addr_stack @t1, frame.e0
+							if_arch aarch64
+								ldr s1, [@t1]
+							elseif_arch x86
+								movss xmm1, [@t1]
+							end
+							if_arch aarch64
+								fadd s0, s0, s1
+							elseif_arch x86
+								addss xmm0, xmm1
+							end
+							if_arch aarch64
+								fmov @t0:32, s0
+							elseif_arch x86
+								movd @t0:32, xmm0
+							end
+							goto .L372
+							.L373:
+							t0 = 0
+							if_arch aarch64
+								fmov d0, @t0
+								fcvt s0, d0
+								fmov @t0:32, s0
+							elseif_arch x86
+								movq xmm0, @t0
+								cvtsd2ss xmm0, xmm0
+								movd @t0:32, xmm0
+							end
+							.L372:
+							if_arch aarch64
+								fmov s0, @t0:32
+							elseif_arch x86
+								movd xmm0, @t0:32
+							end
+							addr_stack @t1, frame.l53
+							if_arch aarch64
+								str s0, [@t1]
+							elseif_arch x86
+								movss [@t1], xmm0
+							end
+							// @loc glb_scene.hydro:2215
+							movi @t0, 4607182418800017408
+							if_arch aarch64
+								fmov d0, @t0
+							elseif_arch x86
+								movq xmm0, @t0
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							addr_stack @t1, frame.l53
+							if_arch aarch64
+								ldr s1, [@t1]
+							elseif_arch x86
+								movss xmm1, [@t1]
+							end
+							if_arch aarch64
+								fsub s0, s0, s1
+							elseif_arch x86
+								subss xmm0, xmm1
+							end
+							if_arch aarch64
+								fmov @t0:32, s0
+							elseif_arch x86
+								movd @t0:32, xmm0
+							end
+							mem64[stack + frame.e0] = t0
+							addr_stack @t1, frame.e0
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								str s0, [@t1]
+							elseif_arch x86
+								movss [@t1], xmm0
+							end
+							movi @t0, 5183643170390849588
+							if_arch aarch64
+								fmov d0, @t0
+							elseif_arch x86
+								movq xmm0, @t0
+							end
+							if_arch aarch64
+								fneg d0, d0
+							elseif_arch x86
+								pcmpeqd xmm1, xmm1
+								psllq xmm1, 63
+								xorpd xmm0, xmm1
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							if_arch aarch64
+								fmov s1, s0
+							elseif_arch x86
+								movss xmm1, xmm0
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							if_arch aarch64
+								fcmp s0, s1
+								b.lt .L375
+							elseif_arch x86
+								ucomiss xmm0, xmm1
+								jb .L375
+							end
+							addr_stack @t1, frame.e0
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								str s0, [@t1]
+							elseif_arch x86
+								movss [@t1], xmm0
+							end
+							movi @t0, 5183643170390849588
+							if_arch aarch64
+								fmov d0, @t0
+							elseif_arch x86
+								movq xmm0, @t0
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							if_arch aarch64
+								fmov s1, s0
+							elseif_arch x86
+								movss xmm1, xmm0
+							end
+							addr_stack @t1, frame.e1
+							if_arch aarch64
+								ldr s0, [@t1]
+							elseif_arch x86
+								movss xmm0, [@t1]
+							end
+							if_arch aarch64
+								fcmp s0, s1
+								b.hi .L375
+							elseif_arch x86
+								ucomiss xmm1, xmm0
+								jb .L375
+							end
+							if_arch aarch64
+								fmov d0, xzr
+							elseif_arch x86
+								xorpd xmm0, xmm0
+							end
+							if_arch aarch64
+								fcvt s0, d0
+							elseif_arch x86
+								cvtsd2ss xmm0, xmm0
+							end
+							addr_stack @t1, frame.e0
+							if_arch aarch64
+								ldr s1, [@t1]
+							elseif_arch x86
+								movss xmm1, [@t1]
+							end
+							if_arch aarch64
+								fadd s0, s0, s1
+							elseif_arch x86
+								addss xmm0, xmm1
+							end
+							if_arch aarch64
+								fmov @t0:32, s0
+							elseif_arch x86
+								movd @t0:32, xmm0
+							end
+							goto .L374
+							.L375:
+							t0 = 0
+							if_arch aarch64
+								fmov d0, @t0
+								fcvt s0, d0
+								fmov @t0:32, s0
+							elseif_arch x86
+								movq xmm0, @t0
+								cvtsd2ss xmm0, xmm0
+								movd @t0:32, xmm0
+							end
+							.L374:
+							if_arch aarch64
+								fmov s0, @t0:32
+							elseif_arch x86
+								movd xmm0, @t0:32
+							end
+							addr_stack @t1, frame.l51
 							if_arch aarch64
 								str s0, [@t1]
 							elseif_arch x86
@@ -12860,65 +19797,64 @@ glb_write_bin:
 						end
 					end
 				end
-				// @loc glb_scene.hydro:1124
+				// @loc glb_scene.hydro:2219
 				t0 := r_s4
 				t0 += r_s1
 				r_s0 := t0
-				// @loc glb_scene.hydro:1125
+				// @loc glb_scene.hydro:2220
 				t0 := r_s0
 				t1 = 3
 				t0 *= t1
 				r_s2 := t0
-				// @loc glb_scene.hydro:1126
+				// @loc glb_scene.hydro:2221
 				t0 := r_s2
 				t1 := t0
-				t0 = mem64[stack + frame.l35]
+				t0 = mem64[stack + frame.l47]
 				mem32[r_s3 + t1 * 4] = t0
-				// @loc glb_scene.hydro:1127
+				// @loc glb_scene.hydro:2222
 				t0 := r_s2
 				t0 += 1
 				t1 := t0
-				t0 = mem64[stack + frame.l36]
+				t0 = mem64[stack + frame.l48]
 				mem32[r_s3 + t1 * 4] = t0
-				// @loc glb_scene.hydro:1128
+				// @loc glb_scene.hydro:2223
 				t0 := r_s2
 				t0 += 2
 				t1 := t0
-				t0 = mem64[stack + frame.l37]
+				t0 = mem64[stack + frame.l49]
 				mem32[r_s3 + t1 * 4] = t0
-				// @loc glb_scene.hydro:1129
-				t0 = mem64[stack + frame.l8]
+				// @loc glb_scene.hydro:2224
+				t0 = mem64[stack + frame.l9]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1130
+					// @loc glb_scene.hydro:2225
 					t0 := r_s0
 					t0 <<= 1
 					r_s2 := t0
-					// @loc glb_scene.hydro:1131
+					// @loc glb_scene.hydro:2226
 					t0 := r_s2
 					t0 <<= 2
-					t1 = mem64[stack + frame.l24]
+					t1 = mem64[stack + frame.l30]
 					t0 += t1
 					t1 := t0
-					t0 = mem64[stack + frame.l38]
+					t0 = mem64[stack + frame.l50]
 					mem32[t1] = t0
-					// @loc glb_scene.hydro:1132
+					// @loc glb_scene.hydro:2227
 					t0 := r_s2
 					t0 += 1
 					t0 <<= 2
-					t1 = mem64[stack + frame.l24]
+					t1 = mem64[stack + frame.l30]
 					t0 += t1
 					t1 := t0
-					t0 = mem64[stack + frame.l39]
+					t0 = mem64[stack + frame.l51]
 					mem32[t1] = t0
 				end
-				// @loc glb_scene.hydro:1134
-				t0 = mem64[stack + frame.l2]
-				t0 = mem32[t0 + 8]
+				// @loc glb_scene.hydro:2229
+				t0 = mem64[stack + frame.l33]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1135
+					// @loc glb_scene.hydro:2230
 					t0 := r_s0
 					t0 <<= 1
-					t1 = mem64[stack + frame.l25]
+					t1 = mem64[stack + frame.l31]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
@@ -12926,24 +19862,244 @@ glb_write_bin:
 					t1 = mem64[stack + frame.e0]
 					mem16[t1] = t0
 				else
-					// @loc glb_scene.hydro:1137
+					// @loc glb_scene.hydro:2232
 					t0 := r_s0
 					t0 <<= 2
-					t1 = mem64[stack + frame.l26]
+					t1 = mem64[stack + frame.l32]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0:32 := r_s0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 				end
-				// @loc glb_scene.hydro:1139
-				addr_stack @t0, frame.l27
+				// @loc glb_scene.hydro:2234
+				addr_stack @t1, frame.l47
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l34
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L376
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L376
+				end
+				addr_stack @t1, frame.l47
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l34
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L376:
+				// @loc glb_scene.hydro:2235
+				addr_stack @t1, frame.l48
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l35
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L377
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L377
+				end
+				addr_stack @t1, frame.l48
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l35
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L377:
+				// @loc glb_scene.hydro:2236
+				addr_stack @t1, frame.l49
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l36
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.pl .L378
+				elseif_arch x86
+					ucomiss xmm1, xmm0
+					jbe .L378
+				end
+				addr_stack @t1, frame.l49
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l36
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L378:
+				// @loc glb_scene.hydro:2237
+				addr_stack @t1, frame.l47
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l37
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L379
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L379
+				end
+				addr_stack @t1, frame.l47
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l37
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L379:
+				// @loc glb_scene.hydro:2238
+				addr_stack @t1, frame.l48
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l38
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L380
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L380
+				end
+				addr_stack @t1, frame.l48
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l38
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L380:
+				// @loc glb_scene.hydro:2239
+				addr_stack @t1, frame.l49
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l39
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fcmp s0, s1
+					b.le .L381
+				elseif_arch x86
+					ucomiss xmm0, xmm1
+					jbe .L381
+				end
+				addr_stack @t1, frame.l49
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l39
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				.L381:
+				// @loc glb_scene.hydro:2240
+				r_s1 += 1
+				goto .L362
+				.L363:
+				// @loc glb_scene.hydro:2242
+				t0 = mem64[stack + frame.l40]
+				t0 += 1
+				mem64[stack + frame.l40] = t0
+				goto .L360
+				.L361:
+				// @loc glb_scene.hydro:2245
+				t0 = mem64[stack + frame.l3]
+				t0 += 112
 				mem64[stack + frame.e0] = t0
-				t0 = 0
-				t0 <<= 3
+				t0 = mem64[stack + frame.l34]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
 				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				a0 := t0
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:2246
+				t0 = mem64[stack + frame.l3]
+				t0 += 120
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l35]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -12954,7 +20110,12 @@ glb_write_bin:
 					cvtss2sd xmm0, xmm0
 					movq @t0, xmm0
 				end
-				a1 := t0
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:2247
+				t0 = mem64[stack + frame.l3]
+				t0 += 128
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l36]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -12965,7 +20126,12 @@ glb_write_bin:
 					cvtss2sd xmm0, xmm0
 					movq @t0, xmm0
 				end
-				a2 := t0
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:2248
+				t0 = mem64[stack + frame.l3]
+				t0 += 136
+				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l37]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -12976,100 +20142,55 @@ glb_write_bin:
 					cvtss2sd xmm0, xmm0
 					movq @t0, xmm0
 				end
-				a3 := t0
-				invoke bbox_add
-				// @loc glb_scene.hydro:1140
-				r_s1 += 1
-				goto .L292
-				.L293:
-				// @loc glb_scene.hydro:1142
-				t0 = mem64[stack + frame.l28]
-				t0 += 1
-				mem64[stack + frame.l28] = t0
-				goto .L290
-				.L291:
-				// @loc glb_scene.hydro:1145
-				// @loc glb_scene.hydro:1146
-				addr_stack @t0, frame.l52
-				a0 := t0
-				t0 = mem64[stack + frame.l2]
-				a1 := t0
-				a2 = 168
-				invoke smem.copy
-				t0 := r0
-				r_s0 := t0
-				// @loc glb_scene.hydro:1147
-				addr_stack @t0, frame.l52
-				t0 += 104
-				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l27
-				t0 = mem64[t0]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc glb_scene.hydro:1148
-				addr_stack @t0, frame.l52
-				t0 += 112
-				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l27
-				t0 = mem64[t0 + 8]
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1149
-				addr_stack @t0, frame.l52
-				t0 += 120
-				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l27
-				t0 = mem64[t0 + 16]
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1150
-				addr_stack @t0, frame.l52
-				t0 += 128
-				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l27
-				t0 = mem64[t0 + 24]
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1151
-				addr_stack @t0, frame.l52
-				t0 += 136
-				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l27
-				t0 = mem64[t0 + 32]
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				// @loc glb_scene.hydro:1152
-				addr_stack @t0, frame.l52
+				// @loc glb_scene.hydro:2249
+				t0 = mem64[stack + frame.l3]
 				t0 += 144
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l27
-				t0 = mem64[t0 + 40]
+				t0 = mem64[stack + frame.l38]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc glb_scene.hydro:1153
-				t0 = mem64[stack + frame.l2]
-				a0 := t0
-				addr_stack @t0, frame.l52
-				a1 := t0
-				a2 = 168
-				invoke smem.copy
-				t0 := r0
-				r_s0 := t0
-				// @loc glb_scene.hydro:1155
+				// @loc glb_scene.hydro:2250
+				t0 = mem64[stack + frame.l3]
+				t0 += 152
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l39]
+				if_arch aarch64
+					fmov s0, @t0:32
+					fcvt d0, s0
+					fmov @t0, d0
+				elseif_arch x86
+					movd xmm0, @t0:32
+					cvtss2sd xmm0, xmm0
+					movq @t0, xmm0
+				end
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc glb_scene.hydro:2252
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 80]
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l2]
-				t0 = mem64[t0 + 32]
+				t0 = mem64[stack + frame.l3]
+				t0 = mem64[t0 + 40]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc glb_scene.hydro:1156
+				// @loc glb_scene.hydro:2253
 				t0 = 0
-				mem64[stack + frame.l56] = t0
-				// @loc glb_scene.hydro:1157
-				addr_stack @t1, frame.l10
+				mem64[stack + frame.l58] = t0
+				// @loc glb_scene.hydro:2254
+				addr_stack @t1, frame.l12
 				if_arch aarch64
 					ldr d0, [@t1]
 				elseif_arch x86
@@ -13082,54 +20203,88 @@ glb_write_bin:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.le .L309
+					b.le .L382
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jbe .L309
+					jbe .L382
 				end
-				// @loc glb_scene.hydro:1158
-				addr_stack @t0, frame.l3
+				// @loc glb_scene.hydro:2255
+				addr_stack @t0, frame.l4
 				a0 := t0
 				a1 := r_s0
-				a2 = mem64[stack + frame.l10]
+				a2 = mem64[stack + frame.l12]
 				invoke write_smooth_normals
 				t0 := r0
-				mem64[stack + frame.l56] = t0
-				goto .L310
-				.L309:
-				// @loc glb_scene.hydro:1160
-				addr_stack @t0, frame.l3
+				mem64[stack + frame.l58] = t0
+				goto .L383
+				.L382:
+				// @loc glb_scene.hydro:2257
+				addr_stack @t0, frame.l4
 				a0 := t0
 				a1 := r_s0
 				invoke write_flat_normals
 				t0 := r0
-				mem64[stack + frame.l56] = t0
-				.L310:
-				// @loc glb_scene.hydro:1162
-				t0 = mem64[stack + frame.l56]
+				mem64[stack + frame.l58] = t0
+				.L383:
+				// @loc glb_scene.hydro:2259
+				t0 = mem64[stack + frame.l58]
 				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l56]
+					t0 = mem64[stack + frame.l58]
 					r0 := t0
-					goto .L283
+					goto .L348
 				end
+				.L358:
 			end
-			// @loc glb_scene.hydro:1164
-			t0 = mem64[stack + frame.l1]
+			// @loc glb_scene.hydro:2262
+			t0 = mem64[stack + frame.l2]
 			t0 += 1
-			mem64[stack + frame.l1] = t0
-			goto .L284
-			.L285:
-			// @loc glb_scene.hydro:1166
+			mem64[stack + frame.l2] = t0
+			goto .L349
+			.L350:
+			// @loc glb_scene.hydro:2265
+			t0 = mem64[stack + frame.l1]
+			t0 += 3
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 = ~t0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s0 := t0
+			// @loc glb_scene.hydro:2266
+			if r_s0 == 0 then
+				r_s0 = 4
+			end
+			// @loc glb_scene.hydro:2267
+			movi @t0, 4294967295
+			if r_s0 >u t0 then
+				movi @t0, 18446744073709551609
+				r0 := t0
+				goto .L348
+			end
+			// @loc glb_scene.hydro:2268
+			t0 = mem64[stack + frame.l0]
+			t0 += 96
+			t1 := t0
+			t0 = mem64[stack + frame.l1]
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:2269
+			t0 = mem64[stack + frame.l0]
+			t0 += 104
+			t1 := t0
+			t0 := r_s0
+			mem64[t1] = t0
+			// @loc glb_scene.hydro:2270
 			r0 = 0
-			.L283:
+			.L348:
 		end
 		ret
 	end
 
-// @hydro-local jw_cstr j *bb.ByteBuf glb_scene.hydro 1171 1 0 0 8 7
-// @hydro-local jw_cstr s const*u8 glb_scene.hydro 1171 1 1 0 8 7
-// @hydro-local jw_cstr _ok bool glb_scene.hydro 1172 0 0 0 1 2
-// @loc glb_scene.hydro:1171
+// @hydro-local jw_cstr j *bb.ByteBuf glb_scene.hydro 2275 1 0 0 8 7
+// @hydro-local jw_cstr s const*u8 glb_scene.hydro 2275 1 1 0 8 7
+// @hydro-local jw_cstr _ok bool glb_scene.hydro 2276 0 0 0 1 2
+// @loc glb_scene.hydro:2275
 align 4
 jw_cstr:
 	do
@@ -13140,21 +20295,21 @@ jw_cstr:
 		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:1172
+			// @loc glb_scene.hydro:2276
 			a0 := r_s0
 			a1 := r_s1
 			invoke bb.push_cstr
 			t0 := r0
 			mem64[stack + frame.l2] = t0
-			.L311:
+			.L384:
 		end
 		ret
 	end
 
-// @hydro-local jw_byte j *bb.ByteBuf glb_scene.hydro 1175 1 0 0 8 7
-// @hydro-local jw_byte b u8 glb_scene.hydro 1175 1 1 0 1 7
-// @hydro-local jw_byte _ok bool glb_scene.hydro 1176 0 0 0 1 2
-// @loc glb_scene.hydro:1175
+// @hydro-local jw_byte j *bb.ByteBuf glb_scene.hydro 2279 1 0 0 8 7
+// @hydro-local jw_byte b u8 glb_scene.hydro 2279 1 1 0 1 7
+// @hydro-local jw_byte _ok bool glb_scene.hydro 2280 0 0 0 1 2
+// @loc glb_scene.hydro:2279
 align 4
 jw_byte:
 	do
@@ -13166,21 +20321,21 @@ jw_byte:
 			r_s0 := a0
 			r_s1 := a1
 			r_s1 = zext8(r_s1)
-			// @loc glb_scene.hydro:1176
+			// @loc glb_scene.hydro:2280
 			a0 := r_s0
 			a1 := r_s1
 			invoke bb.push_u8
 			t0 := r0
 			mem64[stack + frame.l2] = t0
-			.L312:
+			.L385:
 		end
 		ret
 	end
 
-// @hydro-local jw_dec j *bb.ByteBuf glb_scene.hydro 1179 1 0 0 8 7
-// @hydro-local jw_dec v u64 glb_scene.hydro 1179 1 1 0 8 7
-// @hydro-local jw_dec _ok bool glb_scene.hydro 1180 0 0 0 1 2
-// @loc glb_scene.hydro:1179
+// @hydro-local jw_dec j *bb.ByteBuf glb_scene.hydro 2283 1 0 0 8 7
+// @hydro-local jw_dec v u64 glb_scene.hydro 2283 1 1 0 8 7
+// @hydro-local jw_dec _ok bool glb_scene.hydro 2284 0 0 0 1 2
+// @loc glb_scene.hydro:2283
 align 4
 jw_dec:
 	do
@@ -13191,22 +20346,22 @@ jw_dec:
 		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:1180
+			// @loc glb_scene.hydro:2284
 			a0 := r_s0
 			a1 := r_s1
 			invoke bb.push_u64_dec
 			t0 := r0
 			mem64[stack + frame.l2] = t0
-			.L313:
+			.L386:
 		end
 		ret
 	end
 
-// @hydro-local jw_num j *bb.ByteBuf glb_scene.hydro 1183 1 0 0 8 7
-// @hydro-local jw_num x f64 glb_scene.hydro 1183 1 1 0 8 7
-// @hydro-local jw_num v f64 glb_scene.hydro 1184 1 2 0 8 6
-// @hydro-local jw_num _ok bool glb_scene.hydro 1185 0 0 8 1 2
-// @loc glb_scene.hydro:1183
+// @hydro-local jw_num j *bb.ByteBuf glb_scene.hydro 2287 1 0 0 8 7
+// @hydro-local jw_num x f64 glb_scene.hydro 2287 1 1 0 8 7
+// @hydro-local jw_num v f64 glb_scene.hydro 2288 1 2 0 8 6
+// @hydro-local jw_num _ok bool glb_scene.hydro 2289 0 0 8 1 2
+// @loc glb_scene.hydro:2287
 align 4
 jw_num:
 	do
@@ -13217,16 +20372,16 @@ jw_num:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:1184
+			// @loc glb_scene.hydro:2288
 			a0 := r_s1
 			invoke f64_is_finite
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L316
+				goto .L389
 			end
 			t0 = 0
-			goto .L315
-			.L316:
+			goto .L388
+			.L389:
 			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
@@ -13240,19 +20395,19 @@ jw_num:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.ne .L317
+				b.ne .L390
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jp .L317
-				jne .L317
+				jp .L390
+				jne .L390
 			end
 			t0 = 0
-			goto .L315
-			.L317:
+			goto .L388
+			.L390:
 			t0 := r_s1
-			.L315:
+			.L388:
 			r_s2 := t0
-			// @loc glb_scene.hydro:1185
+			// @loc glb_scene.hydro:2289
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			a0 := r_s2
@@ -13263,16 +20418,16 @@ jw_num:
 			invoke bb.push_f64_short
 			t0 := r0
 			mem64[stack + frame.l3] = t0
-			.L314:
+			.L387:
 		end
 		ret
 	end
 
-// @hydro-local jw_vec3 j *bb.ByteBuf glb_scene.hydro 1188 1 0 0 8 7
-// @hydro-local jw_vec3 x f64 glb_scene.hydro 1188 1 1 0 8 7
-// @hydro-local jw_vec3 y f64 glb_scene.hydro 1188 1 2 0 8 7
-// @hydro-local jw_vec3 z f64 glb_scene.hydro 1188 1 3 0 8 7
-// @loc glb_scene.hydro:1188
+// @hydro-local jw_vec3 j *bb.ByteBuf glb_scene.hydro 2292 1 0 0 8 7
+// @hydro-local jw_vec3 x f64 glb_scene.hydro 2292 1 1 0 8 7
+// @hydro-local jw_vec3 y f64 glb_scene.hydro 2292 1 2 0 8 7
+// @hydro-local jw_vec3 z f64 glb_scene.hydro 2292 1 3 0 8 7
+// @loc glb_scene.hydro:2292
 align 4
 jw_vec3:
 	do
@@ -13285,53 +20440,53 @@ jw_vec3:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc glb_scene.hydro:1189
+			// @loc glb_scene.hydro:2293
 			a0 := r_s0
 			a1 = 91
 			invoke bb.push_u8
 			t0 := r0
-			.L319:
-			// @loc glb_scene.hydro:1190
+			.L392:
+			// @loc glb_scene.hydro:2294
 			a0 := r_s0
 			a1 := r_s1
 			invoke jw_num
-			// @loc glb_scene.hydro:1191
+			// @loc glb_scene.hydro:2295
 			a0 := r_s0
 			a1 = 44
 			invoke bb.push_u8
 			t0 := r0
-			.L320:
-			// @loc glb_scene.hydro:1192
+			.L393:
+			// @loc glb_scene.hydro:2296
 			a0 := r_s0
 			a1 := r_s2
 			invoke jw_num
-			// @loc glb_scene.hydro:1193
+			// @loc glb_scene.hydro:2297
 			a0 := r_s0
 			a1 = 44
 			invoke bb.push_u8
 			t0 := r0
-			.L321:
-			// @loc glb_scene.hydro:1194
+			.L394:
+			// @loc glb_scene.hydro:2298
 			a0 := r_s0
 			a1 := r_s3
 			invoke jw_num
-			// @loc glb_scene.hydro:1195
+			// @loc glb_scene.hydro:2299
 			a0 := r_s0
 			a1 = 93
 			invoke bb.push_u8
 			t0 := r0
-			.L322:
-			.L318:
+			.L395:
+			.L391:
 		end
 		ret
 	end
 
-// @hydro-local jw_vec4 j *bb.ByteBuf glb_scene.hydro 1198 1 0 0 8 7
-// @hydro-local jw_vec4 x f64 glb_scene.hydro 1198 1 1 0 8 7
-// @hydro-local jw_vec4 y f64 glb_scene.hydro 1198 1 2 0 8 7
-// @hydro-local jw_vec4 z f64 glb_scene.hydro 1198 1 3 0 8 7
-// @hydro-local jw_vec4 w f64 glb_scene.hydro 1198 1 4 0 8 7
-// @loc glb_scene.hydro:1198
+// @hydro-local jw_vec4 j *bb.ByteBuf glb_scene.hydro 2302 1 0 0 8 7
+// @hydro-local jw_vec4 x f64 glb_scene.hydro 2302 1 1 0 8 7
+// @hydro-local jw_vec4 y f64 glb_scene.hydro 2302 1 2 0 8 7
+// @hydro-local jw_vec4 z f64 glb_scene.hydro 2302 1 3 0 8 7
+// @hydro-local jw_vec4 w f64 glb_scene.hydro 2302 1 4 0 8 7
+// @loc glb_scene.hydro:2302
 align 4
 jw_vec4:
 	do
@@ -13352,61 +20507,61 @@ jw_vec4:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc glb_scene.hydro:1199
+			// @loc glb_scene.hydro:2303
 			a0 := r_s0
 			a1 = 91
 			invoke bb.push_u8
 			t0 := r0
-			.L324:
-			// @loc glb_scene.hydro:1200
+			.L397:
+			// @loc glb_scene.hydro:2304
 			a0 := r_s0
 			a1 := r_s1
 			invoke jw_num
-			// @loc glb_scene.hydro:1201
+			// @loc glb_scene.hydro:2305
 			a0 := r_s0
 			a1 = 44
 			invoke bb.push_u8
 			t0 := r0
-			.L325:
-			// @loc glb_scene.hydro:1202
+			.L398:
+			// @loc glb_scene.hydro:2306
 			a0 := r_s0
 			a1 := r_s2
 			invoke jw_num
-			// @loc glb_scene.hydro:1203
+			// @loc glb_scene.hydro:2307
 			a0 := r_s0
 			a1 = 44
 			invoke bb.push_u8
 			t0 := r0
-			.L326:
-			// @loc glb_scene.hydro:1204
+			.L399:
+			// @loc glb_scene.hydro:2308
 			a0 := r_s0
 			a1 := r_s3
 			invoke jw_num
-			// @loc glb_scene.hydro:1205
+			// @loc glb_scene.hydro:2309
 			a0 := r_s0
 			a1 = 44
 			invoke bb.push_u8
 			t0 := r0
-			.L327:
-			// @loc glb_scene.hydro:1206
+			.L400:
+			// @loc glb_scene.hydro:2310
 			a0 := r_s0
 			a1 := r_s4
 			invoke jw_num
-			// @loc glb_scene.hydro:1207
+			// @loc glb_scene.hydro:2311
 			a0 := r_s0
 			a1 = 93
 			invoke bb.push_u8
 			t0 := r0
-			.L328:
-			.L323:
+			.L401:
+			.L396:
 		end
 		ret
 	end
 
-// @hydro-local jw_hex_digit j *bb.ByteBuf glb_scene.hydro 1210 1 1 0 8 7
-// @hydro-local jw_hex_digit nib u32 glb_scene.hydro 1210 1 0 0 4 7
-// @hydro-local jw_hex_digit d u32 glb_scene.hydro 1211 1 0 0 4 6
-// @loc glb_scene.hydro:1210
+// @hydro-local jw_hex_digit j *bb.ByteBuf glb_scene.hydro 2314 1 1 0 8 7
+// @hydro-local jw_hex_digit nib u32 glb_scene.hydro 2314 1 0 0 4 7
+// @hydro-local jw_hex_digit d u32 glb_scene.hydro 2315 1 0 0 4 6
+// @loc glb_scene.hydro:2314
 align 4
 jw_hex_digit:
 	do
@@ -13417,13 +20572,13 @@ jw_hex_digit:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
 			r_s1 := a0
 			r_s0:32 := a1:32
-			// @loc glb_scene.hydro:1211
+			// @loc glb_scene.hydro:2315
 			t0 := r_s0
 			t0:32 &= 15
 			r_s0 := t0
-			// @loc glb_scene.hydro:1212
+			// @loc glb_scene.hydro:2316
 			if r_s0 <u 10 then
-				// @loc glb_scene.hydro:1213
+				// @loc glb_scene.hydro:2317
 				t0 := r_s0
 				t0:32 += 48
 				t0 = zext8(t0)
@@ -13432,9 +20587,9 @@ jw_hex_digit:
 				a1 = mem64[stack + frame.e0]
 				invoke bb.push_u8
 				t0 := r0
-				.L330:
+				.L403:
 			else
-				// @loc glb_scene.hydro:1215
+				// @loc glb_scene.hydro:2319
 				t0 := r_s0
 				t0:32 += 87
 				t0 = zext8(t0)
@@ -13443,19 +20598,19 @@ jw_hex_digit:
 				a1 = mem64[stack + frame.e0]
 				invoke bb.push_u8
 				t0 := r0
-				.L331:
+				.L404:
 			end
-			.L329:
+			.L402:
 		end
 		ret
 	end
 
-// @hydro-local jw_name_escaped j *bb.ByteBuf glb_scene.hydro 1219 1 0 0 8 7
-// @hydro-local jw_name_escaped p const*u8 glb_scene.hydro 1219 1 3 0 8 7
-// @hydro-local jw_name_escaped n u32 glb_scene.hydro 1219 1 4 0 4 7
-// @hydro-local jw_name_escaped i u32 glb_scene.hydro 1221 1 2 0 4 6
-// @hydro-local jw_name_escaped ch u8 glb_scene.hydro 1223 1 1 0 1 6
-// @loc glb_scene.hydro:1219
+// @hydro-local jw_name_escaped j *bb.ByteBuf glb_scene.hydro 2323 1 0 0 8 7
+// @hydro-local jw_name_escaped p const*u8 glb_scene.hydro 2323 1 3 0 8 7
+// @hydro-local jw_name_escaped n u32 glb_scene.hydro 2323 1 4 0 4 7
+// @hydro-local jw_name_escaped i u32 glb_scene.hydro 2325 1 2 0 4 6
+// @hydro-local jw_name_escaped ch u8 glb_scene.hydro 2327 1 1 0 1 6
+// @loc glb_scene.hydro:2323
 align 4
 jw_name_escaped:
 	do
@@ -13467,174 +20622,174 @@ jw_name_escaped:
 			r_s0 := a0
 			r_s3 := a1
 			r_s4:32 := a2:32
-			// @loc glb_scene.hydro:1220
+			// @loc glb_scene.hydro:2324
 			a0 := r_s0
 			a1 = 34
 			invoke bb.push_u8
 			t0 := r0
 			mem64[stack + frame.e0] = t0
-			.L333:
-			// @loc glb_scene.hydro:1221
+			.L406:
+			// @loc glb_scene.hydro:2325
 			r_s2 = 0
-			// @loc glb_scene.hydro:1222
-			.L334:
+			// @loc glb_scene.hydro:2326
+			.L407:
 			if r_s2 >=u r_s4 then
-				goto .L335
+				goto .L408
 			end
-			// @loc glb_scene.hydro:1223
+			// @loc glb_scene.hydro:2327
 			t0 := r_s2
 			t0 = mem8[r_s3 + t0]
 			r_s1 := t0
-			// @loc glb_scene.hydro:1224
+			// @loc glb_scene.hydro:2328
 			if r_s1 == 34 then
-				// @loc glb_scene.hydro:1225
+				// @loc glb_scene.hydro:2329
 				a0 := r_s0
 				a1 = 92
 				invoke bb.push_u8
 				t0 := r0
 				mem64[stack + frame.e0] = t0
-				.L336:
-				// @loc glb_scene.hydro:1226
+				.L409:
+				// @loc glb_scene.hydro:2330
 				a0 := r_s0
 				a1 = 34
 				invoke bb.push_u8
 				t0 := r0
 				mem64[stack + frame.e0] = t0
-				.L337:
+				.L410:
 			else
-				// @loc glb_scene.hydro:1227
+				// @loc glb_scene.hydro:2331
 				if r_s1 == 92 then
-					// @loc glb_scene.hydro:1228
+					// @loc glb_scene.hydro:2332
 					a0 := r_s0
 					a1 = 92
 					invoke bb.push_u8
 					t0 := r0
 					mem64[stack + frame.e0] = t0
-					.L338:
-					// @loc glb_scene.hydro:1229
+					.L411:
+					// @loc glb_scene.hydro:2333
 					a0 := r_s0
 					a1 = 92
 					invoke bb.push_u8
 					t0 := r0
 					mem64[stack + frame.e0] = t0
-					.L339:
+					.L412:
 				else
-					// @loc glb_scene.hydro:1230
+					// @loc glb_scene.hydro:2334
 					if r_s1 == 8 then
-						// @loc glb_scene.hydro:1231
+						// @loc glb_scene.hydro:2335
 						a0 := r_s0
 						a1 = 92
 						invoke bb.push_u8
 						t0 := r0
 						mem64[stack + frame.e0] = t0
-						.L340:
-						// @loc glb_scene.hydro:1232
+						.L413:
+						// @loc glb_scene.hydro:2336
 						a0 := r_s0
 						a1 = 98
 						invoke bb.push_u8
 						t0 := r0
 						mem64[stack + frame.e0] = t0
-						.L341:
+						.L414:
 					else
-						// @loc glb_scene.hydro:1233
+						// @loc glb_scene.hydro:2337
 						if r_s1 == 12 then
-							// @loc glb_scene.hydro:1234
+							// @loc glb_scene.hydro:2338
 							a0 := r_s0
 							a1 = 92
 							invoke bb.push_u8
 							t0 := r0
 							mem64[stack + frame.e0] = t0
-							.L342:
-							// @loc glb_scene.hydro:1235
+							.L415:
+							// @loc glb_scene.hydro:2339
 							a0 := r_s0
 							a1 = 102
 							invoke bb.push_u8
 							t0 := r0
 							mem64[stack + frame.e0] = t0
-							.L343:
+							.L416:
 						else
-							// @loc glb_scene.hydro:1236
+							// @loc glb_scene.hydro:2340
 							if r_s1 == 10 then
-								// @loc glb_scene.hydro:1237
+								// @loc glb_scene.hydro:2341
 								a0 := r_s0
 								a1 = 92
 								invoke bb.push_u8
 								t0 := r0
 								mem64[stack + frame.e0] = t0
-								.L344:
-								// @loc glb_scene.hydro:1238
+								.L417:
+								// @loc glb_scene.hydro:2342
 								a0 := r_s0
 								a1 = 110
 								invoke bb.push_u8
 								t0 := r0
 								mem64[stack + frame.e0] = t0
-								.L345:
+								.L418:
 							else
-								// @loc glb_scene.hydro:1239
+								// @loc glb_scene.hydro:2343
 								if r_s1 == 13 then
-									// @loc glb_scene.hydro:1240
+									// @loc glb_scene.hydro:2344
 									a0 := r_s0
 									a1 = 92
 									invoke bb.push_u8
 									t0 := r0
 									mem64[stack + frame.e0] = t0
-									.L346:
-									// @loc glb_scene.hydro:1241
+									.L419:
+									// @loc glb_scene.hydro:2345
 									a0 := r_s0
 									a1 = 114
 									invoke bb.push_u8
 									t0 := r0
 									mem64[stack + frame.e0] = t0
-									.L347:
+									.L420:
 								else
-									// @loc glb_scene.hydro:1242
+									// @loc glb_scene.hydro:2346
 									if r_s1 == 9 then
-										// @loc glb_scene.hydro:1243
+										// @loc glb_scene.hydro:2347
 										a0 := r_s0
 										a1 = 92
 										invoke bb.push_u8
 										t0 := r0
 										mem64[stack + frame.e0] = t0
-										.L348:
-										// @loc glb_scene.hydro:1244
+										.L421:
+										// @loc glb_scene.hydro:2348
 										a0 := r_s0
 										a1 = 116
 										invoke bb.push_u8
 										t0 := r0
 										mem64[stack + frame.e0] = t0
-										.L349:
+										.L422:
 									else
-										// @loc glb_scene.hydro:1245
+										// @loc glb_scene.hydro:2349
 										if r_s1 <u 32 then
-											// @loc glb_scene.hydro:1246
+											// @loc glb_scene.hydro:2350
 											a0 := r_s0
 											a1 = 92
 											invoke bb.push_u8
 											t0 := r0
 											mem64[stack + frame.e0] = t0
-											.L350:
-											// @loc glb_scene.hydro:1247
+											.L423:
+											// @loc glb_scene.hydro:2351
 											a0 := r_s0
 											a1 = 117
 											invoke bb.push_u8
 											t0 := r0
 											mem64[stack + frame.e0] = t0
-											.L351:
-											// @loc glb_scene.hydro:1248
+											.L424:
+											// @loc glb_scene.hydro:2352
 											a0 := r_s0
 											a1 = 48
 											invoke bb.push_u8
 											t0 := r0
 											mem64[stack + frame.e0] = t0
-											.L352:
-											// @loc glb_scene.hydro:1249
+											.L425:
+											// @loc glb_scene.hydro:2353
 											a0 := r_s0
 											a1 = 48
 											invoke bb.push_u8
 											t0 := r0
 											mem64[stack + frame.e0] = t0
-											.L353:
-											// @loc glb_scene.hydro:1250
+											.L426:
+											// @loc glb_scene.hydro:2354
 											t0 := r_s0
 											mem64[stack + frame.e0] = t0
 											t0:32 := r_s1:32
@@ -13643,20 +20798,20 @@ jw_name_escaped:
 											a1 := t0
 											a0 = mem64[stack + frame.e0]
 											invoke jw_hex_digit
-											// @loc glb_scene.hydro:1251
+											// @loc glb_scene.hydro:2355
 											a0 := r_s0
 											t0:32 := r_s1:32
 											t0:32 &= 15
 											a1 := t0
 											invoke jw_hex_digit
 										else
-											// @loc glb_scene.hydro:1253
+											// @loc glb_scene.hydro:2357
 											a0 := r_s0
 											a1 := r_s1
 											invoke bb.push_u8
 											t0 := r0
 											mem64[stack + frame.e0] = t0
-											.L354:
+											.L427:
 										end
 									end
 								end
@@ -13665,26 +20820,26 @@ jw_name_escaped:
 					end
 				end
 			end
-			// @loc glb_scene.hydro:1255
+			// @loc glb_scene.hydro:2359
 			r_s2:32 += 1
-			goto .L334
-			.L335:
-			// @loc glb_scene.hydro:1257
+			goto .L407
+			.L408:
+			// @loc glb_scene.hydro:2361
 			a0 := r_s0
 			a1 = 34
 			invoke bb.push_u8
 			t0 := r0
 			mem64[stack + frame.e0] = t0
-			.L355:
-			.L332:
+			.L428:
+			.L405:
 		end
 		ret
 	end
 
-// @hydro-local jw_auto_name j *bb.ByteBuf glb_scene.hydro 1260 1 0 0 8 7
-// @hydro-local jw_auto_name prefix const*u8 glb_scene.hydro 1260 1 1 0 8 7
-// @hydro-local jw_auto_name idx u64 glb_scene.hydro 1260 1 2 0 8 7
-// @loc glb_scene.hydro:1260
+// @hydro-local jw_auto_name j *bb.ByteBuf glb_scene.hydro 2364 1 0 0 8 7
+// @hydro-local jw_auto_name prefix const*u8 glb_scene.hydro 2364 1 1 0 8 7
+// @hydro-local jw_auto_name idx u64 glb_scene.hydro 2364 1 2 0 8 7
+// @loc glb_scene.hydro:2364
 align 4
 jw_auto_name:
 	do
@@ -13696,41 +20851,41 @@ jw_auto_name:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc glb_scene.hydro:1261
+			// @loc glb_scene.hydro:2365
 			a0 := r_s0
 			a1 = 34
 			invoke bb.push_u8
 			t0 := r0
-			.L357:
-			// @loc glb_scene.hydro:1262
+			.L430:
+			// @loc glb_scene.hydro:2366
 			a0 := r_s0
 			a1 := r_s1
 			invoke bb.push_cstr
 			t0 := r0
-			.L358:
-			// @loc glb_scene.hydro:1263
+			.L431:
+			// @loc glb_scene.hydro:2367
 			a0 := r_s0
 			a1 := r_s2
 			invoke bb.push_u64_dec
 			t0 := r0
-			.L359:
-			// @loc glb_scene.hydro:1264
+			.L432:
+			// @loc glb_scene.hydro:2368
 			a0 := r_s0
 			a1 = 34
 			invoke bb.push_u8
 			t0 := r0
-			.L360:
-			.L356:
+			.L433:
+			.L429:
 		end
 		ret
 	end
 
-// @hydro-local jw_named j *bb.ByteBuf glb_scene.hydro 1267 1 0 0 8 7
-// @hydro-local jw_named prefix const*u8 glb_scene.hydro 1267 1 3 0 8 7
-// @hydro-local jw_named idx u64 glb_scene.hydro 1267 1 4 0 8 7
-// @hydro-local jw_named name_p const*u8 glb_scene.hydro 1267 1 1 0 8 7
-// @hydro-local jw_named name_len u32 glb_scene.hydro 1267 1 2 0 4 7
-// @loc glb_scene.hydro:1267
+// @hydro-local jw_named j *bb.ByteBuf glb_scene.hydro 2371 1 0 0 8 7
+// @hydro-local jw_named prefix const*u8 glb_scene.hydro 2371 1 3 0 8 7
+// @hydro-local jw_named idx u64 glb_scene.hydro 2371 1 4 0 8 7
+// @hydro-local jw_named name_p const*u8 glb_scene.hydro 2371 1 1 0 8 7
+// @hydro-local jw_named name_len u32 glb_scene.hydro 2371 1 2 0 4 7
+// @loc glb_scene.hydro:2371
 align 4
 jw_named:
 	do
@@ -13752,99 +20907,99 @@ jw_named:
 			r_s3 := a1
 			r_s4 := a2
 			r_s1 := a3
-			// @loc glb_scene.hydro:1268
+			// @loc glb_scene.hydro:2372
 			t0 = 0
 			if r_s1 == t0 then
-				goto .L362
+				goto .L435
 			end
 			if r_s2 <=u 0 then
-				goto .L362
+				goto .L435
 			end
-			// @loc glb_scene.hydro:1269
+			// @loc glb_scene.hydro:2373
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
 			invoke jw_name_escaped
-			goto .L363
-			.L362:
-			// @loc glb_scene.hydro:1271
+			goto .L436
+			.L435:
+			// @loc glb_scene.hydro:2375
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
 			invoke jw_auto_name
-			.L363:
-			.L361:
+			.L436:
+			.L434:
 		end
 		ret
 	end
 
-// @hydro-local glb_write_json ctx *GlbCtx glb_scene.hydro 1277 1 2 0 8 7
-// @hydro-local glb_write_json jbb *bb.ByteBuf glb_scene.hydro 1277 1 0 0 8 7
-// @hydro-local glb_write_json _in bool glb_scene.hydro 1278 0 0 16 1 2
-// @hydro-local glb_write_json total_nodes u64 glb_scene.hydro 1280 1 3 0 8 6
-// @hydro-local glb_write_json ni u64 glb_scene.hydro 1283 1 1 0 8 6
-// @hydro-local glb_write_json emit_idx u64 glb_scene.hydro 1292 1 4 0 8 6
-// @hydro-local glb_write_json mi u64 glb_scene.hydro 1293 1 1 0 8 6
-// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 1295 1 3 0 8 6
-// @hydro-local glb_write_json node_seen u64 glb_scene.hydro 1309 0 0 24 8 2
-// @hydro-local glb_write_json li u64 glb_scene.hydro 1310 1 3 0 8 6
-// @hydro-local glb_write_json ld GlbLightDesc glb_scene.hydro 1312 0 0 328 104 2
-// @hydro-local glb_write_json _pl *u8 glb_scene.hydro 1313 0 0 32 8 2
-// @hydro-local glb_write_json lc GlbLightCalc glb_scene.hydro 1314 0 0 432 112 2
-// @hydro-local glb_write_json cam GlbCameraDesc glb_scene.hydro 1335 0 0 544 80 2
-// @hydro-local glb_write_json _pc *u8 glb_scene.hydro 1336 0 0 40 8 2
-// @hydro-local glb_write_json cpx f64 glb_scene.hydro 1337 0 0 48 8 2
-// @hydro-local glb_write_json cpy f64 glb_scene.hydro 1338 0 0 56 8 2
-// @hydro-local glb_write_json cpz f64 glb_scene.hydro 1339 0 0 64 8 2
-// @hydro-local glb_write_json ctxp f64 glb_scene.hydro 1340 0 0 72 8 2
-// @hydro-local glb_write_json ctyp f64 glb_scene.hydro 1341 0 0 80 8 2
-// @hydro-local glb_write_json ctzp f64 glb_scene.hydro 1342 0 0 88 8 2
-// @hydro-local glb_write_json cq [4]f64 glb_scene.hydro 1343 0 0 624 32 2
-// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 1358 1 3 0 8 6
-// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 1386 0 0 96 8 2
-// @hydro-local glb_write_json m RegiEditMesh glb_scene.hydro 1389 0 0 656 96 2
-// @hydro-local glb_write_json rgba u32 glb_scene.hydro 1391 1 3 0 4 6
-// @hydro-local glb_write_json mr u32 glb_scene.hydro 1392 0 0 104 4 2
-// @hydro-local glb_write_json alpha_u8 u32 glb_scene.hydro 1393 0 0 112 4 2
-// @hydro-local glb_write_json has_ext_struct bool glb_scene.hydro 1395 0 0 120 1 2
-// @hydro-local glb_write_json ext GlbMatExtDesc glb_scene.hydro 1396 0 0 752 120 2
-// @hydro-local glb_write_json _pe *u8 glb_scene.hydro 1398 0 0 128 8 2
-// @hydro-local glb_write_json _ze *u8 glb_scene.hydro 1400 0 0 136 8 2
-// @hydro-local glb_write_json tr f64 glb_scene.hydro 1403 0 0 144 8 2
-// @hydro-local glb_write_json ior f64 glb_scene.hydro 1404 0 0 152 8 2
-// @hydro-local glb_write_json cc f64 glb_scene.hydro 1406 0 0 160 8 2
-// @hydro-local glb_write_json ccr f64 glb_scene.hydro 1407 0 0 168 8 2
-// @hydro-local glb_write_json shr f64 glb_scene.hydro 1408 0 0 176 8 2
-// @hydro-local glb_write_json shg f64 glb_scene.hydro 1409 0 0 184 8 2
-// @hydro-local glb_write_json shb f64 glb_scene.hydro 1410 0 0 192 8 2
-// @hydro-local glb_write_json shrough f64 glb_scene.hydro 1411 0 0 200 8 2
-// @hydro-local glb_write_json emr f64 glb_scene.hydro 1412 0 0 208 8 2
-// @hydro-local glb_write_json emg f64 glb_scene.hydro 1413 0 0 216 8 2
-// @hydro-local glb_write_json emb f64 glb_scene.hydro 1414 0 0 224 8 2
-// @hydro-local glb_write_json ems f64 glb_scene.hydro 1415 0 0 232 8 2
-// @hydro-local glb_write_json has_em bool glb_scene.hydro 1417 0 0 240 1 2
-// @hydro-local glb_write_json has_sh bool glb_scene.hydro 1418 0 0 248 1 2
-// @hydro-local glb_write_json has_tr bool glb_scene.hydro 1419 0 0 256 1 2
-// @hydro-local glb_write_json has_cc bool glb_scene.hydro 1420 0 0 264 1 2
-// @hydro-local glb_write_json has_em_ext bool glb_scene.hydro 1421 0 0 272 1 2
-// @hydro-local glb_write_json metal f64 glb_scene.hydro 1434 0 0 280 8 2
-// @hydro-local glb_write_json rough f64 glb_scene.hydro 1435 0 0 288 8 2
-// @hydro-local glb_write_json ext_cnt u32 glb_scene.hydro 1454 1 3 0 4 6
-// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 1505 1 3 0 8 6
-// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 1566 1 3 0 8 6
-// @hydro-local glb_write_json cam GlbCameraDesc glb_scene.hydro 1607 0 0 872 80 2
-// @hydro-local glb_write_json _pc *u8 glb_scene.hydro 1608 0 0 296 8 2
-// @hydro-local glb_write_json yfov_deg f64 glb_scene.hydro 1609 0 0 304 8 2
-// @hydro-local glb_write_json aspect f64 glb_scene.hydro 1612 0 0 312 8 2
-// @hydro-local glb_write_json znear f64 glb_scene.hydro 1614 0 0 320 8 2
-// @hydro-local glb_write_json ec u32 glb_scene.hydro 1628 1 1 0 4 6
-// @hydro-local glb_write_json li u64 glb_scene.hydro 1663 1 1 0 8 6
-// @hydro-local glb_write_json ld GlbLightDesc glb_scene.hydro 1666 0 0 952 104 2
-// @hydro-local glb_write_json _pl *u8 glb_scene.hydro 1667 1 3 0 8 6
-// @hydro-local glb_write_json lc GlbLightCalc glb_scene.hydro 1668 0 0 1056 112 2
-// @hydro-local glb_write_json pad usize glb_scene.hydro 1704 1 2 0 8 6
-// @hydro-local glb_write_json pk usize glb_scene.hydro 1705 1 1 0 8 6
-// @loc glb_scene.hydro:1277
+// @hydro-local glb_write_json ctx *GlbCtx glb_scene.hydro 2381 1 2 0 8 7
+// @hydro-local glb_write_json jbb *bb.ByteBuf glb_scene.hydro 2381 1 0 0 8 7
+// @hydro-local glb_write_json _in bool glb_scene.hydro 2382 0 0 16 1 2
+// @hydro-local glb_write_json total_nodes u64 glb_scene.hydro 2384 1 3 0 8 6
+// @hydro-local glb_write_json ni u64 glb_scene.hydro 2387 1 1 0 8 6
+// @hydro-local glb_write_json emit_idx u64 glb_scene.hydro 2396 1 4 0 8 6
+// @hydro-local glb_write_json mi u64 glb_scene.hydro 2397 1 1 0 8 6
+// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 2399 1 3 0 8 6
+// @hydro-local glb_write_json node_seen u64 glb_scene.hydro 2413 0 0 24 8 2
+// @hydro-local glb_write_json li u64 glb_scene.hydro 2414 1 3 0 8 6
+// @hydro-local glb_write_json ld GlbLightDesc glb_scene.hydro 2416 0 0 328 104 2
+// @hydro-local glb_write_json _pl *u8 glb_scene.hydro 2417 0 0 32 8 2
+// @hydro-local glb_write_json lc GlbLightCalc glb_scene.hydro 2418 0 0 432 112 2
+// @hydro-local glb_write_json cam GlbCameraDesc glb_scene.hydro 2439 0 0 544 80 2
+// @hydro-local glb_write_json _pc *u8 glb_scene.hydro 2440 0 0 40 8 2
+// @hydro-local glb_write_json cpx f64 glb_scene.hydro 2441 0 0 48 8 2
+// @hydro-local glb_write_json cpy f64 glb_scene.hydro 2442 0 0 56 8 2
+// @hydro-local glb_write_json cpz f64 glb_scene.hydro 2443 0 0 64 8 2
+// @hydro-local glb_write_json ctxp f64 glb_scene.hydro 2444 0 0 72 8 2
+// @hydro-local glb_write_json ctyp f64 glb_scene.hydro 2445 0 0 80 8 2
+// @hydro-local glb_write_json ctzp f64 glb_scene.hydro 2446 0 0 88 8 2
+// @hydro-local glb_write_json cq [4]f64 glb_scene.hydro 2447 0 0 624 32 2
+// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 2462 1 3 0 8 6
+// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 2490 0 0 96 8 2
+// @hydro-local glb_write_json m RegiEditMesh glb_scene.hydro 2493 0 0 656 96 2
+// @hydro-local glb_write_json rgba u32 glb_scene.hydro 2495 1 3 0 4 6
+// @hydro-local glb_write_json mr u32 glb_scene.hydro 2496 0 0 104 4 2
+// @hydro-local glb_write_json alpha_u8 u32 glb_scene.hydro 2497 0 0 112 4 2
+// @hydro-local glb_write_json has_ext_struct bool glb_scene.hydro 2499 0 0 120 1 2
+// @hydro-local glb_write_json ext GlbMatExtDesc glb_scene.hydro 2500 0 0 752 120 2
+// @hydro-local glb_write_json _pe *u8 glb_scene.hydro 2502 0 0 128 8 2
+// @hydro-local glb_write_json _ze *u8 glb_scene.hydro 2504 0 0 136 8 2
+// @hydro-local glb_write_json tr f64 glb_scene.hydro 2507 0 0 144 8 2
+// @hydro-local glb_write_json ior f64 glb_scene.hydro 2508 0 0 152 8 2
+// @hydro-local glb_write_json cc f64 glb_scene.hydro 2511 0 0 160 8 2
+// @hydro-local glb_write_json ccr f64 glb_scene.hydro 2512 0 0 168 8 2
+// @hydro-local glb_write_json shr f64 glb_scene.hydro 2513 0 0 176 8 2
+// @hydro-local glb_write_json shg f64 glb_scene.hydro 2514 0 0 184 8 2
+// @hydro-local glb_write_json shb f64 glb_scene.hydro 2515 0 0 192 8 2
+// @hydro-local glb_write_json shrough f64 glb_scene.hydro 2516 0 0 200 8 2
+// @hydro-local glb_write_json emr f64 glb_scene.hydro 2517 0 0 208 8 2
+// @hydro-local glb_write_json emg f64 glb_scene.hydro 2518 0 0 216 8 2
+// @hydro-local glb_write_json emb f64 glb_scene.hydro 2519 0 0 224 8 2
+// @hydro-local glb_write_json ems f64 glb_scene.hydro 2520 0 0 232 8 2
+// @hydro-local glb_write_json has_em bool glb_scene.hydro 2522 0 0 240 1 2
+// @hydro-local glb_write_json has_sh bool glb_scene.hydro 2523 0 0 248 1 2
+// @hydro-local glb_write_json has_tr bool glb_scene.hydro 2524 0 0 256 1 2
+// @hydro-local glb_write_json has_cc bool glb_scene.hydro 2525 0 0 264 1 2
+// @hydro-local glb_write_json has_em_ext bool glb_scene.hydro 2526 0 0 272 1 2
+// @hydro-local glb_write_json metal f64 glb_scene.hydro 2539 0 0 280 8 2
+// @hydro-local glb_write_json rough f64 glb_scene.hydro 2540 0 0 288 8 2
+// @hydro-local glb_write_json ext_cnt u32 glb_scene.hydro 2559 1 3 0 4 6
+// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 2610 1 3 0 8 6
+// @hydro-local glb_write_json info const*GlbMeshInfo glb_scene.hydro 2671 1 3 0 8 6
+// @hydro-local glb_write_json cam GlbCameraDesc glb_scene.hydro 2712 0 0 872 80 2
+// @hydro-local glb_write_json _pc *u8 glb_scene.hydro 2713 0 0 296 8 2
+// @hydro-local glb_write_json yfov_deg f64 glb_scene.hydro 2714 0 0 304 8 2
+// @hydro-local glb_write_json aspect f64 glb_scene.hydro 2717 0 0 312 8 2
+// @hydro-local glb_write_json znear f64 glb_scene.hydro 2719 0 0 320 8 2
+// @hydro-local glb_write_json ec u32 glb_scene.hydro 2733 1 1 0 4 6
+// @hydro-local glb_write_json li u64 glb_scene.hydro 2768 1 1 0 8 6
+// @hydro-local glb_write_json ld GlbLightDesc glb_scene.hydro 2771 0 0 952 104 2
+// @hydro-local glb_write_json _pl *u8 glb_scene.hydro 2772 1 3 0 8 6
+// @hydro-local glb_write_json lc GlbLightCalc glb_scene.hydro 2773 0 0 1056 112 2
+// @hydro-local glb_write_json pad usize glb_scene.hydro 2809 1 2 0 8 6
+// @hydro-local glb_write_json pk usize glb_scene.hydro 2810 1 1 0 8 6
+// @loc glb_scene.hydro:2381
 align 4
 glb_write_json:
 	do
@@ -13855,7 +21010,7 @@ glb_write_json:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l8: u64, l11: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l23: u64, l26: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l55: u64, l56: u64, l57: u64, l58: u64, l10: u8[104], l12: u8[112], l13: u8[80], l21: u8[32], l24: u8[96], l29: u8[120], l54: u8[80], l61: u8[104], l63: u8[112]), outargs 48, align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc glb_scene.hydro:1278
+			// @loc glb_scene.hydro:2382
 			a0 := r_s0
 			t0 = mem64[r_s2 + 64]
 			a1 := t0
@@ -13864,7 +21019,7 @@ glb_write_json:
 			invoke bb.init
 			t0 := r0
 			mem64[stack + frame.l2] = t0
-			// @loc glb_scene.hydro:1280
+			// @loc glb_scene.hydro:2384
 			t0 = mem64[r_s2 + 120]
 			t1 = mem64[r_s2 + 32]
 			t0 += t1
@@ -13874,100 +21029,100 @@ glb_write_json:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc glb_scene.hydro:1282
-			addr @t0, _hstr_5897
+			// @loc glb_scene.hydro:2386
+			addr @t0, _hstr_8496
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
 			a1 = mem64[stack + frame.e0]
 			invoke bb.push_cstr
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			.L365:
-			// @loc glb_scene.hydro:1283
+			.L438:
+			// @loc glb_scene.hydro:2387
 			r_s1 = 0
-			// @loc glb_scene.hydro:1284
-			.L366:
+			// @loc glb_scene.hydro:2388
+			.L439:
 			if r_s1 >=u r_s3 then
-				goto .L367
+				goto .L440
 			end
-			// @loc glb_scene.hydro:1285
+			// @loc glb_scene.hydro:2389
 			if r_s1 >u 0 then
 				a0 := r_s0
 				a1 = 44
 				invoke bb.push_u8
 				t0 := r0
 				mem64[stack + frame.e0] = t0
-				.L368:
+				.L441:
 			end
-			// @loc glb_scene.hydro:1286
+			// @loc glb_scene.hydro:2390
 			a0 := r_s0
 			a1 := r_s1
 			invoke bb.push_u64_dec
 			t0 := r0
 			mem64[stack + frame.e0] = t0
-			.L369:
-			// @loc glb_scene.hydro:1287
+			.L442:
+			// @loc glb_scene.hydro:2391
 			r_s1 += 1
-			goto .L366
-			.L367:
-			// @loc glb_scene.hydro:1289
-			addr @t0, _hstr_5928
+			goto .L439
+			.L440:
+			// @loc glb_scene.hydro:2393
+			addr @t0, _hstr_8527
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
 			a1 = mem64[stack + frame.e0]
 			invoke bb.push_cstr
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			.L370:
-			// @loc glb_scene.hydro:1292
+			.L443:
+			// @loc glb_scene.hydro:2396
 			r_s4 = 0
-			// @loc glb_scene.hydro:1293
+			// @loc glb_scene.hydro:2397
 			r_s1 = 0
-			// @loc glb_scene.hydro:1294
-			.L371:
+			// @loc glb_scene.hydro:2398
+			.L444:
 			t0 = mem64[r_s2 + 8]
 			if r_s1 >=u t0 then
-				goto .L372
+				goto .L445
 			end
-			// @loc glb_scene.hydro:1295
+			// @loc glb_scene.hydro:2399
 			t0 = mem64[r_s2 + 48]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t1 = 168
+			t1 = 176
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc glb_scene.hydro:1296
+			// @loc glb_scene.hydro:2400
 			t0 = mem32[r_s3]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1297
+				// @loc glb_scene.hydro:2401
 				if r_s4 >u 0 then
 					a0 := r_s0
 					a1 = 44
 					invoke bb.push_u8
 					t0 := r0
 					mem64[stack + frame.e0] = t0
-					.L373:
+					.L446:
 				end
-				// @loc glb_scene.hydro:1298
-				addr @t0, _hstr_5976
+				// @loc glb_scene.hydro:2402
+				addr @t0, _hstr_8575
 				mem64[stack + frame.e0] = t0
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke bb.push_cstr
 				t0 := r0
 				mem64[stack + frame.e1] = t0
-				.L374:
-				// @loc glb_scene.hydro:1299
+				.L447:
+				// @loc glb_scene.hydro:2403
 				a0 := r_s0
-				addr @t0, _hstr_5981
+				addr @t0, _hstr_8580
 				a1 := t0
 				a2 := r_s1
-				t0 = mem64[r_s3 + 152]
+				t0 = mem64[r_s3 + 160]
 				a3 := t0
-				t0 = mem32[r_s3 + 160]
+				t0 = mem32[r_s3 + 168]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -13976,49 +21131,49 @@ glb_write_json:
 					mov x4, @t0
 				end
 				invoke jw_named
-				// @loc glb_scene.hydro:1300
-				addr @t0, _hstr_5991
+				// @loc glb_scene.hydro:2404
+				addr @t0, _hstr_8590
 				mem64[stack + frame.e0] = t0
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke bb.push_cstr
 				t0 := r0
 				mem64[stack + frame.e1] = t0
-				.L375:
-				// @loc glb_scene.hydro:1301
+				.L448:
+				// @loc glb_scene.hydro:2405
 				a0 := r_s0
 				a1 := r_s4
 				invoke bb.push_u64_dec
 				t0 := r0
 				mem64[stack + frame.e0] = t0
-				.L376:
-				// @loc glb_scene.hydro:1302
+				.L449:
+				// @loc glb_scene.hydro:2406
 				a0 := r_s0
 				a1 = 125
 				invoke bb.push_u8
 				t0 := r0
 				mem64[stack + frame.e0] = t0
-				.L377:
-				// @loc glb_scene.hydro:1303
+				.L450:
+				// @loc glb_scene.hydro:2407
 				r_s4 += 1
 			end
-			// @loc glb_scene.hydro:1305
+			// @loc glb_scene.hydro:2409
 			r_s1 += 1
-			goto .L371
-			.L372:
-			// @loc glb_scene.hydro:1309
+			goto .L444
+			.L445:
+			// @loc glb_scene.hydro:2413
 			t0 = mem64[r_s2 + 120]
 			mem64[stack + frame.l8] = t0
-			// @loc glb_scene.hydro:1310
+			// @loc glb_scene.hydro:2414
 			r_s3 = 0
-			// @loc glb_scene.hydro:1311
-			.L378:
+			// @loc glb_scene.hydro:2415
+			.L451:
 			t0 = mem64[r_s2 + 32]
 			if r_s3 >=u t0 then
-				goto .L379
+				goto .L452
 			end
-			// @loc glb_scene.hydro:1312
-			// @loc glb_scene.hydro:1313
+			// @loc glb_scene.hydro:2416
+			// @loc glb_scene.hydro:2417
 			addr_stack @t0, frame.l10
 			a0 := t0
 			t0 = mem64[r_s2 + 24]
@@ -14034,14 +21189,14 @@ glb_write_json:
 			invoke smem.copy
 			t0 := r0
 			mem64[stack + frame.l11] = t0
-			// @loc glb_scene.hydro:1314
-			// @loc glb_scene.hydro:1315
+			// @loc glb_scene.hydro:2418
+			// @loc glb_scene.hydro:2419
 			addr_stack @t0, frame.l10
 			a0 := t0
 			addr_stack @t0, frame.l12
 			a1 := t0
 			invoke calc_light
-			// @loc glb_scene.hydro:1316
+			// @loc glb_scene.hydro:2420
 			t0 = mem64[stack + frame.l8]
 			if t0 >u 0 then
 				a0 := r_s0
@@ -14049,41 +21204,41 @@ glb_write_json:
 				invoke bb.push_u8
 				t0 := r0
 				mem64[stack + frame.e0] = t0
-				.L380:
+				.L453:
 			end
-			// @loc glb_scene.hydro:1317
-			addr @t0, _hstr_6072
+			// @loc glb_scene.hydro:2421
+			addr @t0, _hstr_8671
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
 			a1 = mem64[stack + frame.e0]
 			invoke bb.push_cstr
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			.L381:
-			// @loc glb_scene.hydro:1318
+			.L454:
+			// @loc glb_scene.hydro:2422
 			a0 := r_s0
 			a1 := r_s3
 			invoke bb.push_u64_dec
 			t0 := r0
 			mem64[stack + frame.e0] = t0
-			.L382:
-			// @loc glb_scene.hydro:1319
+			.L455:
+			// @loc glb_scene.hydro:2423
 			a0 := r_s0
 			a1 = 34
 			invoke bb.push_u8
 			t0 := r0
 			mem64[stack + frame.e0] = t0
-			.L383:
-			// @loc glb_scene.hydro:1320
-			addr @t0, _hstr_6087
+			.L456:
+			// @loc glb_scene.hydro:2424
+			addr @t0, _hstr_8686
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
 			a1 = mem64[stack + frame.e0]
 			invoke bb.push_cstr
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			.L384:
-			// @loc glb_scene.hydro:1321
+			.L457:
+			// @loc glb_scene.hydro:2425
 			a0 := r_s0
 			addr_stack @t0, frame.l12
 			t0 += 8
@@ -14098,20 +21253,20 @@ glb_write_json:
 			t0 = mem64[t0 + 16]
 			a3 := t0
 			invoke jw_vec3
-			// @loc glb_scene.hydro:1322
+			// @loc glb_scene.hydro:2426
 			addr_stack @t0, frame.l12
 			t0 = mem32[t0 + 4]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1323
-				addr @t0, _hstr_6113
+				// @loc glb_scene.hydro:2427
+				addr @t0, _hstr_8712
 				mem64[stack + frame.e0] = t0
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke bb.push_cstr
 				t0 := r0
 				mem64[stack + frame.e1] = t0
-				.L385:
-				// @loc glb_scene.hydro:1324
+				.L458:
+				// @loc glb_scene.hydro:2428
 				a0 := r_s0
 				addr_stack @t0, frame.l12
 				t0 += 80
@@ -14137,44 +21292,44 @@ glb_write_json:
 				end
 				invoke jw_vec4
 			end
-			// @loc glb_scene.hydro:1326
-			addr @t0, _hstr_6139
+			// @loc glb_scene.hydro:2430
+			addr @t0, _hstr_8738
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
 			a1 = mem64[stack + frame.e0]
 			invoke bb.push_cstr
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			.L386:
-			// @loc glb_scene.hydro:1327
+			.L459:
+			// @loc glb_scene.hydro:2431
 			a0 := r_s0
 			a1 := r_s3
 			invoke bb.push_u64_dec
 			t0 := r0
 			mem64[stack + frame.e0] = t0
-			.L387:
-			// @loc glb_scene.hydro:1328
-			addr @t0, _hstr_6149
+			.L460:
+			// @loc glb_scene.hydro:2432
+			addr @t0, _hstr_8748
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
 			a1 = mem64[stack + frame.e0]
 			invoke bb.push_cstr
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			.L388:
-			// @loc glb_scene.hydro:1329
+			.L461:
+			// @loc glb_scene.hydro:2433
 			t0 = mem64[stack + frame.l8]
 			t0 += 1
 			mem64[stack + frame.l8] = t0
-			// @loc glb_scene.hydro:1330
+			// @loc glb_scene.hydro:2434
 			r_s3 += 1
-			goto .L378
-			.L379:
-			// @loc glb_scene.hydro:1334
+			goto .L451
+			.L452:
+			// @loc glb_scene.hydro:2438
 			t0 = mem32[r_s2 + 140]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1335
-				// @loc glb_scene.hydro:1336
+				// @loc glb_scene.hydro:2439
+				// @loc glb_scene.hydro:2440
 				addr_stack @t0, frame.l13
 				a0 := t0
 				t0 = mem64[r_s2 + 40]
@@ -14183,7 +21338,7 @@ glb_write_json:
 				invoke smem.copy
 				t0 := r0
 				mem64[stack + frame.l14] = t0
-				// @loc glb_scene.hydro:1337
+				// @loc glb_scene.hydro:2441
 				addr_stack @t0, frame.l13
 				t0 += 8
 				t0 = mem64[t0]
@@ -14192,11 +21347,11 @@ glb_write_json:
 				invoke f64_is_finite
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L390
+					goto .L463
 				end
 				t0 = 0
-				goto .L389
-				.L390:
+				goto .L462
+				.L463:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -14210,17 +21365,17 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.ne .L391
+					b.ne .L464
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jp .L391
-					jne .L391
+					jp .L464
+					jne .L464
 				end
 				t0 = 0
-				goto .L389
-				.L391:
+				goto .L462
+				.L464:
 				t0 = mem64[stack + frame.e0]
-				.L389:
+				.L462:
 				if_arch aarch64
 					fmov d0, @t0
 				elseif_arch x86
@@ -14232,7 +21387,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1338
+				// @loc glb_scene.hydro:2442
 				addr_stack @t0, frame.l13
 				t0 += 8
 				t0 = mem64[t0 + 16]
@@ -14241,11 +21396,11 @@ glb_write_json:
 				invoke f64_is_finite
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L393
+					goto .L466
 				end
 				t0 = 0
-				goto .L392
-				.L393:
+				goto .L465
+				.L466:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -14259,17 +21414,17 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.ne .L394
+					b.ne .L467
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jp .L394
-					jne .L394
+					jp .L467
+					jne .L467
 				end
 				t0 = 0
-				goto .L392
-				.L394:
+				goto .L465
+				.L467:
 				t0 = mem64[stack + frame.e0]
-				.L392:
+				.L465:
 				if_arch aarch64
 					fmov d0, @t0
 				elseif_arch x86
@@ -14281,7 +21436,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1339
+				// @loc glb_scene.hydro:2443
 				addr_stack @t0, frame.l13
 				t0 += 8
 				t0 = mem64[t0 + 8]
@@ -14290,11 +21445,11 @@ glb_write_json:
 				invoke f64_is_finite
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L396
+					goto .L469
 				end
 				t0 = 0
-				goto .L395
-				.L396:
+				goto .L468
+				.L469:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -14308,17 +21463,17 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.ne .L397
+					b.ne .L470
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jp .L397
-					jne .L397
+					jp .L470
+					jne .L470
 				end
 				t0 = 0
-				goto .L395
-				.L397:
+				goto .L468
+				.L470:
 				t0 = mem64[stack + frame.e0]
-				.L395:
+				.L468:
 				if_arch aarch64
 					fmov d0, @t0
 				elseif_arch x86
@@ -14341,7 +21496,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1340
+				// @loc glb_scene.hydro:2444
 				addr_stack @t0, frame.l13
 				t0 += 32
 				t0 = mem64[t0]
@@ -14350,11 +21505,11 @@ glb_write_json:
 				invoke f64_is_finite
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L399
+					goto .L472
 				end
 				t0 = 0
-				goto .L398
-				.L399:
+				goto .L471
+				.L472:
 				addr_stack @t1, frame.e0
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -14368,17 +21523,17 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.ne .L400
+					b.ne .L473
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jp .L400
-					jne .L400
+					jp .L473
+					jne .L473
 				end
 				t0 = 0
-				goto .L398
-				.L400:
+				goto .L471
+				.L473:
 				t0 = mem64[stack + frame.e0]
-				.L398:
+				.L471:
 				if_arch aarch64
 					fmov d0, @t0
 				elseif_arch x86
@@ -14390,7 +21545,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1341
+				// @loc glb_scene.hydro:2445
 				addr_stack @t0, frame.l13
 				t0 += 32
 				t0 = mem64[t0 + 16]
@@ -14408,7 +21563,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1342
+				// @loc glb_scene.hydro:2446
 				addr_stack @t0, frame.l13
 				t0 += 32
 				t0 = mem64[t0 + 8]
@@ -14437,8 +21592,8 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1343
-				// @loc glb_scene.hydro:1344
+				// @loc glb_scene.hydro:2447
+				// @loc glb_scene.hydro:2448
 				addr_stack @t1, frame.l18
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -14516,30 +21671,30 @@ glb_write_json:
 				t0 += t1
 				a3 := t0
 				invoke quat_look_dir
-				// @loc glb_scene.hydro:1345
+				// @loc glb_scene.hydro:2449
 				t0 = mem64[stack + frame.l8]
 				if t0 >u 0 then
 					a0 := r_s0
 					a1 = 44
 					invoke jw_byte
 				end
-				// @loc glb_scene.hydro:1346
+				// @loc glb_scene.hydro:2450
 				a0 := r_s0
-				addr @t0, _hstr_6266
+				addr @t0, _hstr_8865
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1347
+				// @loc glb_scene.hydro:2451
 				a0 := r_s0
 				a1 = mem64[stack + frame.l15]
 				a2 = mem64[stack + frame.l16]
 				a3 = mem64[stack + frame.l17]
 				invoke jw_vec3
-				// @loc glb_scene.hydro:1348
+				// @loc glb_scene.hydro:2452
 				a0 := r_s0
-				addr @t0, _hstr_6278
+				addr @t0, _hstr_8877
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1349
+				// @loc glb_scene.hydro:2453
 				a0 := r_s0
 				addr_stack @t0, frame.l21
 				t0 = mem64[t0]
@@ -14560,58 +21715,58 @@ glb_write_json:
 					mov x4, @t0
 				end
 				invoke jw_vec4
-				// @loc glb_scene.hydro:1350
+				// @loc glb_scene.hydro:2454
 				a0 := r_s0
 				a1 = 125
 				invoke jw_byte
 			end
-			// @loc glb_scene.hydro:1352
+			// @loc glb_scene.hydro:2456
 			a0 := r_s0
-			addr @t0, _hstr_6305
+			addr @t0, _hstr_8904
 			a1 := t0
 			invoke jw_cstr
-			// @loc glb_scene.hydro:1355
+			// @loc glb_scene.hydro:2459
 			r_s4 = 0
-			// @loc glb_scene.hydro:1356
+			// @loc glb_scene.hydro:2460
 			r_s1 = 0
-			// @loc glb_scene.hydro:1357
-			.L401:
+			// @loc glb_scene.hydro:2461
+			.L474:
 			t0 = mem64[r_s2 + 8]
 			if r_s1 >=u t0 then
-				goto .L402
+				goto .L475
 			end
-			// @loc glb_scene.hydro:1358
+			// @loc glb_scene.hydro:2462
 			t0 = mem64[r_s2 + 48]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t1 = 168
+			t1 = 176
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc glb_scene.hydro:1359
+			// @loc glb_scene.hydro:2463
 			t0 = mem32[r_s3]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1360
+				// @loc glb_scene.hydro:2464
 				if r_s4 >u 0 then
 					a0 := r_s0
 					a1 = 44
 					invoke jw_byte
 				end
-				// @loc glb_scene.hydro:1361
+				// @loc glb_scene.hydro:2465
 				a0 := r_s0
-				addr @t0, _hstr_6353
+				addr @t0, _hstr_8952
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1362
+				// @loc glb_scene.hydro:2466
 				a0 := r_s0
-				addr @t0, _hstr_6358
+				addr @t0, _hstr_8957
 				a1 := t0
 				a2 := r_s1
-				t0 = mem64[r_s3 + 152]
+				t0 = mem64[r_s3 + 160]
 				a3 := t0
-				t0 = mem32[r_s3 + 160]
+				t0 = mem32[r_s3 + 168]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -14620,131 +21775,131 @@ glb_write_json:
 					mov x4, @t0
 				end
 				invoke jw_named
-				// @loc glb_scene.hydro:1363
+				// @loc glb_scene.hydro:2467
 				a0 := r_s0
-				addr @t0, _hstr_6368
+				addr @t0, _hstr_8967
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1364
+				// @loc glb_scene.hydro:2468
 				a0 := r_s0
-				t0 = mem32[r_s3 + 88]
+				t0 = mem32[r_s3 + 96]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1365
+				// @loc glb_scene.hydro:2469
 				a0 := r_s0
-				addr @t0, _hstr_6381
+				addr @t0, _hstr_8980
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1366
+				// @loc glb_scene.hydro:2470
 				a0 := r_s0
-				t0 = mem32[r_s3 + 88]
+				t0 = mem32[r_s3 + 96]
 				t0:32 += 1
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1367
+				// @loc glb_scene.hydro:2471
 				t0 = mem32[r_s3 + 4]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1368
+					// @loc glb_scene.hydro:2472
 					a0 := r_s0
-					addr @t0, _hstr_6401
+					addr @t0, _hstr_9000
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1369
+					// @loc glb_scene.hydro:2473
 					a0 := r_s0
-					t0 = mem32[r_s3 + 88]
+					t0 = mem32[r_s3 + 96]
 					t0:32 += 2
 					a1 := t0
 					invoke jw_dec
 				end
-				// @loc glb_scene.hydro:1371
+				// @loc glb_scene.hydro:2475
 				a0 := r_s0
-				addr @t0, _hstr_6417
+				addr @t0, _hstr_9016
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1372
+				// @loc glb_scene.hydro:2476
 				a0 := r_s0
-				t0 = mem32[r_s3 + 88]
+				t0 = mem32[r_s3 + 96]
 				t0:32 += 2
 				t1 = mem32[r_s3 + 4]
 				t0:32 += t1:32
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1373
+				// @loc glb_scene.hydro:2477
 				a0 := r_s0
-				addr @t0, _hstr_6435
+				addr @t0, _hstr_9034
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1374
+				// @loc glb_scene.hydro:2478
 				a0 := r_s0
 				a1 := r_s4
 				invoke jw_dec
-				// @loc glb_scene.hydro:1375
+				// @loc glb_scene.hydro:2479
 				a0 := r_s0
-				addr @t0, _hstr_6445
+				addr @t0, _hstr_9044
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1376
+				// @loc glb_scene.hydro:2480
 				r_s4 += 1
 			end
-			// @loc glb_scene.hydro:1378
+			// @loc glb_scene.hydro:2482
 			r_s1 += 1
-			goto .L401
-			.L402:
-			// @loc glb_scene.hydro:1380
+			goto .L474
+			.L475:
+			// @loc glb_scene.hydro:2484
 			a0 := r_s0
-			addr @t0, _hstr_6458
+			addr @t0, _hstr_9057
 			a1 := t0
 			invoke jw_cstr
-			// @loc glb_scene.hydro:1383
+			// @loc glb_scene.hydro:2487
 			r_s4 = 0
-			// @loc glb_scene.hydro:1384
+			// @loc glb_scene.hydro:2488
 			r_s1 = 0
-			// @loc glb_scene.hydro:1385
-			.L403:
+			// @loc glb_scene.hydro:2489
+			.L476:
 			t0 = mem64[r_s2 + 8]
 			if r_s1 >=u t0 then
-				goto .L404
+				goto .L477
 			end
-			// @loc glb_scene.hydro:1386
+			// @loc glb_scene.hydro:2490
 			t0 = mem64[r_s2 + 48]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t1 = 168
+			t1 = 176
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l23] = t0
-			// @loc glb_scene.hydro:1387
+			// @loc glb_scene.hydro:2491
 			t0 = mem32[t0]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1388
+				// @loc glb_scene.hydro:2492
 				if r_s4 >u 0 then
 					a0 := r_s0
 					a1 = 44
 					invoke jw_byte
 				end
-				// @loc glb_scene.hydro:1389
-				// @loc glb_scene.hydro:1390
+				// @loc glb_scene.hydro:2493
+				// @loc glb_scene.hydro:2494
 				a0 := r_s2
 				a1 := r_s1
 				addr_stack @t0, frame.l24
 				a2 := t0
 				invoke read_mesh
-				// @loc glb_scene.hydro:1391
+				// @loc glb_scene.hydro:2495
 				addr_stack @t0, frame.l24
 				t0 = mem32[t0 + 72]
 				r_s3 := t0
-				// @loc glb_scene.hydro:1392
+				// @loc glb_scene.hydro:2496
 				addr_stack @t0, frame.l24
 				t0 = mem32[t0 + 76]
 				mem64[stack + frame.l26] = t0
-				// @loc glb_scene.hydro:1393
+				// @loc glb_scene.hydro:2497
 				t0 := r_s3
 				t0 >>= 24
 				t0:32 &= 255
 				mem64[stack + frame.l27] = t0
-				// @loc glb_scene.hydro:1395
+				// @loc glb_scene.hydro:2499
 				t0 = mem64[r_s2 + 16]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -14759,10 +21914,10 @@ glb_write_json:
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l28] = t0
-				// @loc glb_scene.hydro:1396
-				// @loc glb_scene.hydro:1397
+				// @loc glb_scene.hydro:2500
+				// @loc glb_scene.hydro:2501
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1398
+					// @loc glb_scene.hydro:2502
 					addr_stack @t0, frame.l29
 					a0 := t0
 					t0 = mem64[r_s2 + 16]
@@ -14779,7 +21934,7 @@ glb_write_json:
 					t0 := r0
 					mem64[stack + frame.l30] = t0
 				else
-					// @loc glb_scene.hydro:1400
+					// @loc glb_scene.hydro:2504
 					addr_stack @t0, frame.l29
 					a0 := t0
 					a1 = 120
@@ -14787,7 +21942,7 @@ glb_write_json:
 					t0 := r0
 					mem64[stack + frame.l31] = t0
 				end
-				// @loc glb_scene.hydro:1403
+				// @loc glb_scene.hydro:2507
 				addr_stack @t0, frame.l29
 				t0 = mem64[t0]
 				a0 := t0
@@ -14812,7 +21967,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1404
+				// @loc glb_scene.hydro:2508
 				addr_stack @t0, frame.l29
 				t0 = mem64[t0 + 8]
 				a0 := t0
@@ -14829,24 +21984,25 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1405
+				// @loc glb_scene.hydro:2510
 				addr_stack @t1, frame.l33
 				if_arch aarch64
 					ldr d0, [@t1]
 				elseif_arch x86
 					movsd xmm0, [@t1]
 				end
+				movi @t0, 4607182418800017408
 				if_arch aarch64
-					fmov d1, xzr
+					fmov d1, @t0
 				elseif_arch x86
-					xorpd xmm1, xmm1
+					movq xmm1, @t0
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L405
+					b.pl .L478
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L405
+					jbe .L478
 				end
 				movi @t0, 4609434218613702656
 				if_arch aarch64
@@ -14860,8 +22016,8 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				.L405:
-				// @loc glb_scene.hydro:1406
+				.L478:
+				// @loc glb_scene.hydro:2511
 				addr_stack @t0, frame.l29
 				t0 = mem64[t0 + 16]
 				a0 := t0
@@ -14886,7 +22042,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1407
+				// @loc glb_scene.hydro:2512
 				addr_stack @t0, frame.l29
 				t0 = mem64[t0 + 24]
 				a0 := t0
@@ -14911,7 +22067,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1408
+				// @loc glb_scene.hydro:2513
 				addr_stack @t0, frame.l29
 				t0 += 32
 				t0 = mem64[t0]
@@ -14937,7 +22093,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1409
+				// @loc glb_scene.hydro:2514
 				addr_stack @t0, frame.l29
 				t0 += 32
 				t0 = mem64[t0 + 8]
@@ -14963,7 +22119,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1410
+				// @loc glb_scene.hydro:2515
 				addr_stack @t0, frame.l29
 				t0 += 32
 				t0 = mem64[t0 + 16]
@@ -14989,7 +22145,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1411
+				// @loc glb_scene.hydro:2516
 				addr_stack @t0, frame.l29
 				t0 = mem64[t0 + 56]
 				a0 := t0
@@ -15014,7 +22170,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1412
+				// @loc glb_scene.hydro:2517
 				addr_stack @t0, frame.l29
 				t0 += 64
 				t0 = mem64[t0]
@@ -15040,7 +22196,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1413
+				// @loc glb_scene.hydro:2518
 				addr_stack @t0, frame.l29
 				t0 += 64
 				t0 = mem64[t0 + 8]
@@ -15066,7 +22222,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1414
+				// @loc glb_scene.hydro:2519
 				addr_stack @t0, frame.l29
 				t0 += 64
 				t0 = mem64[t0 + 16]
@@ -15092,7 +22248,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1415
+				// @loc glb_scene.hydro:2520
 				addr_stack @t0, frame.l29
 				t0 = mem64[t0 + 88]
 				a0 := t0
@@ -15109,7 +22265,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1416
+				// @loc glb_scene.hydro:2521
 				addr_stack @t1, frame.l43
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -15123,10 +22279,10 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.pl .L406
+					b.pl .L479
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jbe .L406
+					jbe .L479
 				end
 				if_arch aarch64
 					fmov d0, xzr
@@ -15139,8 +22295,8 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				.L406:
-				// @loc glb_scene.hydro:1417
+				.L479:
+				// @loc glb_scene.hydro:2522
 				t0 = mem64[stack + frame.l40]
 				t1 = 0
 				if_arch aarch64
@@ -15156,7 +22312,7 @@ glb_write_json:
 					movzx @t0:32, r10b
 				end
 				if t0 ~= 0 then
-					goto .L409
+					goto .L482
 				end
 				t0 = mem64[stack + frame.l41]
 				t1 = 0
@@ -15172,9 +22328,9 @@ glb_write_json:
 					seta r10b
 					movzx @t0:32, r10b
 				end
-				.L409:
+				.L482:
 				if t0 ~= 0 then
-					goto .L408
+					goto .L481
 				end
 				t0 = mem64[stack + frame.l42]
 				t1 = 0
@@ -15190,9 +22346,9 @@ glb_write_json:
 					seta r10b
 					movzx @t0:32, r10b
 				end
-				.L408:
+				.L481:
 				if t0 == 0 then
-					goto .L407
+					goto .L480
 				end
 				t0 = mem64[stack + frame.l43]
 				t1 = 0
@@ -15208,9 +22364,9 @@ glb_write_json:
 					seta r10b
 					movzx @t0:32, r10b
 				end
-				.L407:
+				.L480:
 				mem64[stack + frame.l44] = t0
-				// @loc glb_scene.hydro:1418
+				// @loc glb_scene.hydro:2523
 				t0 = mem64[stack + frame.l36]
 				t1 = 0
 				if_arch aarch64
@@ -15226,7 +22382,7 @@ glb_write_json:
 					movzx @t0:32, r10b
 				end
 				if t0 ~= 0 then
-					goto .L411
+					goto .L484
 				end
 				t0 = mem64[stack + frame.l37]
 				t1 = 0
@@ -15242,9 +22398,9 @@ glb_write_json:
 					seta r10b
 					movzx @t0:32, r10b
 				end
-				.L411:
+				.L484:
 				if t0 ~= 0 then
-					goto .L410
+					goto .L483
 				end
 				t0 = mem64[stack + frame.l38]
 				t1 = 0
@@ -15260,9 +22416,9 @@ glb_write_json:
 					seta r10b
 					movzx @t0:32, r10b
 				end
-				.L410:
+				.L483:
 				mem64[stack + frame.l45] = t0
-				// @loc glb_scene.hydro:1419
+				// @loc glb_scene.hydro:2524
 				t0 = mem64[stack + frame.l32]
 				t1 = 0
 				if_arch aarch64
@@ -15278,7 +22434,7 @@ glb_write_json:
 					movzx @t0:32, r10b
 				end
 				if t0 ~= 0 then
-					goto .L412
+					goto .L485
 				end
 				t0 = mem64[stack + frame.l27]
 				t1 = 255
@@ -15290,9 +22446,9 @@ glb_write_json:
 					setb r10b
 					movzx @t0:32, r10b
 				end
-				.L412:
+				.L485:
 				mem64[stack + frame.l46] = t0
-				// @loc glb_scene.hydro:1420
+				// @loc glb_scene.hydro:2525
 				t0 = mem64[stack + frame.l34]
 				t1 = 0
 				if_arch aarch64
@@ -15308,7 +22464,7 @@ glb_write_json:
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l47] = t0
-				// @loc glb_scene.hydro:1421
+				// @loc glb_scene.hydro:2526
 				t0 = mem64[stack + frame.l43]
 				t1 = 0
 				if_arch aarch64
@@ -15324,7 +22480,7 @@ glb_write_json:
 					movzx @t0:32, r10b
 				end
 				if t0 == 0 then
-					goto .L414
+					goto .L487
 				end
 				t0 = mem64[stack + frame.l43]
 				movi @t1, 4607182418800017408
@@ -15342,28 +22498,28 @@ glb_write_json:
 					or r10b, r11b
 					movzx @t0:32, r10b
 				end
-				.L414:
+				.L487:
 				if t0 == 0 then
-					goto .L413
+					goto .L486
 				end
 				t0 = mem64[stack + frame.l44]
-				.L413:
+				.L486:
 				mem64[stack + frame.l48] = t0
-				// @loc glb_scene.hydro:1423
+				// @loc glb_scene.hydro:2528
 				a0 := r_s0
-				addr @t0, _hstr_6776
+				addr @t0, _hstr_9375
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1424
+				// @loc glb_scene.hydro:2529
 				a0 := r_s0
-				addr @t0, _hstr_6781
+				addr @t0, _hstr_9380
 				a1 := t0
 				a2 := r_s1
 				t0 = mem64[stack + frame.l23]
-				t0 = mem64[t0 + 152]
+				t0 = mem64[t0 + 160]
 				a3 := t0
 				t0 = mem64[stack + frame.l23]
-				t0 = mem32[t0 + 160]
+				t0 = mem32[t0 + 168]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -15372,12 +22528,12 @@ glb_write_json:
 					mov x4, @t0
 				end
 				invoke jw_named
-				// @loc glb_scene.hydro:1425
+				// @loc glb_scene.hydro:2530
 				a0 := r_s0
-				addr @t0, _hstr_6791
+				addr @t0, _hstr_9390
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1426
+				// @loc glb_scene.hydro:2531
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				a0 := r_s3
@@ -15386,11 +22542,11 @@ glb_write_json:
 				a1 := t0
 				a0 = mem64[stack + frame.e0]
 				invoke jw_num
-				// @loc glb_scene.hydro:1427
+				// @loc glb_scene.hydro:2532
 				a0 := r_s0
 				a1 = 44
 				invoke jw_byte
-				// @loc glb_scene.hydro:1428
+				// @loc glb_scene.hydro:2533
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
@@ -15401,11 +22557,11 @@ glb_write_json:
 				a1 := t0
 				a0 = mem64[stack + frame.e0]
 				invoke jw_num
-				// @loc glb_scene.hydro:1429
+				// @loc glb_scene.hydro:2534
 				a0 := r_s0
 				a1 = 44
 				invoke jw_byte
-				// @loc glb_scene.hydro:1430
+				// @loc glb_scene.hydro:2535
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
@@ -15416,11 +22572,11 @@ glb_write_json:
 				a1 := t0
 				a0 = mem64[stack + frame.e0]
 				invoke jw_num
-				// @loc glb_scene.hydro:1431
+				// @loc glb_scene.hydro:2536
 				a0 := r_s0
 				a1 = 44
 				invoke jw_byte
-				// @loc glb_scene.hydro:1432
+				// @loc glb_scene.hydro:2537
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l27]
@@ -15455,12 +22611,12 @@ glb_write_json:
 				a1 := t0
 				a0 = mem64[stack + frame.e0]
 				invoke jw_num
-				// @loc glb_scene.hydro:1433
+				// @loc glb_scene.hydro:2538
 				a0 := r_s0
-				addr @t0, _hstr_6845
+				addr @t0, _hstr_9444
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1434
+				// @loc glb_scene.hydro:2539
 				if_arch aarch64
 					fmov d0, xzr
 				elseif_arch x86
@@ -15472,7 +22628,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1435
+				// @loc glb_scene.hydro:2540
 				movi @t0, 4602678819172646912
 				if_arch aarch64
 					fmov d0, @t0
@@ -15485,10 +22641,10 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1436
+				// @loc glb_scene.hydro:2541
 				t0 = mem64[stack + frame.l26]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1437
+					// @loc glb_scene.hydro:2542
 					t0 = mem64[stack + frame.l26]
 					t0:32 &= 65535
 					if_arch aarch64
@@ -15520,7 +22676,7 @@ glb_write_json:
 					elseif_arch x86
 						movsd [@t1], xmm0
 					end
-					// @loc glb_scene.hydro:1438
+					// @loc glb_scene.hydro:2543
 					t0 = mem64[stack + frame.l26]
 					t0 >>= 16
 					t0:32 &= 65535
@@ -15554,649 +22710,649 @@ glb_write_json:
 						movsd [@t1], xmm0
 					end
 				end
-				// @loc glb_scene.hydro:1440
+				// @loc glb_scene.hydro:2545
 				a0 := r_s0
 				a1 = mem64[stack + frame.l49]
 				invoke jw_num
-				// @loc glb_scene.hydro:1441
+				// @loc glb_scene.hydro:2546
 				a0 := r_s0
-				addr @t0, _hstr_6886
+				addr @t0, _hstr_9485
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1442
+				// @loc glb_scene.hydro:2547
 				a0 := r_s0
 				a1 = mem64[stack + frame.l50]
 				invoke jw_num
-				// @loc glb_scene.hydro:1443
+				// @loc glb_scene.hydro:2548
 				a0 := r_s0
 				a1 = 125
 				invoke jw_byte
-				// @loc glb_scene.hydro:1445
+				// @loc glb_scene.hydro:2550
 				t0 = mem64[stack + frame.l27]
 				if t0 <u 255 then
-					// @loc glb_scene.hydro:1446
+					// @loc glb_scene.hydro:2551
 					a0 := r_s0
-					addr @t0, _hstr_6905
+					addr @t0, _hstr_9504
 					a1 := t0
 					invoke jw_cstr
 				end
-				// @loc glb_scene.hydro:1448
+				// @loc glb_scene.hydro:2553
 				t0 = mem64[stack + frame.l44]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1449
+					// @loc glb_scene.hydro:2554
 					a0 := r_s0
-					addr @t0, _hstr_6913
+					addr @t0, _hstr_9512
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1450
+					// @loc glb_scene.hydro:2555
 					a0 := r_s0
 					a1 = mem64[stack + frame.l40]
 					a2 = mem64[stack + frame.l41]
 					a3 = mem64[stack + frame.l42]
 					invoke jw_vec3
 				end
-				// @loc glb_scene.hydro:1452
+				// @loc glb_scene.hydro:2557
 				t0 = mem64[stack + frame.l46]
 				if t0 ~= 0 then
-					goto .L416
+					goto .L489
 				end
 				t0 = mem64[stack + frame.l47]
 				if t0 ~= 0 then
-					goto .L416
+					goto .L489
 				end
 				t0 = mem64[stack + frame.l45]
 				if t0 ~= 0 then
-					goto .L416
+					goto .L489
 				end
 				t0 = mem64[stack + frame.l48]
 				if t0 == 0 then
-					goto .L415
+					goto .L488
 				end
-				.L416:
-				// @loc glb_scene.hydro:1453
+				.L489:
+				// @loc glb_scene.hydro:2558
 				a0 := r_s0
-				addr @t0, _hstr_6934
+				addr @t0, _hstr_9533
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1454
+				// @loc glb_scene.hydro:2559
 				r_s3 = 0
-				// @loc glb_scene.hydro:1455
+				// @loc glb_scene.hydro:2560
 				t0 = mem64[stack + frame.l46]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1456
+					// @loc glb_scene.hydro:2561
 					if r_s3 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1457
+					// @loc glb_scene.hydro:2562
 					a0 := r_s0
-					addr @t0, _hstr_6954
+					addr @t0, _hstr_9553
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1458
+					// @loc glb_scene.hydro:2563
 					a0 := r_s0
 					a1 = mem64[stack + frame.l32]
 					invoke jw_num
-					// @loc glb_scene.hydro:1459
+					// @loc glb_scene.hydro:2564
 					a0 := r_s0
 					a1 = 125
 					invoke jw_byte
-					// @loc glb_scene.hydro:1460
+					// @loc glb_scene.hydro:2565
 					r_s3:32 += 1
-					// @loc glb_scene.hydro:1461
+					// @loc glb_scene.hydro:2566
 					if r_s3 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1462
+					// @loc glb_scene.hydro:2567
 					a0 := r_s0
-					addr @t0, _hstr_6982
+					addr @t0, _hstr_9581
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1463
+					// @loc glb_scene.hydro:2568
 					a0 := r_s0
 					a1 = mem64[stack + frame.l33]
 					invoke jw_num
-					// @loc glb_scene.hydro:1464
+					// @loc glb_scene.hydro:2569
 					a0 := r_s0
 					a1 = 125
 					invoke jw_byte
-					// @loc glb_scene.hydro:1465
+					// @loc glb_scene.hydro:2570
 					r_s3:32 += 1
 				end
-				// @loc glb_scene.hydro:1467
+				// @loc glb_scene.hydro:2572
 				t0 = mem64[stack + frame.l47]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1468
+					// @loc glb_scene.hydro:2573
 					if r_s3 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1469
+					// @loc glb_scene.hydro:2574
 					a0 := r_s0
-					addr @t0, _hstr_7013
+					addr @t0, _hstr_9612
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1470
+					// @loc glb_scene.hydro:2575
 					a0 := r_s0
 					a1 = mem64[stack + frame.l34]
 					invoke jw_num
-					// @loc glb_scene.hydro:1471
+					// @loc glb_scene.hydro:2576
 					a0 := r_s0
-					addr @t0, _hstr_7023
+					addr @t0, _hstr_9622
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1472
+					// @loc glb_scene.hydro:2577
 					a0 := r_s0
 					a1 = mem64[stack + frame.l35]
 					invoke jw_num
-					// @loc glb_scene.hydro:1473
+					// @loc glb_scene.hydro:2578
 					a0 := r_s0
 					a1 = 125
 					invoke jw_byte
-					// @loc glb_scene.hydro:1474
+					// @loc glb_scene.hydro:2579
 					r_s3:32 += 1
 				end
-				// @loc glb_scene.hydro:1476
+				// @loc glb_scene.hydro:2581
 				t0 = mem64[stack + frame.l45]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1477
+					// @loc glb_scene.hydro:2582
 					if r_s3 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1478
+					// @loc glb_scene.hydro:2583
 					a0 := r_s0
-					addr @t0, _hstr_7054
+					addr @t0, _hstr_9653
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1479
+					// @loc glb_scene.hydro:2584
 					a0 := r_s0
 					a1 = mem64[stack + frame.l36]
 					a2 = mem64[stack + frame.l37]
 					a3 = mem64[stack + frame.l38]
 					invoke jw_vec3
-					// @loc glb_scene.hydro:1480
+					// @loc glb_scene.hydro:2585
 					a0 := r_s0
-					addr @t0, _hstr_7066
+					addr @t0, _hstr_9665
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1481
+					// @loc glb_scene.hydro:2586
 					a0 := r_s0
 					a1 = mem64[stack + frame.l39]
 					invoke jw_num
-					// @loc glb_scene.hydro:1482
+					// @loc glb_scene.hydro:2587
 					a0 := r_s0
 					a1 = 125
 					invoke jw_byte
-					// @loc glb_scene.hydro:1483
+					// @loc glb_scene.hydro:2588
 					r_s3:32 += 1
 				end
-				// @loc glb_scene.hydro:1485
+				// @loc glb_scene.hydro:2590
 				t0 = mem64[stack + frame.l48]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1486
+					// @loc glb_scene.hydro:2591
 					if r_s3 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1487
+					// @loc glb_scene.hydro:2592
 					a0 := r_s0
-					addr @t0, _hstr_7097
+					addr @t0, _hstr_9696
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1488
+					// @loc glb_scene.hydro:2593
 					a0 := r_s0
 					a1 = mem64[stack + frame.l43]
 					invoke jw_num
-					// @loc glb_scene.hydro:1489
+					// @loc glb_scene.hydro:2594
 					a0 := r_s0
 					a1 = 125
 					invoke jw_byte
-					// @loc glb_scene.hydro:1490
+					// @loc glb_scene.hydro:2595
 					r_s3:32 += 1
 				end
-				// @loc glb_scene.hydro:1492
+				// @loc glb_scene.hydro:2597
 				a0 := r_s0
 				a1 = 125
 				invoke jw_byte
-				.L415:
-				// @loc glb_scene.hydro:1494
+				.L488:
+				// @loc glb_scene.hydro:2599
 				a0 := r_s0
 				a1 = 125
 				invoke jw_byte
-				// @loc glb_scene.hydro:1495
+				// @loc glb_scene.hydro:2600
 				r_s4 += 1
 			end
-			// @loc glb_scene.hydro:1497
+			// @loc glb_scene.hydro:2602
 			r_s1 += 1
-			goto .L403
-			.L404:
-			// @loc glb_scene.hydro:1499
+			goto .L476
+			.L477:
+			// @loc glb_scene.hydro:2604
 			a0 := r_s0
-			addr @t0, _hstr_7135
+			addr @t0, _hstr_9734
 			a1 := t0
 			invoke jw_cstr
-			// @loc glb_scene.hydro:1502
+			// @loc glb_scene.hydro:2607
 			r_s4 = 0
-			// @loc glb_scene.hydro:1503
+			// @loc glb_scene.hydro:2608
 			r_s1 = 0
-			// @loc glb_scene.hydro:1504
-			.L417:
+			// @loc glb_scene.hydro:2609
+			.L490:
 			t0 = mem64[r_s2 + 8]
 			if r_s1 >=u t0 then
-				goto .L418
+				goto .L491
 			end
-			// @loc glb_scene.hydro:1505
+			// @loc glb_scene.hydro:2610
 			t0 = mem64[r_s2 + 48]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t1 = 168
+			t1 = 176
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc glb_scene.hydro:1506
+			// @loc glb_scene.hydro:2611
 			t0 = mem32[r_s3]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1507
+				// @loc glb_scene.hydro:2612
 				if r_s4 >u 0 then
 					a0 := r_s0
 					a1 = 44
 					invoke jw_byte
 				end
-				// @loc glb_scene.hydro:1509
+				// @loc glb_scene.hydro:2614
 				a0 := r_s0
-				addr @t0, _hstr_7183
+				addr @t0, _hstr_9782
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1510
+				// @loc glb_scene.hydro:2615
 				a0 := r_s0
-				t0 = mem32[r_s3 + 92]
+				t0 = mem32[r_s3 + 100]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1511
+				// @loc glb_scene.hydro:2616
 				a0 := r_s0
-				addr @t0, _hstr_7196
+				addr @t0, _hstr_9795
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1512
+				// @loc glb_scene.hydro:2617
 				a0 := r_s0
 				t0 = mem64[r_s3 + 16]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1513
+				// @loc glb_scene.hydro:2618
 				a0 := r_s0
-				addr @t0, _hstr_7207
+				addr @t0, _hstr_9806
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1514
-				a0 := r_s0
-				t0 = mem64[r_s3 + 104]
-				a1 := t0
-				invoke jw_num
-				// @loc glb_scene.hydro:1515
-				a0 := r_s0
-				a1 = 44
-				invoke jw_byte
-				// @loc glb_scene.hydro:1516
+				// @loc glb_scene.hydro:2619
 				a0 := r_s0
 				t0 = mem64[r_s3 + 112]
 				a1 := t0
 				invoke jw_num
-				// @loc glb_scene.hydro:1517
+				// @loc glb_scene.hydro:2620
 				a0 := r_s0
 				a1 = 44
 				invoke jw_byte
-				// @loc glb_scene.hydro:1518
+				// @loc glb_scene.hydro:2621
 				a0 := r_s0
 				t0 = mem64[r_s3 + 120]
 				a1 := t0
 				invoke jw_num
-				// @loc glb_scene.hydro:1519
+				// @loc glb_scene.hydro:2622
 				a0 := r_s0
-				addr @t0, _hstr_7240
-				a1 := t0
-				invoke jw_cstr
-				// @loc glb_scene.hydro:1520
+				a1 = 44
+				invoke jw_byte
+				// @loc glb_scene.hydro:2623
 				a0 := r_s0
 				t0 = mem64[r_s3 + 128]
 				a1 := t0
 				invoke jw_num
-				// @loc glb_scene.hydro:1521
+				// @loc glb_scene.hydro:2624
 				a0 := r_s0
-				a1 = 44
-				invoke jw_byte
-				// @loc glb_scene.hydro:1522
+				addr @t0, _hstr_9839
+				a1 := t0
+				invoke jw_cstr
+				// @loc glb_scene.hydro:2625
 				a0 := r_s0
 				t0 = mem64[r_s3 + 136]
 				a1 := t0
 				invoke jw_num
-				// @loc glb_scene.hydro:1523
+				// @loc glb_scene.hydro:2626
 				a0 := r_s0
 				a1 = 44
 				invoke jw_byte
-				// @loc glb_scene.hydro:1524
+				// @loc glb_scene.hydro:2627
 				a0 := r_s0
 				t0 = mem64[r_s3 + 144]
 				a1 := t0
 				invoke jw_num
-				// @loc glb_scene.hydro:1525
-				a0 := r_s0
-				a1 = 93
-				invoke jw_byte
-				// @loc glb_scene.hydro:1526
-				a0 := r_s0
-				a1 = 125
-				invoke jw_byte
-				// @loc glb_scene.hydro:1528
+				// @loc glb_scene.hydro:2628
 				a0 := r_s0
 				a1 = 44
 				invoke jw_byte
-				// @loc glb_scene.hydro:1529
+				// @loc glb_scene.hydro:2629
 				a0 := r_s0
-				addr @t0, _hstr_7288
+				t0 = mem64[r_s3 + 152]
+				a1 := t0
+				invoke jw_num
+				// @loc glb_scene.hydro:2630
+				a0 := r_s0
+				a1 = 93
+				invoke jw_byte
+				// @loc glb_scene.hydro:2631
+				a0 := r_s0
+				a1 = 125
+				invoke jw_byte
+				// @loc glb_scene.hydro:2633
+				a0 := r_s0
+				a1 = 44
+				invoke jw_byte
+				// @loc glb_scene.hydro:2634
+				a0 := r_s0
+				addr @t0, _hstr_9887
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1530
+				// @loc glb_scene.hydro:2635
 				a0 := r_s0
-				t0 = mem32[r_s3 + 92]
+				t0 = mem32[r_s3 + 100]
 				t0:32 += 1
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1531
+				// @loc glb_scene.hydro:2636
 				a0 := r_s0
-				addr @t0, _hstr_7303
+				addr @t0, _hstr_9902
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1532
+				// @loc glb_scene.hydro:2637
 				a0 := r_s0
 				t0 = mem64[r_s3 + 16]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1533
+				// @loc glb_scene.hydro:2638
 				a0 := r_s0
-				addr @t0, _hstr_7314
+				addr @t0, _hstr_9913
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1534
+				// @loc glb_scene.hydro:2639
 				a0 := r_s0
 				a1 = 125
 				invoke jw_byte
-				// @loc glb_scene.hydro:1535
+				// @loc glb_scene.hydro:2640
 				t0 = mem32[r_s3 + 4]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1536
+					// @loc glb_scene.hydro:2641
 					a0 := r_s0
 					a1 = 44
 					invoke jw_byte
-					// @loc glb_scene.hydro:1537
+					// @loc glb_scene.hydro:2642
 					a0 := r_s0
-					addr @t0, _hstr_7334
+					addr @t0, _hstr_9933
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1538
+					// @loc glb_scene.hydro:2643
 					a0 := r_s0
-					t0 = mem32[r_s3 + 92]
+					t0 = mem32[r_s3 + 100]
 					t0:32 += 2
 					a1 := t0
 					invoke jw_dec
-					// @loc glb_scene.hydro:1539
+					// @loc glb_scene.hydro:2644
 					a0 := r_s0
-					addr @t0, _hstr_7349
+					addr @t0, _hstr_9948
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1540
+					// @loc glb_scene.hydro:2645
 					a0 := r_s0
 					t0 = mem64[r_s3 + 16]
 					a1 := t0
 					invoke jw_dec
-					// @loc glb_scene.hydro:1541
+					// @loc glb_scene.hydro:2646
 					a0 := r_s0
-					addr @t0, _hstr_7360
+					addr @t0, _hstr_9959
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1542
+					// @loc glb_scene.hydro:2647
 					a0 := r_s0
 					a1 = 125
 					invoke jw_byte
 				end
-				// @loc glb_scene.hydro:1545
+				// @loc glb_scene.hydro:2650
 				a0 := r_s0
 				a1 = 44
 				invoke jw_byte
-				// @loc glb_scene.hydro:1546
+				// @loc glb_scene.hydro:2651
 				a0 := r_s0
-				addr @t0, _hstr_7376
+				addr @t0, _hstr_9975
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1547
+				// @loc glb_scene.hydro:2652
 				a0 := r_s0
-				t0 = mem32[r_s3 + 92]
+				t0 = mem32[r_s3 + 100]
 				t0:32 += 2
 				t1 = mem32[r_s3 + 4]
 				t0:32 += t1:32
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1548
+				// @loc glb_scene.hydro:2653
 				t0 = mem32[r_s3 + 8]
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1549
+					// @loc glb_scene.hydro:2654
 					a0 := r_s0
-					addr @t0, _hstr_7399
+					addr @t0, _hstr_9998
 					a1 := t0
 					invoke jw_cstr
 				else
-					// @loc glb_scene.hydro:1551
+					// @loc glb_scene.hydro:2656
 					a0 := r_s0
-					addr @t0, _hstr_7406
+					addr @t0, _hstr_10005
 					a1 := t0
 					invoke jw_cstr
 				end
-				// @loc glb_scene.hydro:1553
+				// @loc glb_scene.hydro:2658
 				a0 := r_s0
-				t0 = mem64[r_s3 + 16]
+				t0 = mem64[r_s3 + 24]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1554
+				// @loc glb_scene.hydro:2659
 				a0 := r_s0
-				addr @t0, _hstr_7417
+				addr @t0, _hstr_10016
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1555
+				// @loc glb_scene.hydro:2660
 				a0 := r_s0
 				a1 = 125
 				invoke jw_byte
-				// @loc glb_scene.hydro:1556
+				// @loc glb_scene.hydro:2661
 				r_s4 += 1
 			end
-			// @loc glb_scene.hydro:1558
+			// @loc glb_scene.hydro:2663
 			r_s1 += 1
-			goto .L417
-			.L418:
-			// @loc glb_scene.hydro:1560
+			goto .L490
+			.L491:
+			// @loc glb_scene.hydro:2665
 			a0 := r_s0
-			addr @t0, _hstr_7435
+			addr @t0, _hstr_10034
 			a1 := t0
 			invoke jw_cstr
-			// @loc glb_scene.hydro:1563
+			// @loc glb_scene.hydro:2668
 			r_s4 = 0
-			// @loc glb_scene.hydro:1564
+			// @loc glb_scene.hydro:2669
 			r_s1 = 0
-			// @loc glb_scene.hydro:1565
-			.L419:
+			// @loc glb_scene.hydro:2670
+			.L492:
 			t0 = mem64[r_s2 + 8]
 			if r_s1 >=u t0 then
-				goto .L420
+				goto .L493
 			end
-			// @loc glb_scene.hydro:1566
+			// @loc glb_scene.hydro:2671
 			t0 = mem64[r_s2 + 48]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t1 = 168
+			t1 = 176
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc glb_scene.hydro:1567
+			// @loc glb_scene.hydro:2672
 			t0 = mem32[r_s3]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1568
+				// @loc glb_scene.hydro:2673
 				if r_s4 >u 0 then
 					a0 := r_s0
 					a1 = 44
 					invoke jw_byte
 				end
-				// @loc glb_scene.hydro:1570
+				// @loc glb_scene.hydro:2675
 				a0 := r_s0
-				addr @t0, _hstr_7483
+				addr @t0, _hstr_10082
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1571
-				a0 := r_s0
-				t0 = mem64[r_s3 + 24]
-				a1 := t0
-				invoke jw_dec
-				// @loc glb_scene.hydro:1572
-				a0 := r_s0
-				addr @t0, _hstr_7494
-				a1 := t0
-				invoke jw_cstr
-				// @loc glb_scene.hydro:1573
-				a0 := r_s0
-				t0 = mem64[r_s3 + 56]
-				a1 := t0
-				invoke jw_dec
-				// @loc glb_scene.hydro:1574
-				a0 := r_s0
-				addr @t0, _hstr_7505
-				a1 := t0
-				invoke jw_cstr
-				// @loc glb_scene.hydro:1576
-				a0 := r_s0
-				a1 = 44
-				invoke jw_byte
-				// @loc glb_scene.hydro:1577
-				a0 := r_s0
-				addr @t0, _hstr_7515
-				a1 := t0
-				invoke jw_cstr
-				// @loc glb_scene.hydro:1578
+				// @loc glb_scene.hydro:2676
 				a0 := r_s0
 				t0 = mem64[r_s3 + 32]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1579
+				// @loc glb_scene.hydro:2677
 				a0 := r_s0
-				addr @t0, _hstr_7526
+				addr @t0, _hstr_10093
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1580
+				// @loc glb_scene.hydro:2678
 				a0 := r_s0
 				t0 = mem64[r_s3 + 64]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1581
+				// @loc glb_scene.hydro:2679
 				a0 := r_s0
-				addr @t0, _hstr_7537
+				addr @t0, _hstr_10104
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1582
-				t0 = mem32[r_s3 + 4]
-				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1583
-					a0 := r_s0
-					a1 = 44
-					invoke jw_byte
-					// @loc glb_scene.hydro:1584
-					a0 := r_s0
-					addr @t0, _hstr_7552
-					a1 := t0
-					invoke jw_cstr
-					// @loc glb_scene.hydro:1585
-					a0 := r_s0
-					t0 = mem64[r_s3 + 40]
-					a1 := t0
-					invoke jw_dec
-					// @loc glb_scene.hydro:1586
-					a0 := r_s0
-					addr @t0, _hstr_7563
-					a1 := t0
-					invoke jw_cstr
-					// @loc glb_scene.hydro:1587
-					a0 := r_s0
-					t0 = mem64[r_s3 + 72]
-					a1 := t0
-					invoke jw_dec
-					// @loc glb_scene.hydro:1588
-					a0 := r_s0
-					addr @t0, _hstr_7574
-					a1 := t0
-					invoke jw_cstr
-				end
-				// @loc glb_scene.hydro:1591
+				// @loc glb_scene.hydro:2681
 				a0 := r_s0
 				a1 = 44
 				invoke jw_byte
-				// @loc glb_scene.hydro:1592
+				// @loc glb_scene.hydro:2682
 				a0 := r_s0
-				addr @t0, _hstr_7585
+				addr @t0, _hstr_10114
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1593
+				// @loc glb_scene.hydro:2683
 				a0 := r_s0
-				t0 = mem64[r_s3 + 48]
+				t0 = mem64[r_s3 + 40]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1594
+				// @loc glb_scene.hydro:2684
 				a0 := r_s0
-				addr @t0, _hstr_7596
+				addr @t0, _hstr_10125
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1595
+				// @loc glb_scene.hydro:2685
 				a0 := r_s0
-				t0 = mem64[r_s3 + 80]
+				t0 = mem64[r_s3 + 72]
 				a1 := t0
 				invoke jw_dec
-				// @loc glb_scene.hydro:1596
+				// @loc glb_scene.hydro:2686
 				a0 := r_s0
-				addr @t0, _hstr_7607
+				addr @t0, _hstr_10136
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1597
+				// @loc glb_scene.hydro:2687
+				t0 = mem32[r_s3 + 4]
+				if t0 ~= 0 then
+					// @loc glb_scene.hydro:2688
+					a0 := r_s0
+					a1 = 44
+					invoke jw_byte
+					// @loc glb_scene.hydro:2689
+					a0 := r_s0
+					addr @t0, _hstr_10151
+					a1 := t0
+					invoke jw_cstr
+					// @loc glb_scene.hydro:2690
+					a0 := r_s0
+					t0 = mem64[r_s3 + 48]
+					a1 := t0
+					invoke jw_dec
+					// @loc glb_scene.hydro:2691
+					a0 := r_s0
+					addr @t0, _hstr_10162
+					a1 := t0
+					invoke jw_cstr
+					// @loc glb_scene.hydro:2692
+					a0 := r_s0
+					t0 = mem64[r_s3 + 80]
+					a1 := t0
+					invoke jw_dec
+					// @loc glb_scene.hydro:2693
+					a0 := r_s0
+					addr @t0, _hstr_10173
+					a1 := t0
+					invoke jw_cstr
+				end
+				// @loc glb_scene.hydro:2696
+				a0 := r_s0
+				a1 = 44
+				invoke jw_byte
+				// @loc glb_scene.hydro:2697
+				a0 := r_s0
+				addr @t0, _hstr_10184
+				a1 := t0
+				invoke jw_cstr
+				// @loc glb_scene.hydro:2698
+				a0 := r_s0
+				t0 = mem64[r_s3 + 56]
+				a1 := t0
+				invoke jw_dec
+				// @loc glb_scene.hydro:2699
+				a0 := r_s0
+				addr @t0, _hstr_10195
+				a1 := t0
+				invoke jw_cstr
+				// @loc glb_scene.hydro:2700
+				a0 := r_s0
+				t0 = mem64[r_s3 + 88]
+				a1 := t0
+				invoke jw_dec
+				// @loc glb_scene.hydro:2701
+				a0 := r_s0
+				addr @t0, _hstr_10206
+				a1 := t0
+				invoke jw_cstr
+				// @loc glb_scene.hydro:2702
 				r_s4 += 1
 			end
-			// @loc glb_scene.hydro:1599
+			// @loc glb_scene.hydro:2704
 			r_s1 += 1
-			goto .L419
-			.L420:
-			// @loc glb_scene.hydro:1601
+			goto .L492
+			.L493:
+			// @loc glb_scene.hydro:2706
 			a0 := r_s0
-			addr @t0, _hstr_7620
+			addr @t0, _hstr_10219
 			a1 := t0
 			invoke jw_cstr
-			// @loc glb_scene.hydro:1602
+			// @loc glb_scene.hydro:2707
 			a0 := r_s0
 			t0 = mem64[r_s2 + 104]
 			a1 := t0
 			invoke jw_dec
-			// @loc glb_scene.hydro:1603
+			// @loc glb_scene.hydro:2708
 			a0 := r_s0
-			addr @t0, _hstr_7631
+			addr @t0, _hstr_10230
 			a1 := t0
 			invoke jw_cstr
-			// @loc glb_scene.hydro:1606
+			// @loc glb_scene.hydro:2711
 			t0 = mem32[r_s2 + 140]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1607
-				// @loc glb_scene.hydro:1608
+				// @loc glb_scene.hydro:2712
+				// @loc glb_scene.hydro:2713
 				addr_stack @t0, frame.l54
 				a0 := t0
 				t0 = mem64[r_s2 + 40]
@@ -16205,7 +23361,7 @@ glb_write_json:
 				invoke smem.copy
 				t0 := r0
 				mem64[stack + frame.l55] = t0
-				// @loc glb_scene.hydro:1609
+				// @loc glb_scene.hydro:2714
 				addr_stack @t0, frame.l54
 				t0 = mem64[t0 + 56]
 				a0 := t0
@@ -16222,7 +23378,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1610
+				// @loc glb_scene.hydro:2715
 				addr_stack @t1, frame.l56
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -16236,10 +23392,10 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L421
+					b.hi .L494
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L421
+					jb .L494
 				end
 				movi @t0, 4631530004285489152
 				if_arch aarch64
@@ -16253,8 +23409,8 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				.L421:
-				// @loc glb_scene.hydro:1611
+				.L494:
+				// @loc glb_scene.hydro:2716
 				addr_stack @t1, frame.l56
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -16269,10 +23425,10 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.lt .L422
+					b.lt .L495
 				elseif_arch x86
 					ucomisd xmm0, xmm1
-					jb .L422
+					jb .L495
 				end
 				movi @t0, 4640502019168141312
 				if_arch aarch64
@@ -16286,8 +23442,8 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				.L422:
-				// @loc glb_scene.hydro:1612
+				.L495:
+				// @loc glb_scene.hydro:2717
 				addr_stack @t0, frame.l54
 				t0 = mem64[t0 + 64]
 				a0 := t0
@@ -16304,7 +23460,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1613
+				// @loc glb_scene.hydro:2718
 				addr_stack @t1, frame.l57
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -16318,10 +23474,10 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L423
+					b.hi .L496
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L423
+					jb .L496
 				end
 				movi @t0, 4608683617174607698
 				if_arch aarch64
@@ -16335,8 +23491,8 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				.L423:
-				// @loc glb_scene.hydro:1614
+				.L496:
+				// @loc glb_scene.hydro:2719
 				addr_stack @t0, frame.l54
 				t0 = mem64[t0 + 72]
 				a0 := t0
@@ -16353,7 +23509,7 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				// @loc glb_scene.hydro:1615
+				// @loc glb_scene.hydro:2720
 				addr_stack @t1, frame.l58
 				if_arch aarch64
 					ldr d0, [@t1]
@@ -16367,10 +23523,10 @@ glb_write_json:
 				end
 				if_arch aarch64
 					fcmp d0, d1
-					b.hi .L424
+					b.hi .L497
 				elseif_arch x86
 					ucomisd xmm1, xmm0
-					jb .L424
+					jb .L497
 				end
 				movi @t0, 4576918229304087675
 				if_arch aarch64
@@ -16384,13 +23540,13 @@ glb_write_json:
 				elseif_arch x86
 					movsd [@t1], xmm0
 				end
-				.L424:
-				// @loc glb_scene.hydro:1616
+				.L497:
+				// @loc glb_scene.hydro:2721
 				a0 := r_s0
-				addr @t0, _hstr_7709
+				addr @t0, _hstr_10308
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1617
+				// @loc glb_scene.hydro:2722
 				a0 := r_s0
 				addr_stack @t1, frame.l56
 				if_arch aarch64
@@ -16416,176 +23572,176 @@ glb_write_json:
 				end
 				a1 := t0
 				invoke jw_num
-				// @loc glb_scene.hydro:1618
+				// @loc glb_scene.hydro:2723
 				a0 := r_s0
-				addr @t0, _hstr_7721
+				addr @t0, _hstr_10320
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1619
+				// @loc glb_scene.hydro:2724
 				a0 := r_s0
 				a1 = mem64[stack + frame.l58]
 				invoke jw_num
-				// @loc glb_scene.hydro:1620
+				// @loc glb_scene.hydro:2725
 				a0 := r_s0
-				addr @t0, _hstr_7731
+				addr @t0, _hstr_10330
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1621
+				// @loc glb_scene.hydro:2726
 				a0 := r_s0
 				a1 = mem64[stack + frame.l57]
 				invoke jw_num
-				// @loc glb_scene.hydro:1622
+				// @loc glb_scene.hydro:2727
 				a0 := r_s0
-				addr @t0, _hstr_7741
+				addr @t0, _hstr_10340
 				a1 := t0
 				invoke jw_cstr
 			end
-			// @loc glb_scene.hydro:1626
+			// @loc glb_scene.hydro:2731
 			t0 = mem32[r_s2 + 136]
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1627
+				// @loc glb_scene.hydro:2732
 				a0 := r_s0
-				addr @t0, _hstr_7752
+				addr @t0, _hstr_10351
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1628
+				// @loc glb_scene.hydro:2733
 				r_s1 = 0
-				// @loc glb_scene.hydro:1629
+				// @loc glb_scene.hydro:2734
 				t0 = mem32[r_s2 + 136]
 				t0:32 &= 1
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1630
+					// @loc glb_scene.hydro:2735
 					if r_s1 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1631
+					// @loc glb_scene.hydro:2736
 					a0 := r_s0
-					addr @t0, _hstr_7777
+					addr @t0, _hstr_10376
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1632
+					// @loc glb_scene.hydro:2737
 					r_s1:32 += 1
-					// @loc glb_scene.hydro:1633
+					// @loc glb_scene.hydro:2738
 					if r_s1 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1634
+					// @loc glb_scene.hydro:2739
 					a0 := r_s0
-					addr @t0, _hstr_7795
+					addr @t0, _hstr_10394
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1635
+					// @loc glb_scene.hydro:2740
 					r_s1:32 += 1
 				end
-				// @loc glb_scene.hydro:1637
+				// @loc glb_scene.hydro:2742
 				t0 = mem32[r_s2 + 136]
 				t1 = 2
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1638
+					// @loc glb_scene.hydro:2743
 					if r_s1 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1639
+					// @loc glb_scene.hydro:2744
 					a0 := r_s0
-					addr @t0, _hstr_7821
+					addr @t0, _hstr_10420
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1640
+					// @loc glb_scene.hydro:2745
 					r_s1:32 += 1
 				end
-				// @loc glb_scene.hydro:1642
+				// @loc glb_scene.hydro:2747
 				t0 = mem32[r_s2 + 136]
 				t1 = 4
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1643
+					// @loc glb_scene.hydro:2748
 					if r_s1 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1644
+					// @loc glb_scene.hydro:2749
 					a0 := r_s0
-					addr @t0, _hstr_7847
+					addr @t0, _hstr_10446
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1645
+					// @loc glb_scene.hydro:2750
 					r_s1:32 += 1
 				end
-				// @loc glb_scene.hydro:1647
+				// @loc glb_scene.hydro:2752
 				t0 = mem32[r_s2 + 136]
 				t1 = 8
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1648
+					// @loc glb_scene.hydro:2753
 					if r_s1 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1649
+					// @loc glb_scene.hydro:2754
 					a0 := r_s0
-					addr @t0, _hstr_7873
+					addr @t0, _hstr_10472
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1650
+					// @loc glb_scene.hydro:2755
 					r_s1:32 += 1
 				end
-				// @loc glb_scene.hydro:1652
+				// @loc glb_scene.hydro:2757
 				t0 = mem32[r_s2 + 136]
 				t1 = 16
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					// @loc glb_scene.hydro:1653
+					// @loc glb_scene.hydro:2758
 					if r_s1 >u 0 then
 						a0 := r_s0
 						a1 = 44
 						invoke jw_byte
 					end
-					// @loc glb_scene.hydro:1654
+					// @loc glb_scene.hydro:2759
 					a0 := r_s0
-					addr @t0, _hstr_7899
+					addr @t0, _hstr_10498
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1655
+					// @loc glb_scene.hydro:2760
 					r_s1:32 += 1
 				end
-				// @loc glb_scene.hydro:1657
+				// @loc glb_scene.hydro:2762
 				a0 := r_s0
 				a1 = 93
 				invoke jw_byte
 			end
-			// @loc glb_scene.hydro:1661
+			// @loc glb_scene.hydro:2766
 			t0 = mem64[r_s2 + 32]
 			if t0 >u 0 then
-				// @loc glb_scene.hydro:1662
+				// @loc glb_scene.hydro:2767
 				a0 := r_s0
-				addr @t0, _hstr_7919
+				addr @t0, _hstr_10518
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1663
+				// @loc glb_scene.hydro:2768
 				r_s1 = 0
-				// @loc glb_scene.hydro:1664
-				.L425:
+				// @loc glb_scene.hydro:2769
+				.L498:
 				t0 = mem64[r_s2 + 32]
 				if r_s1 >=u t0 then
-					goto .L426
+					goto .L499
 				end
-				// @loc glb_scene.hydro:1665
+				// @loc glb_scene.hydro:2770
 				if r_s1 >u 0 then
 					a0 := r_s0
 					a1 = 44
 					invoke jw_byte
 				end
-				// @loc glb_scene.hydro:1666
-				// @loc glb_scene.hydro:1667
+				// @loc glb_scene.hydro:2771
+				// @loc glb_scene.hydro:2772
 				addr_stack @t0, frame.l61
 				a0 := t0
 				t0 = mem64[r_s2 + 24]
@@ -16601,59 +23757,59 @@ glb_write_json:
 				invoke smem.copy
 				t0 := r0
 				r_s3 := t0
-				// @loc glb_scene.hydro:1668
-				// @loc glb_scene.hydro:1669
+				// @loc glb_scene.hydro:2773
+				// @loc glb_scene.hydro:2774
 				addr_stack @t0, frame.l61
 				a0 := t0
 				addr_stack @t0, frame.l63
 				a1 := t0
 				invoke calc_light
-				// @loc glb_scene.hydro:1670
+				// @loc glb_scene.hydro:2775
 				a0 := r_s0
-				addr @t0, _hstr_7978
+				addr @t0, _hstr_10577
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1671
+				// @loc glb_scene.hydro:2776
 				a0 := r_s0
 				a1 := r_s1
 				invoke jw_dec
-				// @loc glb_scene.hydro:1672
+				// @loc glb_scene.hydro:2777
 				a0 := r_s0
 				a1 = 34
 				invoke jw_byte
-				// @loc glb_scene.hydro:1673
+				// @loc glb_scene.hydro:2778
 				addr_stack @t0, frame.l63
 				t0 = mem32[t0 + 4]
 				if t0 == 2 then
-					// @loc glb_scene.hydro:1674
+					// @loc glb_scene.hydro:2779
 					a0 := r_s0
-					addr @t0, _hstr_7998
+					addr @t0, _hstr_10597
 					a1 := t0
 					invoke jw_cstr
 				else
-					// @loc glb_scene.hydro:1675
+					// @loc glb_scene.hydro:2780
 					addr_stack @t0, frame.l63
 					t0 = mem32[t0 + 4]
 					if t0 == 1 then
-						// @loc glb_scene.hydro:1676
+						// @loc glb_scene.hydro:2781
 						a0 := r_s0
-						addr @t0, _hstr_8009
+						addr @t0, _hstr_10608
 						a1 := t0
 						invoke jw_cstr
 					else
-						// @loc glb_scene.hydro:1678
+						// @loc glb_scene.hydro:2783
 						a0 := r_s0
-						addr @t0, _hstr_8016
+						addr @t0, _hstr_10615
 						a1 := t0
 						invoke jw_cstr
 					end
 				end
-				// @loc glb_scene.hydro:1680
+				// @loc glb_scene.hydro:2785
 				a0 := r_s0
-				addr @t0, _hstr_8021
+				addr @t0, _hstr_10620
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1681
+				// @loc glb_scene.hydro:2786
 				a0 := r_s0
 				addr_stack @t0, frame.l63
 				t0 += 32
@@ -16668,77 +23824,77 @@ glb_write_json:
 				t0 = mem64[t0 + 16]
 				a3 := t0
 				invoke jw_vec3
-				// @loc glb_scene.hydro:1682
+				// @loc glb_scene.hydro:2787
 				a0 := r_s0
-				addr @t0, _hstr_8042
+				addr @t0, _hstr_10641
 				a1 := t0
 				invoke jw_cstr
-				// @loc glb_scene.hydro:1683
+				// @loc glb_scene.hydro:2788
 				a0 := r_s0
 				addr_stack @t0, frame.l63
 				t0 = mem64[t0 + 56]
 				a1 := t0
 				invoke jw_num
-				// @loc glb_scene.hydro:1684
+				// @loc glb_scene.hydro:2789
 				addr_stack @t0, frame.l63
 				t0 = mem32[t0 + 4]
 				if t0 == 1 then
-					// @loc glb_scene.hydro:1685
+					// @loc glb_scene.hydro:2790
 					a0 := r_s0
-					addr @t0, _hstr_8058
+					addr @t0, _hstr_10657
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1686
+					// @loc glb_scene.hydro:2791
 					a0 := r_s0
 					addr_stack @t0, frame.l63
 					t0 = mem64[t0 + 64]
 					a1 := t0
 					invoke jw_num
-					// @loc glb_scene.hydro:1687
+					// @loc glb_scene.hydro:2792
 					a0 := r_s0
-					addr @t0, _hstr_8069
+					addr @t0, _hstr_10668
 					a1 := t0
 					invoke jw_cstr
-					// @loc glb_scene.hydro:1688
+					// @loc glb_scene.hydro:2793
 					a0 := r_s0
 					addr_stack @t0, frame.l63
 					t0 = mem64[t0 + 72]
 					a1 := t0
 					invoke jw_num
-					// @loc glb_scene.hydro:1689
+					// @loc glb_scene.hydro:2794
 					a0 := r_s0
 					a1 = 125
 					invoke jw_byte
 				end
-				// @loc glb_scene.hydro:1691
+				// @loc glb_scene.hydro:2796
 				a0 := r_s0
 				a1 = 125
 				invoke jw_byte
-				// @loc glb_scene.hydro:1692
+				// @loc glb_scene.hydro:2797
 				r_s1 += 1
-				goto .L425
-				.L426:
-				// @loc glb_scene.hydro:1694
+				goto .L498
+				.L499:
+				// @loc glb_scene.hydro:2799
 				a0 := r_s0
-				addr @t0, _hstr_8095
+				addr @t0, _hstr_10694
 				a1 := t0
 				invoke jw_cstr
 			end
-			// @loc glb_scene.hydro:1697
+			// @loc glb_scene.hydro:2802
 			a0 := r_s0
 			a1 = 125
 			invoke jw_byte
-			// @loc glb_scene.hydro:1699
+			// @loc glb_scene.hydro:2804
 			a0 := r_s0
 			invoke bb.error
 			t0:32 := r0:32
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1700
+				// @loc glb_scene.hydro:2805
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L364
+				goto .L437
 			end
-			// @loc glb_scene.hydro:1704
+			// @loc glb_scene.hydro:2809
 			a0 := r_s0
 			invoke bb.len
 			t0 := r0
@@ -16748,57 +23904,61 @@ glb_write_json:
 			t0 -= t1
 			t0 &= 3
 			r_s2 := t0
-			// @loc glb_scene.hydro:1705
+			// @loc glb_scene.hydro:2810
 			r_s1 = 0
-			// @loc glb_scene.hydro:1706
-			.L427:
+			// @loc glb_scene.hydro:2811
+			.L500:
 			if r_s1 >=u r_s2 then
-				goto .L428
+				goto .L501
 			end
-			// @loc glb_scene.hydro:1707
+			// @loc glb_scene.hydro:2812
 			a0 := r_s0
 			a1 = 32
 			invoke jw_byte
-			// @loc glb_scene.hydro:1708
+			// @loc glb_scene.hydro:2813
 			r_s1 += 1
-			goto .L427
-			.L428:
-			// @loc glb_scene.hydro:1710
+			goto .L500
+			.L501:
+			// @loc glb_scene.hydro:2815
 			a0 := r_s0
 			invoke bb.error
 			t0:32 := r0:32
 			if t0 ~= 0 then
-				// @loc glb_scene.hydro:1711
+				// @loc glb_scene.hydro:2816
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L364
+				goto .L437
 			end
-			// @loc glb_scene.hydro:1713
+			// @loc glb_scene.hydro:2818
 			r0 = 0
-			.L364:
+			.L437:
 		end
 		ret
 	end
 
-// @hydro-local glb_assemble ctx *GlbCtx glb_scene.hydro 1718 1 2 0 8 7
-// @hydro-local glb_assemble outb *bb.ByteBuf glb_scene.hydro 1718 1 1 0 8 7
-// @hydro-local glb_assemble jlen u64 glb_scene.hydro 1719 1 3 0 8 6
-// @hydro-local glb_assemble total u64 glb_scene.hydro 1720 1 0 0 8 6
-// @hydro-local glb_assemble new_cap u64 glb_scene.hydro 1732 1 4 0 8 6
-// @hydro-local glb_assemble nb *u8 glb_scene.hydro 1733 0 0 16 8 2
-// @hydro-local glb_assemble _fr i64 glb_scene.hydro 1736 0 0 24 8 2
-// @hydro-local glb_assemble ow bb.ByteBuf glb_scene.hydro 1743 0 0 112 32 2
-// @hydro-local glb_assemble _in bool glb_scene.hydro 1744 0 0 32 1 2
-// @hydro-local glb_assemble _p0 bool glb_scene.hydro 1745 0 0 40 1 2
-// @hydro-local glb_assemble _p1 bool glb_scene.hydro 1746 0 0 48 1 2
-// @hydro-local glb_assemble _p2 bool glb_scene.hydro 1747 0 0 56 1 2
-// @hydro-local glb_assemble _p3 bool glb_scene.hydro 1748 0 0 64 1 2
-// @hydro-local glb_assemble _p4 bool glb_scene.hydro 1749 0 0 72 1 2
-// @hydro-local glb_assemble _p5 bool glb_scene.hydro 1750 0 0 80 1 2
-// @hydro-local glb_assemble _p6 bool glb_scene.hydro 1751 0 0 88 1 2
-// @hydro-local glb_assemble _p7 bool glb_scene.hydro 1752 0 0 96 1 2
-// @hydro-local glb_assemble _p8 bool glb_scene.hydro 1753 0 0 104 1 2
-// @loc glb_scene.hydro:1718
+// @hydro-local glb_assemble ctx *GlbCtx glb_scene.hydro 2823 1 2 0 8 7
+// @hydro-local glb_assemble outb *bb.ByteBuf glb_scene.hydro 2823 1 1 0 8 7
+// @hydro-local glb_assemble jlen u64 glb_scene.hydro 2824 1 4 0 8 6
+// @hydro-local glb_assemble total u64 glb_scene.hydro 2825 1 0 0 8 6
+// @hydro-local glb_assemble dst *u8 glb_scene.hydro 2835 0 0 16 8 2
+// @hydro-local glb_assemble dst_cap u64 glb_scene.hydro 2836 0 0 24 8 2
+// @hydro-local glb_assemble owned_new bool glb_scene.hydro 2837 0 0 32 1 2
+// @hydro-local glb_assemble new_cap u64 glb_scene.hydro 2838 1 3 0 8 6
+// @hydro-local glb_assemble nb *u8 glb_scene.hydro 2842 0 0 40 8 2
+// @hydro-local glb_assemble ow bb.ByteBuf glb_scene.hydro 2849 0 0 144 32 2
+// @hydro-local glb_assemble _in bool glb_scene.hydro 2850 0 0 48 1 2
+// @hydro-local glb_assemble _p0 bool glb_scene.hydro 2851 0 0 56 1 2
+// @hydro-local glb_assemble _p1 bool glb_scene.hydro 2852 0 0 64 1 2
+// @hydro-local glb_assemble _p2 bool glb_scene.hydro 2853 0 0 72 1 2
+// @hydro-local glb_assemble _p3 bool glb_scene.hydro 2854 0 0 80 1 2
+// @hydro-local glb_assemble _p4 bool glb_scene.hydro 2855 0 0 88 1 2
+// @hydro-local glb_assemble _p5 bool glb_scene.hydro 2856 0 0 96 1 2
+// @hydro-local glb_assemble _p6 bool glb_scene.hydro 2857 0 0 104 1 2
+// @hydro-local glb_assemble _p7 bool glb_scene.hydro 2858 0 0 112 1 2
+// @hydro-local glb_assemble _p8 bool glb_scene.hydro 2859 0 0 120 1 2
+// @hydro-local glb_assemble _fn i64 glb_scene.hydro 2862 0 0 128 8 2
+// @hydro-local glb_assemble _fr i64 glb_scene.hydro 2869 0 0 136 8 2
+// @loc glb_scene.hydro:2823
 align 4
 glb_assemble:
 	do
@@ -16806,79 +23966,90 @@ glb_assemble:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l7: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l9: u8[32]), align 16
 			r_s2 := a0
 			r_s1 := a1
-			// @loc glb_scene.hydro:1719
+			// @loc glb_scene.hydro:2824
 			t0 = mem64[r_s2 + 112]
-			r_s3 := t0
-			// @loc glb_scene.hydro:1720
+			r_s4 := t0
+			// @loc glb_scene.hydro:2825
 			r_s0 = 12
-			// @loc glb_scene.hydro:1721
+			// @loc glb_scene.hydro:2826
 			movi @t0, 4294967287
 			if r_s0 >u t0 then
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L429
+				goto .L502
 			end
-			// @loc glb_scene.hydro:1722
+			// @loc glb_scene.hydro:2827
 			r_s0 += 8
-			// @loc glb_scene.hydro:1723
+			// @loc glb_scene.hydro:2828
 			movi @t0, 4294967295
-			t0 -= r_s3
+			t0 -= r_s4
 			if r_s0 >u t0 then
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L429
+				goto .L502
 			end
-			// @loc glb_scene.hydro:1724
-			r_s0 += r_s3
-			// @loc glb_scene.hydro:1725
+			// @loc glb_scene.hydro:2829
+			r_s0 += r_s4
+			// @loc glb_scene.hydro:2830
 			movi @t0, 4294967287
 			if r_s0 >u t0 then
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L429
+				goto .L502
 			end
-			// @loc glb_scene.hydro:1726
+			// @loc glb_scene.hydro:2831
 			r_s0 += 8
-			// @loc glb_scene.hydro:1727
+			// @loc glb_scene.hydro:2832
 			movi @t0, 4294967295
 			t1 = mem64[r_s2 + 104]
 			t0 -= t1
 			if r_s0 >u t0 then
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L429
+				goto .L502
 			end
-			// @loc glb_scene.hydro:1728
+			// @loc glb_scene.hydro:2833
 			t0 = mem64[r_s2 + 104]
 			r_s0 += t0
-			// @loc glb_scene.hydro:1729
+			// @loc glb_scene.hydro:2834
 			movi @t0, 4294967295
 			if r_s0 >u t0 then
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L429
+				goto .L502
 			end
-			// @loc glb_scene.hydro:1730
+			// @loc glb_scene.hydro:2835
+			t0 = mem64[r_s1]
+			mem64[stack + frame.l4] = t0
+			// @loc glb_scene.hydro:2836
+			t0 = mem64[r_s1 + 16]
+			mem64[stack + frame.l5] = t0
+			// @loc glb_scene.hydro:2837
+			t0 = 0
+			mem64[stack + frame.l6] = t0
+			// @loc glb_scene.hydro:2838
+			r_s3 = 0
+			// @loc glb_scene.hydro:2839
 			t0 = mem64[r_s1 + 16]
 			if r_s0 >u t0 then
-				// @loc glb_scene.hydro:1731
+				// @loc glb_scene.hydro:2840
 				t0 = mem32[r_s1 + 24]
 				t1 = 2
 				t0:32 &= t1:32
 				if t0 == 0 then
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L429
+					goto .L502
 				end
-				// @loc glb_scene.hydro:1732
+				// @loc glb_scene.hydro:2841
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				if t0 == 0 then
 					t0 = 4096
-					goto .L430
+					goto .L503
 				end
 				t0 = mem64[stack + frame.e0]
 				t0 += 4095
@@ -16888,130 +24059,105 @@ glb_assemble:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 &= t1
-				.L430:
-				r_s4 := t0
-				// @loc glb_scene.hydro:1733
-				t0 := r_s4
+				.L503:
+				r_s3 := t0
+				// @loc glb_scene.hydro:2842
+				t0 := r_s3
 				a0 := t0
 				invoke vm.alloc_rw
 				t0 := r0
-				mem64[stack + frame.l5] = t0
-				// @loc glb_scene.hydro:1734
+				mem64[stack + frame.l8] = t0
+				// @loc glb_scene.hydro:2843
 				if t0 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L429
+					goto .L502
 				end
-				// @loc glb_scene.hydro:1735
-				t0 = mem32[r_s1 + 24]
-				t0:32 &= 1
-				if t0 == 0 then
-					goto .L431
-				end
-				t0 = mem64[r_s1]
-				if t0 == 0 then
-					goto .L431
-				end
-				t0 = mem64[r_s1 + 16]
-				if t0 <=u 0 then
-					goto .L431
-				end
-				// @loc glb_scene.hydro:1736
-				t0 = mem64[r_s1]
-				a0 := t0
-				t0 = mem64[r_s1 + 16]
-				a1 := t0
-				invoke vm.free
-				t0 := r0
+				// @loc glb_scene.hydro:2844
+				t0 = mem64[stack + frame.l8]
+				mem64[stack + frame.l4] = t0
+				// @loc glb_scene.hydro:2845
+				t0 := r_s3
+				mem64[stack + frame.l5] = t0
+				// @loc glb_scene.hydro:2846
+				t0 = 1
 				mem64[stack + frame.l6] = t0
-				.L431:
-				// @loc glb_scene.hydro:1738
-				t0 = mem64[stack + frame.l5]
-				mem64[r_s1] = t0
-				// @loc glb_scene.hydro:1739
-				t0 := r_s4
-				mem64[r_s1 + 16] = t0
-				// @loc glb_scene.hydro:1740
-				t0 = mem32[r_s1 + 24]
-				t0:32 |= 1
-				mem32[r_s1 + 24] = t0
 			end
-			// @loc glb_scene.hydro:1743
-			// @loc glb_scene.hydro:1744
-			addr_stack @t0, frame.l7
+			// @loc glb_scene.hydro:2849
+			// @loc glb_scene.hydro:2850
+			addr_stack @t0, frame.l9
 			a0 := t0
-			t0 = mem64[r_s1]
-			a1 := t0
-			t0 = mem64[r_s1 + 16]
+			a1 = mem64[stack + frame.l4]
+			t0 = mem64[stack + frame.l5]
 			a2 := t0
 			invoke bb.init
 			t0 := r0
-			mem64[stack + frame.l8] = t0
-			// @loc glb_scene.hydro:1745
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l10] = t0
+			// @loc glb_scene.hydro:2851
+			addr_stack @t0, frame.l9
 			a0 := t0
 			movi @a1, 1179937895
 			invoke bb.push_u32_le
 			t0 := r0
-			mem64[stack + frame.l9] = t0
-			// @loc glb_scene.hydro:1746
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l11] = t0
+			// @loc glb_scene.hydro:2852
+			addr_stack @t0, frame.l9
 			a0 := t0
 			a1 = 2
 			invoke bb.push_u32_le
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			// @loc glb_scene.hydro:1747
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l12] = t0
+			// @loc glb_scene.hydro:2853
+			addr_stack @t0, frame.l9
 			a0 := t0
 			t0:32 := r_s0:32
 			a1 := t0
 			invoke bb.push_u32_le
 			t0 := r0
-			mem64[stack + frame.l11] = t0
-			// @loc glb_scene.hydro:1748
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l13] = t0
+			// @loc glb_scene.hydro:2854
+			addr_stack @t0, frame.l9
 			a0 := t0
-			t0:32 := r_s3:32
+			t0:32 := r_s4:32
 			a1 := t0
 			invoke bb.push_u32_le
 			t0 := r0
-			mem64[stack + frame.l12] = t0
-			// @loc glb_scene.hydro:1749
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l14] = t0
+			// @loc glb_scene.hydro:2855
+			addr_stack @t0, frame.l9
 			a0 := t0
 			movi @a1, 1313821514
 			invoke bb.push_u32_le
 			t0 := r0
-			mem64[stack + frame.l13] = t0
-			// @loc glb_scene.hydro:1750
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l15] = t0
+			// @loc glb_scene.hydro:2856
+			addr_stack @t0, frame.l9
 			a0 := t0
 			t0 = mem64[r_s2 + 64]
 			a1 := t0
-			t0 := r_s3
+			t0 := r_s4
 			a2 := t0
 			invoke bb.push_bytes
 			t0 := r0
-			mem64[stack + frame.l14] = t0
-			// @loc glb_scene.hydro:1751
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l16] = t0
+			// @loc glb_scene.hydro:2857
+			addr_stack @t0, frame.l9
 			a0 := t0
 			t0 = mem64[r_s2 + 104]
 			t0:32 := t0:32
 			a1 := t0
 			invoke bb.push_u32_le
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			// @loc glb_scene.hydro:1752
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l17] = t0
+			// @loc glb_scene.hydro:2858
+			addr_stack @t0, frame.l9
 			a0 := t0
 			movi @a1, 5130562
 			invoke bb.push_u32_le
 			t0 := r0
-			mem64[stack + frame.l16] = t0
-			// @loc glb_scene.hydro:1753
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l18] = t0
+			// @loc glb_scene.hydro:2859
+			addr_stack @t0, frame.l9
 			a0 := t0
 			t0 = mem64[r_s2 + 80]
 			a1 := t0
@@ -17019,52 +24165,100 @@ glb_assemble:
 			a2 := t0
 			invoke bb.push_bytes
 			t0 := r0
-			mem64[stack + frame.l17] = t0
-			// @loc glb_scene.hydro:1754
-			addr_stack @t0, frame.l7
+			mem64[stack + frame.l19] = t0
+			// @loc glb_scene.hydro:2860
+			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke bb.error
 			t0:32 := r0:32
 			if t0 ~= 0 then
+				// @loc glb_scene.hydro:2861
+				t0 = mem64[stack + frame.l6]
+				if t0 ~= 0 then
+					// @loc glb_scene.hydro:2862
+					a0 = mem64[stack + frame.l4]
+					t0 := r_s3
+					a1 := t0
+					invoke vm.free
+					t0 := r0
+					mem64[stack + frame.l20] = t0
+				end
+				// @loc glb_scene.hydro:2864
 				movi @t0, 18446744073709551609
 				r0 := t0
-				goto .L429
+				goto .L502
 			end
-			// @loc glb_scene.hydro:1755
+			// @loc glb_scene.hydro:2867
+			t0 = mem64[stack + frame.l6]
+			if t0 ~= 0 then
+				// @loc glb_scene.hydro:2868
+				t0 = mem32[r_s1 + 24]
+				t0:32 &= 1
+				if t0 == 0 then
+					goto .L504
+				end
+				t0 = mem64[r_s1]
+				if t0 == 0 then
+					goto .L504
+				end
+				t0 = mem64[r_s1 + 16]
+				if t0 <=u 0 then
+					goto .L504
+				end
+				// @loc glb_scene.hydro:2869
+				t0 = mem64[r_s1]
+				a0 := t0
+				t0 = mem64[r_s1 + 16]
+				a1 := t0
+				invoke vm.free
+				t0 := r0
+				mem64[stack + frame.l21] = t0
+				.L504:
+				// @loc glb_scene.hydro:2871
+				t0 = mem64[stack + frame.l4]
+				mem64[r_s1] = t0
+				// @loc glb_scene.hydro:2872
+				t0 := r_s3
+				mem64[r_s1 + 16] = t0
+				// @loc glb_scene.hydro:2873
+				t0 = mem32[r_s1 + 24]
+				t0:32 |= 1
+				mem32[r_s1 + 24] = t0
+			end
+			// @loc glb_scene.hydro:2875
 			t0 := r_s0
 			mem64[r_s1 + 8] = t0
-			// @loc glb_scene.hydro:1756
+			// @loc glb_scene.hydro:2876
 			t0 = 0
 			mem32[r_s1 + 28] = t0
-			// @loc glb_scene.hydro:1757
+			// @loc glb_scene.hydro:2877
 			r0 = 0
-			.L429:
+			.L502:
 		end
 		ret
 	end
 
-// @hydro-local export_glb_scene desc_p const*GlbSceneDesc glb_scene.hydro 1764 1 0 0 8 7
-// @hydro-local export_glb_scene out_bb *u8 glb_scene.hydro 1764 1 2 0 8 7
-// @hydro-local export_glb_scene d GlbSceneDesc glb_scene.hydro 1768 0 0 112 48 2
-// @hydro-local export_glb_scene _pd *u8 glb_scene.hydro 1769 0 0 32 8 2
-// @hydro-local export_glb_scene outb bb.ByteBuf glb_scene.hydro 1777 0 0 160 32 2
-// @hydro-local export_glb_scene _pb *u8 glb_scene.hydro 1778 0 0 40 8 2
-// @hydro-local export_glb_scene ctx GlbCtx glb_scene.hydro 1783 0 0 192 144 2
-// @hydro-local export_glb_scene _zc *u8 glb_scene.hydro 1784 0 0 48 8 2
-// @hydro-local export_glb_scene meta_p *u8 glb_scene.hydro 1793 1 0 0 8 6
-// @hydro-local export_glb_scene meta_bytes u64 glb_scene.hydro 1798 1 1 0 8 6
-// @hydro-local export_glb_scene meta_alloc *u8 glb_scene.hydro 1800 1 3 0 8 6
-// @hydro-local export_glb_scene _zm *u8 glb_scene.hydro 1804 0 0 56 8 2
-// @hydro-local export_glb_scene scan_rc i64 glb_scene.hydro 1811 0 0 64 8 2
-// @hydro-local export_glb_scene json_p *u8 glb_scene.hydro 1815 1 3 0 8 6
-// @hydro-local export_glb_scene bin_p *u8 glb_scene.hydro 1821 1 1 0 8 6
-// @hydro-local export_glb_scene _zb *u8 glb_scene.hydro 1825 0 0 72 8 2
-// @hydro-local export_glb_scene bin_rc i64 glb_scene.hydro 1827 0 0 80 8 2
-// @hydro-local export_glb_scene jbb bb.ByteBuf glb_scene.hydro 1830 0 0 336 32 2
-// @hydro-local export_glb_scene json_rc i64 glb_scene.hydro 1831 0 0 88 8 2
-// @hydro-local export_glb_scene asm_rc i64 glb_scene.hydro 1835 0 0 96 8 2
-// @hydro-local export_glb_scene _po *u8 glb_scene.hydro 1838 0 0 104 8 2
-// @loc glb_scene.hydro:1764
+// @hydro-local export_glb_scene desc_p const*GlbSceneDesc glb_scene.hydro 2884 1 0 0 8 7
+// @hydro-local export_glb_scene out_bb *u8 glb_scene.hydro 2884 1 1 0 8 7
+// @hydro-local export_glb_scene d GlbSceneDesc glb_scene.hydro 2888 0 0 104 48 2
+// @hydro-local export_glb_scene _pd *u8 glb_scene.hydro 2889 0 0 32 8 2
+// @hydro-local export_glb_scene outb bb.ByteBuf glb_scene.hydro 2897 0 0 152 32 2
+// @hydro-local export_glb_scene _pb *u8 glb_scene.hydro 2898 0 0 40 8 2
+// @hydro-local export_glb_scene ctx GlbCtx glb_scene.hydro 2903 0 0 184 144 2
+// @hydro-local export_glb_scene _zc *u8 glb_scene.hydro 2904 0 0 48 8 2
+// @hydro-local export_glb_scene meta_p *u8 glb_scene.hydro 2913 1 0 0 8 6
+// @hydro-local export_glb_scene meta_bytes u64 glb_scene.hydro 2918 1 2 0 8 6
+// @hydro-local export_glb_scene meta_alloc *u8 glb_scene.hydro 2920 1 3 0 8 6
+// @hydro-local export_glb_scene _zm *u8 glb_scene.hydro 2924 0 0 56 8 2
+// @hydro-local export_glb_scene scan_rc i64 glb_scene.hydro 2931 0 0 64 8 2
+// @hydro-local export_glb_scene json_p *u8 glb_scene.hydro 2935 1 2 0 8 6
+// @hydro-local export_glb_scene bin_p *u8 glb_scene.hydro 2941 1 3 0 8 6
+// @hydro-local export_glb_scene bin_rc i64 glb_scene.hydro 2946 0 0 72 8 2
+// @hydro-local export_glb_scene jbb bb.ByteBuf glb_scene.hydro 2949 0 0 328 32 2
+// @hydro-local export_glb_scene json_rc i64 glb_scene.hydro 2950 0 0 80 8 2
+// @hydro-local export_glb_scene asm_rc i64 glb_scene.hydro 2954 0 0 88 8 2
+// @hydro-local export_glb_scene _po *u8 glb_scene.hydro 2957 0 0 96 8 2
+// @loc glb_scene.hydro:2884
 align 4
 export_glb_scene:
 	do
@@ -17072,26 +24266,26 @@ export_glb_scene:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l3: u64, l5: u64, l7: u64, l11: u64, l12: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l2: u8[48], l4: u8[32], l6: u8[144], l17: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l3: u64, l5: u64, l7: u64, l11: u64, l12: u64, l15: u64, l17: u64, l18: u64, l19: u64, l2: u8[48], l4: u8[32], l6: u8[144], l16: u8[32]), align 16
 			r_s0 := a0
-			r_s2 := a1
-			// @loc glb_scene.hydro:1765
+			r_s1 := a1
+			// @loc glb_scene.hydro:2885
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L434
+				goto .L507
 			end
 			t0 = 0
-			if r_s2 ~= t0 then
-				goto .L433
+			if r_s1 ~= t0 then
+				goto .L506
 			end
-			.L434:
-			// @loc glb_scene.hydro:1766
+			.L507:
+			// @loc glb_scene.hydro:2886
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L432
-			.L433:
-			// @loc glb_scene.hydro:1768
-			// @loc glb_scene.hydro:1769
+			goto .L505
+			.L506:
+			// @loc glb_scene.hydro:2888
+			// @loc glb_scene.hydro:2889
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 := r_s0
@@ -17100,11 +24294,11 @@ export_glb_scene:
 			invoke smem.copy
 			t0 := r0
 			mem64[stack + frame.l3] = t0
-			// @loc glb_scene.hydro:1770
+			// @loc glb_scene.hydro:2890
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 8]
 			if t0 <=u 0 then
-				goto .L435
+				goto .L508
 			end
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0]
@@ -17113,18 +24307,18 @@ export_glb_scene:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L435
+				goto .L508
 			end
-			// @loc glb_scene.hydro:1771
+			// @loc glb_scene.hydro:2891
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L432
-			.L435:
-			// @loc glb_scene.hydro:1773
+			goto .L505
+			.L508:
+			// @loc glb_scene.hydro:2893
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 32]
 			if t0 <=u 0 then
-				goto .L436
+				goto .L509
 			end
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 24]
@@ -17133,55 +24327,55 @@ export_glb_scene:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L436
+				goto .L509
 			end
-			// @loc glb_scene.hydro:1774
+			// @loc glb_scene.hydro:2894
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L432
-			.L436:
-			// @loc glb_scene.hydro:1777
-			// @loc glb_scene.hydro:1778
+			goto .L505
+			.L509:
+			// @loc glb_scene.hydro:2897
+			// @loc glb_scene.hydro:2898
 			addr_stack @t0, frame.l4
 			a0 := t0
-			a1 := r_s2
+			a1 := r_s1
 			a2 = 32
 			invoke smem.copy
 			t0 := r0
 			mem64[stack + frame.l5] = t0
-			// @loc glb_scene.hydro:1779
+			// @loc glb_scene.hydro:2899
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0]
 			if t0 == 0 then
-				goto .L438
+				goto .L511
 			end
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 16]
 			if t0 ~= 0 then
-				goto .L437
+				goto .L510
 			end
-			.L438:
-			// @loc glb_scene.hydro:1780
+			.L511:
+			// @loc glb_scene.hydro:2900
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L432
-			.L437:
-			// @loc glb_scene.hydro:1783
-			// @loc glb_scene.hydro:1784
+			goto .L505
+			.L510:
+			// @loc glb_scene.hydro:2903
+			// @loc glb_scene.hydro:2904
 			addr_stack @t0, frame.l6
 			a0 := t0
 			a1 = 144
 			invoke smem.zero
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc glb_scene.hydro:1785
+			// @loc glb_scene.hydro:2905
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1786
+			// @loc glb_scene.hydro:2906
 			addr_stack @t0, frame.l6
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -17189,7 +24383,7 @@ export_glb_scene:
 			t0 = mem64[t0 + 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1787
+			// @loc glb_scene.hydro:2907
 			addr_stack @t0, frame.l6
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -17197,7 +24391,7 @@ export_glb_scene:
 			t0 = mem64[t0 + 16]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1788
+			// @loc glb_scene.hydro:2908
 			addr_stack @t0, frame.l6
 			t0 += 24
 			mem64[stack + frame.e0] = t0
@@ -17205,7 +24399,7 @@ export_glb_scene:
 			t0 = mem64[t0 + 24]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1789
+			// @loc glb_scene.hydro:2909
 			addr_stack @t0, frame.l6
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -17213,7 +24407,7 @@ export_glb_scene:
 			t0 = mem64[t0 + 32]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1790
+			// @loc glb_scene.hydro:2910
 			addr_stack @t0, frame.l6
 			t0 += 40
 			mem64[stack + frame.e0] = t0
@@ -17221,18 +24415,18 @@ export_glb_scene:
 			t0 = mem64[t0 + 40]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1793
+			// @loc glb_scene.hydro:2913
 			t0 = 0
 			r_s0 := t0
-			// @loc glb_scene.hydro:1794
+			// @loc glb_scene.hydro:2914
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 8]
 			if t0 >u 0 then
-				// @loc glb_scene.hydro:1795
+				// @loc glb_scene.hydro:2915
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 8]
 				mem64[stack + frame.e0] = t0
-				t0 = 168
+				t0 = 176
 				t1 := t0
 				movi @t0, 18446744073709551615
 				if t1 == 0 then
@@ -17250,105 +24444,105 @@ export_glb_scene:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 >u t1 then
-					// @loc glb_scene.hydro:1796
+					// @loc glb_scene.hydro:2916
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L432
+					goto .L505
 				end
-				// @loc glb_scene.hydro:1798
+				// @loc glb_scene.hydro:2918
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 8]
 				mem64[stack + frame.e0] = t0
-				t0 = 168
+				t0 = 176
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
-				r_s1 := t0
-				// @loc glb_scene.hydro:1799
+				r_s2 := t0
+				// @loc glb_scene.hydro:2919
 				movi @t0, 18446744073709547519
-				if r_s1 >u t0 then
+				if r_s2 >u t0 then
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L432
+					goto .L505
 				end
-				// @loc glb_scene.hydro:1800
-				a0 := r_s1
+				// @loc glb_scene.hydro:2920
+				a0 := r_s2
 				addr_stack @t0, frame.l6
 				t0 += 56
 				a1 := t0
 				invoke alloc_dyn
 				t0 := r0
 				r_s3 := t0
-				// @loc glb_scene.hydro:1801
+				// @loc glb_scene.hydro:2921
 				t0 = 0
 				if r_s3 == t0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L432
+					goto .L505
 				end
-				// @loc glb_scene.hydro:1802
+				// @loc glb_scene.hydro:2922
 				r_s0 := r_s3
-				// @loc glb_scene.hydro:1803
+				// @loc glb_scene.hydro:2923
 				addr_stack @t0, frame.l6
 				t0 += 48
 				t1 := t0
 				t0 := r_s0
 				mem64[t1] = t0
-				// @loc glb_scene.hydro:1804
+				// @loc glb_scene.hydro:2924
 				a0 := r_s0
-				t0 := r_s1
+				t0 := r_s2
 				a1 := t0
 				invoke smem.zero
 				t0 := r0
 				mem64[stack + frame.l11] = t0
 			else
-				// @loc glb_scene.hydro:1806
+				// @loc glb_scene.hydro:2926
 				addr_stack @t0, frame.l6
 				t0 += 48
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc glb_scene.hydro:1807
+				// @loc glb_scene.hydro:2927
 				addr_stack @t0, frame.l6
 				t0 += 56
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc glb_scene.hydro:1811
+			// @loc glb_scene.hydro:2931
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke glb_scan
 			t0 := r0
 			mem64[stack + frame.l12] = t0
-			// @loc glb_scene.hydro:1812
+			// @loc glb_scene.hydro:2932
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l12]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc glb_scene.hydro:1809
+				// @loc glb_scene.hydro:2929
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 56]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				if r_s0 == t0 then
-					goto .L440
+					goto .L513
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L440
+					goto .L513
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L440:
-				.L439:
+				.L513:
+				.L512:
 				r0 = mem64[stack + frame.dr0]
-				goto .L432
+				goto .L505
 			end
-			// @loc glb_scene.hydro:1815
+			// @loc glb_scene.hydro:2935
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 128]
 			a0 := t0
@@ -17357,41 +24551,41 @@ export_glb_scene:
 			a1 := t0
 			invoke alloc_dyn
 			t0 := r0
-			r_s3 := t0
-			// @loc glb_scene.hydro:1816
+			r_s2 := t0
+			// @loc glb_scene.hydro:2936
 			t0 = 0
-			if r_s3 == t0 then
+			if r_s2 == t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc glb_scene.hydro:1809
+				// @loc glb_scene.hydro:2929
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 56]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				if r_s0 == t0 then
-					goto .L442
+					goto .L515
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L442
+					goto .L515
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L442:
-				.L441:
+				.L515:
+				.L514:
 				r0 = mem64[stack + frame.dr0]
-				goto .L432
+				goto .L505
 			end
-			// @loc glb_scene.hydro:1817
+			// @loc glb_scene.hydro:2937
 			addr_stack @t0, frame.l6
 			t0 += 64
 			t1 := t0
-			t0 := r_s3
+			t0 := r_s2
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1821
+			// @loc glb_scene.hydro:2941
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 104]
 			a0 := t0
@@ -17400,407 +24594,399 @@ export_glb_scene:
 			a1 := t0
 			invoke alloc_dyn
 			t0 := r0
-			r_s1 := t0
-			// @loc glb_scene.hydro:1822
+			r_s3 := t0
+			// @loc glb_scene.hydro:2942
 			t0 = 0
-			if r_s1 == t0 then
+			if r_s3 == t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc glb_scene.hydro:1818
+				// @loc glb_scene.hydro:2938
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 72]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				if r_s3 == t0 then
-					goto .L444
+				if r_s2 == t0 then
+					goto .L517
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L444
+					goto .L517
 				end
-				a0 := r_s3
+				a0 := r_s2
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L444:
-				.L443:
-				// @loc glb_scene.hydro:1809
+				.L517:
+				.L516:
+				// @loc glb_scene.hydro:2929
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 56]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				if r_s0 == t0 then
-					goto .L446
+					goto .L519
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L446
+					goto .L519
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L446:
-				.L445:
+				.L519:
+				.L518:
 				r0 = mem64[stack + frame.dr0]
-				goto .L432
+				goto .L505
 			end
-			// @loc glb_scene.hydro:1823
+			// @loc glb_scene.hydro:2943
 			addr_stack @t0, frame.l6
 			t0 += 80
 			t1 := t0
-			t0 := r_s1
+			t0 := r_s3
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1825
-			a0 := r_s1
-			addr_stack @t0, frame.l6
-			t0 = mem64[t0 + 104]
-			a1 := t0
-			invoke smem.zero
-			t0 := r0
-			mem64[stack + frame.l15] = t0
-			// @loc glb_scene.hydro:1827
+			// @loc glb_scene.hydro:2946
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke glb_write_bin
 			t0 := r0
-			mem64[stack + frame.l16] = t0
-			// @loc glb_scene.hydro:1828
+			mem64[stack + frame.l15] = t0
+			// @loc glb_scene.hydro:2947
 			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l16]
+				t0 = mem64[stack + frame.l15]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc glb_scene.hydro:1824
+				// @loc glb_scene.hydro:2944
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 88]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				if r_s1 == t0 then
-					goto .L448
-				end
-				t0 = mem64[stack + frame.e0]
-				if t0 <=u 0 then
-					goto .L448
-				end
-				a0 := r_s1
-				a1 = mem64[stack + frame.e0]
-				invoke vm.free
-				t0 := r0
-				.L448:
-				.L447:
-				// @loc glb_scene.hydro:1818
-				addr_stack @t0, frame.l6
-				t0 = mem64[t0 + 72]
-				mem64[stack + frame.e0] = t0
-				t0 = 0
 				if r_s3 == t0 then
-					goto .L450
+					goto .L521
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L450
+					goto .L521
 				end
 				a0 := r_s3
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L450:
-				.L449:
-				// @loc glb_scene.hydro:1809
+				.L521:
+				.L520:
+				// @loc glb_scene.hydro:2938
+				addr_stack @t0, frame.l6
+				t0 = mem64[t0 + 72]
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				if r_s2 == t0 then
+					goto .L523
+				end
+				t0 = mem64[stack + frame.e0]
+				if t0 <=u 0 then
+					goto .L523
+				end
+				a0 := r_s2
+				a1 = mem64[stack + frame.e0]
+				invoke vm.free
+				t0 := r0
+				.L523:
+				.L522:
+				// @loc glb_scene.hydro:2929
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 56]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				if r_s0 == t0 then
-					goto .L452
+					goto .L525
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L452
+					goto .L525
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L452:
-				.L451:
+				.L525:
+				.L524:
 				r0 = mem64[stack + frame.dr0]
-				goto .L432
+				goto .L505
 			end
-			// @loc glb_scene.hydro:1830
-			// @loc glb_scene.hydro:1831
+			// @loc glb_scene.hydro:2949
+			// @loc glb_scene.hydro:2950
 			addr_stack @t0, frame.l6
 			a0 := t0
-			addr_stack @t0, frame.l17
+			addr_stack @t0, frame.l16
 			a1 := t0
 			invoke glb_write_json
 			t0 := r0
-			mem64[stack + frame.l18] = t0
-			// @loc glb_scene.hydro:1832
+			mem64[stack + frame.l17] = t0
+			// @loc glb_scene.hydro:2951
 			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l18]
+				t0 = mem64[stack + frame.l17]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc glb_scene.hydro:1824
+				// @loc glb_scene.hydro:2944
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 88]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				if r_s1 == t0 then
-					goto .L454
-				end
-				t0 = mem64[stack + frame.e0]
-				if t0 <=u 0 then
-					goto .L454
-				end
-				a0 := r_s1
-				a1 = mem64[stack + frame.e0]
-				invoke vm.free
-				t0 := r0
-				.L454:
-				.L453:
-				// @loc glb_scene.hydro:1818
-				addr_stack @t0, frame.l6
-				t0 = mem64[t0 + 72]
-				mem64[stack + frame.e0] = t0
-				t0 = 0
 				if r_s3 == t0 then
-					goto .L456
+					goto .L527
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L456
+					goto .L527
 				end
 				a0 := r_s3
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L456:
-				.L455:
-				// @loc glb_scene.hydro:1809
+				.L527:
+				.L526:
+				// @loc glb_scene.hydro:2938
+				addr_stack @t0, frame.l6
+				t0 = mem64[t0 + 72]
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				if r_s2 == t0 then
+					goto .L529
+				end
+				t0 = mem64[stack + frame.e0]
+				if t0 <=u 0 then
+					goto .L529
+				end
+				a0 := r_s2
+				a1 = mem64[stack + frame.e0]
+				invoke vm.free
+				t0 := r0
+				.L529:
+				.L528:
+				// @loc glb_scene.hydro:2929
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 56]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				if r_s0 == t0 then
-					goto .L458
+					goto .L531
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L458
+					goto .L531
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L458:
-				.L457:
+				.L531:
+				.L530:
 				r0 = mem64[stack + frame.dr0]
-				goto .L432
+				goto .L505
 			end
-			// @loc glb_scene.hydro:1833
+			// @loc glb_scene.hydro:2952
 			addr_stack @t0, frame.l6
 			t0 += 112
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l17
+			addr_stack @t0, frame.l16
 			a0 := t0
 			invoke bb.len
 			t0 := r0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glb_scene.hydro:1835
+			// @loc glb_scene.hydro:2954
 			addr_stack @t0, frame.l6
 			a0 := t0
 			addr_stack @t0, frame.l4
 			a1 := t0
 			invoke glb_assemble
 			t0 := r0
-			mem64[stack + frame.l19] = t0
-			// @loc glb_scene.hydro:1836
+			mem64[stack + frame.l18] = t0
+			// @loc glb_scene.hydro:2955
 			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l19]
+				t0 = mem64[stack + frame.l18]
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc glb_scene.hydro:1824
+				// @loc glb_scene.hydro:2944
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 88]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				if r_s1 == t0 then
-					goto .L460
-				end
-				t0 = mem64[stack + frame.e0]
-				if t0 <=u 0 then
-					goto .L460
-				end
-				a0 := r_s1
-				a1 = mem64[stack + frame.e0]
-				invoke vm.free
-				t0 := r0
-				.L460:
-				.L459:
-				// @loc glb_scene.hydro:1818
-				addr_stack @t0, frame.l6
-				t0 = mem64[t0 + 72]
-				mem64[stack + frame.e0] = t0
-				t0 = 0
 				if r_s3 == t0 then
-					goto .L462
+					goto .L533
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L462
+					goto .L533
 				end
 				a0 := r_s3
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L462:
-				.L461:
-				// @loc glb_scene.hydro:1809
+				.L533:
+				.L532:
+				// @loc glb_scene.hydro:2938
+				addr_stack @t0, frame.l6
+				t0 = mem64[t0 + 72]
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				if r_s2 == t0 then
+					goto .L535
+				end
+				t0 = mem64[stack + frame.e0]
+				if t0 <=u 0 then
+					goto .L535
+				end
+				a0 := r_s2
+				a1 = mem64[stack + frame.e0]
+				invoke vm.free
+				t0 := r0
+				.L535:
+				.L534:
+				// @loc glb_scene.hydro:2929
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 56]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				if r_s0 == t0 then
-					goto .L464
+					goto .L537
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u 0 then
-					goto .L464
+					goto .L537
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.e0]
 				invoke vm.free
 				t0 := r0
-				.L464:
-				.L463:
+				.L537:
+				.L536:
 				r0 = mem64[stack + frame.dr0]
-				goto .L432
+				goto .L505
 			end
-			// @loc glb_scene.hydro:1838
-			a0 := r_s2
+			// @loc glb_scene.hydro:2957
+			a0 := r_s1
 			addr_stack @t0, frame.l4
 			a1 := t0
 			a2 = 32
 			invoke smem.copy
 			t0 := r0
-			mem64[stack + frame.l20] = t0
-			// @loc glb_scene.hydro:1839
+			mem64[stack + frame.l19] = t0
+			// @loc glb_scene.hydro:2958
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc glb_scene.hydro:1824
+			// @loc glb_scene.hydro:2944
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 88]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			if r_s1 == t0 then
-				goto .L466
-			end
-			t0 = mem64[stack + frame.e0]
-			if t0 <=u 0 then
-				goto .L466
-			end
-			a0 := r_s1
-			a1 = mem64[stack + frame.e0]
-			invoke vm.free
-			t0 := r0
-			.L466:
-			.L465:
-			// @loc glb_scene.hydro:1818
-			addr_stack @t0, frame.l6
-			t0 = mem64[t0 + 72]
-			mem64[stack + frame.e0] = t0
-			t0 = 0
 			if r_s3 == t0 then
-				goto .L468
+				goto .L539
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u 0 then
-				goto .L468
+				goto .L539
 			end
 			a0 := r_s3
 			a1 = mem64[stack + frame.e0]
 			invoke vm.free
 			t0 := r0
-			.L468:
-			.L467:
-			// @loc glb_scene.hydro:1809
+			.L539:
+			.L538:
+			// @loc glb_scene.hydro:2938
+			addr_stack @t0, frame.l6
+			t0 = mem64[t0 + 72]
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			if r_s2 == t0 then
+				goto .L541
+			end
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u 0 then
+				goto .L541
+			end
+			a0 := r_s2
+			a1 = mem64[stack + frame.e0]
+			invoke vm.free
+			t0 := r0
+			.L541:
+			.L540:
+			// @loc glb_scene.hydro:2929
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 56]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L470
+				goto .L543
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u 0 then
-				goto .L470
+				goto .L543
 			end
 			a0 := r_s0
 			a1 = mem64[stack + frame.e0]
 			invoke vm.free
 			t0 := r0
-			.L470:
-			.L469:
+			.L543:
+			.L542:
 			r0 = mem64[stack + frame.dr0]
-			goto .L432
-			// @loc glb_scene.hydro:1824
+			goto .L505
+			// @loc glb_scene.hydro:2944
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 88]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			if r_s1 == t0 then
-				goto .L472
-			end
-			t0 = mem64[stack + frame.e0]
-			if t0 <=u 0 then
-				goto .L472
-			end
-			a0 := r_s1
-			a1 = mem64[stack + frame.e0]
-			invoke vm.free
-			t0 := r0
-			.L472:
-			.L471:
-			// @loc glb_scene.hydro:1818
-			addr_stack @t0, frame.l6
-			t0 = mem64[t0 + 72]
-			mem64[stack + frame.e0] = t0
-			t0 = 0
 			if r_s3 == t0 then
-				goto .L474
+				goto .L545
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u 0 then
-				goto .L474
+				goto .L545
 			end
 			a0 := r_s3
 			a1 = mem64[stack + frame.e0]
 			invoke vm.free
 			t0 := r0
-			.L474:
-			.L473:
-			// @loc glb_scene.hydro:1809
+			.L545:
+			.L544:
+			// @loc glb_scene.hydro:2938
+			addr_stack @t0, frame.l6
+			t0 = mem64[t0 + 72]
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			if r_s2 == t0 then
+				goto .L547
+			end
+			t0 = mem64[stack + frame.e0]
+			if t0 <=u 0 then
+				goto .L547
+			end
+			a0 := r_s2
+			a1 = mem64[stack + frame.e0]
+			invoke vm.free
+			t0 := r0
+			.L547:
+			.L546:
+			// @loc glb_scene.hydro:2929
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 56]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L476
+				goto .L549
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u 0 then
-				goto .L476
+				goto .L549
 			end
 			a0 := r_s0
 			a1 = mem64[stack + frame.e0]
 			invoke vm.free
 			t0 := r0
-			.L476:
-			.L475:
-			.L432:
+			.L549:
+			.L548:
+			.L505:
 		end
 		ret
 	end
@@ -17808,186 +24994,186 @@ export_glb_scene:
 end
 
 region rodata
-_hstr_5897:
+_hstr_8496:
 	byte "{", 34, "asset", 34, ":{", 34, "version", 34, ":", 34, "2.0", 34, ",", 34, "generator", 34, ":", 34, "regigigas", 34, "},", 34, "scene", 34, ":0,", 34, "scenes", 34, ":[{", 34, "nodes", 34, ":[", 0, 0
-_hstr_5928:
+_hstr_8527:
 	byte "]}],", 34, "nodes", 34, ":[", 0, 0
-_hstr_5976:
+_hstr_8575:
 	byte "{", 34, "name", 34, ":", 0, 0
-_hstr_5981:
+_hstr_8580:
 	byte "part_", 0, 0
-_hstr_5991:
+_hstr_8590:
 	byte ",", 34, "mesh", 34, ":", 0, 0
-_hstr_6072:
+_hstr_8671:
 	byte "{", 34, "name", 34, ":", 34, "light_", 0, 0
-_hstr_6087:
+_hstr_8686:
 	byte ",", 34, "translation", 34, ":", 0, 0
-_hstr_6113:
+_hstr_8712:
 	byte ",", 34, "rotation", 34, ":", 0, 0
-_hstr_6139:
+_hstr_8738:
 	byte ",", 34, "extensions", 34, ":{", 34, "KHR_lights_punctual", 34, ":{", 34, "light", 34, ":", 0, 0
-_hstr_6149:
+_hstr_8748:
 	byte "}}}", 0, 0
-_hstr_6266:
+_hstr_8865:
 	byte "{", 34, "name", 34, ":", 34, "camera", 34, ",", 34, "camera", 34, ":0,", 34, "translation", 34, ":", 0, 0
-_hstr_6278:
+_hstr_8877:
 	byte ",", 34, "rotation", 34, ":", 0, 0
-_hstr_6305:
+_hstr_8904:
 	byte "],", 34, "meshes", 34, ":[", 0, 0
-_hstr_6353:
+_hstr_8952:
 	byte "{", 34, "name", 34, ":", 0, 0
-_hstr_6358:
+_hstr_8957:
 	byte "part_", 0, 0
-_hstr_6368:
+_hstr_8967:
 	byte ",", 34, "primitives", 34, ":[{", 34, "attributes", 34, ":{", 34, "POSITION", 34, ":", 0, 0
-_hstr_6381:
+_hstr_8980:
 	byte ",", 34, "NORMAL", 34, ":", 0, 0
-_hstr_6401:
+_hstr_9000:
 	byte ",", 34, "TEXCOORD_0", 34, ":", 0, 0
-_hstr_6417:
+_hstr_9016:
 	byte "},", 34, "indices", 34, ":", 0, 0
-_hstr_6435:
+_hstr_9034:
 	byte ",", 34, "material", 34, ":", 0, 0
-_hstr_6445:
+_hstr_9044:
 	byte "}]}", 0, 0
-_hstr_6458:
+_hstr_9057:
 	byte "],", 34, "materials", 34, ":[", 0, 0
-_hstr_6776:
+_hstr_9375:
 	byte "{", 34, "name", 34, ":", 0, 0
-_hstr_6781:
+_hstr_9380:
 	byte "material_", 0, 0
-_hstr_6791:
+_hstr_9390:
 	byte ",", 34, "pbrMetallicRoughness", 34, ":{", 34, "baseColorFactor", 34, ":[", 0, 0
-_hstr_6845:
+_hstr_9444:
 	byte "],", 34, "metallicFactor", 34, ":", 0, 0
-_hstr_6886:
+_hstr_9485:
 	byte ",", 34, "roughnessFactor", 34, ":", 0, 0
-_hstr_6905:
+_hstr_9504:
 	byte ",", 34, "alphaMode", 34, ":", 34, "BLEND", 34, 0, 0
-_hstr_6913:
+_hstr_9512:
 	byte ",", 34, "emissiveFactor", 34, ":", 0, 0
-_hstr_6934:
+_hstr_9533:
 	byte ",", 34, "extensions", 34, ":{", 0, 0
-_hstr_6954:
+_hstr_9553:
 	byte 34, "KHR_materials_transmission", 34, ":{", 34, "transmissionFactor", 34, ":", 0, 0
-_hstr_6982:
+_hstr_9581:
 	byte 34, "KHR_materials_ior", 34, ":{", 34, "ior", 34, ":", 0, 0
-_hstr_7013:
+_hstr_9612:
 	byte 34, "KHR_materials_clearcoat", 34, ":{", 34, "clearcoatFactor", 34, ":", 0, 0
-_hstr_7023:
+_hstr_9622:
 	byte ",", 34, "clearcoatRoughnessFactor", 34, ":", 0, 0
-_hstr_7054:
+_hstr_9653:
 	byte 34, "KHR_materials_sheen", 34, ":{", 34, "sheenColorFactor", 34, ":", 0, 0
-_hstr_7066:
+_hstr_9665:
 	byte ",", 34, "sheenRoughnessFactor", 34, ":", 0, 0
-_hstr_7097:
+_hstr_9696:
 	byte 34, "KHR_materials_emissive_strength", 34, ":{", 34, "emissiveStrength", 34, ":", 0, 0
-_hstr_7135:
+_hstr_9734:
 	byte "],", 34, "accessors", 34, ":[", 0, 0
-_hstr_7183:
+_hstr_9782:
 	byte "{", 34, "bufferView", 34, ":", 0, 0
-_hstr_7196:
+_hstr_9795:
 	byte ",", 34, "componentType", 34, ":5126,", 34, "count", 34, ":", 0, 0
-_hstr_7207:
+_hstr_9806:
 	byte ",", 34, "type", 34, ":", 34, "VEC3", 34, ",", 34, "min", 34, ":[", 0, 0
-_hstr_7240:
+_hstr_9839:
 	byte "],", 34, "max", 34, ":[", 0, 0
-_hstr_7288:
+_hstr_9887:
 	byte "{", 34, "bufferView", 34, ":", 0, 0
-_hstr_7303:
+_hstr_9902:
 	byte ",", 34, "componentType", 34, ":5126,", 34, "count", 34, ":", 0, 0
-_hstr_7314:
+_hstr_9913:
 	byte ",", 34, "type", 34, ":", 34, "VEC3", 34, 0, 0
-_hstr_7334:
+_hstr_9933:
 	byte "{", 34, "bufferView", 34, ":", 0, 0
-_hstr_7349:
+_hstr_9948:
 	byte ",", 34, "componentType", 34, ":5126,", 34, "count", 34, ":", 0, 0
-_hstr_7360:
+_hstr_9959:
 	byte ",", 34, "type", 34, ":", 34, "VEC2", 34, 0, 0
-_hstr_7376:
+_hstr_9975:
 	byte "{", 34, "bufferView", 34, ":", 0, 0
-_hstr_7399:
+_hstr_9998:
 	byte ",", 34, "componentType", 34, ":5123,", 34, "count", 34, ":", 0, 0
-_hstr_7406:
+_hstr_10005:
 	byte ",", 34, "componentType", 34, ":5125,", 34, "count", 34, ":", 0, 0
-_hstr_7417:
+_hstr_10016:
 	byte ",", 34, "type", 34, ":", 34, "SCALAR", 34, 0, 0
-_hstr_7435:
+_hstr_10034:
 	byte "],", 34, "bufferViews", 34, ":[", 0, 0
-_hstr_7483:
+_hstr_10082:
 	byte "{", 34, "buffer", 34, ":0,", 34, "byteOffset", 34, ":", 0, 0
-_hstr_7494:
+_hstr_10093:
 	byte ",", 34, "byteLength", 34, ":", 0, 0
-_hstr_7505:
+_hstr_10104:
 	byte ",", 34, "target", 34, ":34962}", 0, 0
-_hstr_7515:
+_hstr_10114:
 	byte "{", 34, "buffer", 34, ":0,", 34, "byteOffset", 34, ":", 0, 0
-_hstr_7526:
+_hstr_10125:
 	byte ",", 34, "byteLength", 34, ":", 0, 0
-_hstr_7537:
+_hstr_10136:
 	byte ",", 34, "target", 34, ":34962}", 0, 0
-_hstr_7552:
+_hstr_10151:
 	byte "{", 34, "buffer", 34, ":0,", 34, "byteOffset", 34, ":", 0, 0
-_hstr_7563:
+_hstr_10162:
 	byte ",", 34, "byteLength", 34, ":", 0, 0
-_hstr_7574:
+_hstr_10173:
 	byte ",", 34, "target", 34, ":34962}", 0, 0
-_hstr_7585:
+_hstr_10184:
 	byte "{", 34, "buffer", 34, ":0,", 34, "byteOffset", 34, ":", 0, 0
-_hstr_7596:
+_hstr_10195:
 	byte ",", 34, "byteLength", 34, ":", 0, 0
-_hstr_7607:
+_hstr_10206:
 	byte ",", 34, "target", 34, ":34963}", 0, 0
-_hstr_7620:
+_hstr_10219:
 	byte "],", 34, "buffers", 34, ":[{", 34, "byteLength", 34, ":", 0, 0
-_hstr_7631:
+_hstr_10230:
 	byte "}]", 0, 0
-_hstr_7709:
+_hstr_10308:
 	byte ",", 34, "cameras", 34, ":[{", 34, "name", 34, ":", 34, "camera", 34, ",", 34, "type", 34, ":", 34, "perspective", 34, ",", 34, "perspective", 34, ":{", 34, "yfov", 34, ":", 0, 0
-_hstr_7721:
+_hstr_10320:
 	byte ",", 34, "znear", 34, ":", 0, 0
-_hstr_7731:
+_hstr_10330:
 	byte ",", 34, "aspectRatio", 34, ":", 0, 0
-_hstr_7741:
+_hstr_10340:
 	byte "}}]", 0, 0
-_hstr_7752:
+_hstr_10351:
 	byte ",", 34, "extensionsUsed", 34, ":[", 0, 0
-_hstr_7777:
+_hstr_10376:
 	byte 34, "KHR_materials_transmission", 34, 0, 0
-_hstr_7795:
+_hstr_10394:
 	byte 34, "KHR_materials_ior", 34, 0, 0
-_hstr_7821:
+_hstr_10420:
 	byte 34, "KHR_materials_clearcoat", 34, 0, 0
-_hstr_7847:
+_hstr_10446:
 	byte 34, "KHR_materials_sheen", 34, 0, 0
-_hstr_7873:
+_hstr_10472:
 	byte 34, "KHR_materials_emissive_strength", 34, 0, 0
-_hstr_7899:
+_hstr_10498:
 	byte 34, "KHR_lights_punctual", 34, 0, 0
-_hstr_7919:
+_hstr_10518:
 	byte ",", 34, "extensions", 34, ":{", 34, "KHR_lights_punctual", 34, ":{", 34, "lights", 34, ":[", 0, 0
-_hstr_7978:
+_hstr_10577:
 	byte "{", 34, "name", 34, ":", 34, "light_", 0, 0
-_hstr_7998:
+_hstr_10597:
 	byte ",", 34, "type", 34, ":", 34, "directional", 34, 0, 0
-_hstr_8009:
+_hstr_10608:
 	byte ",", 34, "type", 34, ":", 34, "spot", 34, 0, 0
-_hstr_8016:
+_hstr_10615:
 	byte ",", 34, "type", 34, ":", 34, "point", 34, 0, 0
-_hstr_8021:
+_hstr_10620:
 	byte ",", 34, "color", 34, ":", 0, 0
-_hstr_8042:
+_hstr_10641:
 	byte ",", 34, "intensity", 34, ":", 0, 0
-_hstr_8058:
+_hstr_10657:
 	byte ",", 34, "spot", 34, ":{", 34, "innerConeAngle", 34, ":", 0, 0
-_hstr_8069:
+_hstr_10668:
 	byte ",", 34, "outerConeAngle", 34, ":", 0, 0
-_hstr_8095:
+_hstr_10694:
 	byte "]}}", 0, 0
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=glb_scene.hydro ver=1.0.0 blake3=9d3e35e8f50b71e5606361a8c106688aefb54c97be69f00b2d8d1137db4166e5
+// @hydro-input kind=hydro path=glb_scene.hydro ver=1.0.0 blake3=d83a2cd72dd85d5000dc34dfccb4fb1c3940ad644c41ef403cec35218a261ec7
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
 // @hydro-input kind=asm path=std/ds/bytebuf.asm ver=1.0.0 blake3=a925d37be2055a16f27f5cd5c6b591160e349179ba22514fdbece0646b529145
 // @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488
