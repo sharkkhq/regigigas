@@ -60,6 +60,15 @@ contract check_uv
 	stack_net 0
 end
 
+// check_uv4(arg0=*MeshExtra, arg1=vert_idx, arg2=ch_0_3, arg3=u_bits, arg4=v_bits) -> ret0=1 match else 0
+contract check_uv4
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 64
+	stack_net 0
+end
+
 // append_cstr(arg0=dst, arg1=cstr) -> ret0=dst+len
 contract append_cstr
 	inputs    abi.arg0, abi.arg1
@@ -134,6 +143,22 @@ end
 
 // test_token_arena_uncapped() -> ret0=0 ok | errcode
 contract test_token_arena_uncapped
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 8192
+	stack_net 0
+end
+
+contract build_test3_glb
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract test_multi_uv_edge_guards
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -276,6 +301,33 @@ check_uv:
 				t1 = cnt
 			end
 			r0 = mem64[stack + frame.ok]
+		end
+		ret
+	end
+
+// check_uv4(arg0=*MeshExtra, arg1=vert_idx, arg2=ch_0_3, arg3=u_bits, arg4=v_bits) -> ret0=1 match else 0
+align 4
+check_uv4:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[a0 + abi0.MeshExtra.uv4_ptr]
+		r0 = 0
+		if t0 ~= 0 then
+			t1 = a1
+			t1 <<= 5
+			t0 += t1
+			t1 = a2
+			t1 <<= 3
+			t0 += t1
+			t1 = mem32[t0 + 0]
+			if t1 == a3 then
+				t1 = mem32[t0 + 4]
+				if t1 == a4 then
+					r0 = 1
+				end
+			end
 		end
 		ret
 	end
@@ -499,9 +551,9 @@ build_test1_glb:
 			addr @t1, g_t1_glb
 			mem32[t1 + 12] = t0:32
 
-			// BIN chunk header: length 160, type BIN\0
+			// BIN chunk header: length 208, type BIN\0
 			a0 = pos
-			a1 = 160
+			a1 = 208
 			invoke append_u32
 			pos = r0
 			a0 = pos
@@ -613,6 +665,38 @@ build_test1_glb:
 			a0 = pos
 			a1 = 0x00000002
 			invoke append_u32
+			pos = r0
+			// uv2 prim1: (0.5, 0.625) x3
+			a0 = pos
+			movi @a1, 0x3F000000
+			movi @a2, 0x3F200000
+			invoke append_vec2
+			pos = r0
+			a0 = pos
+			movi @a1, 0x3F000000
+			movi @a2, 0x3F200000
+			invoke append_vec2
+			pos = r0
+			a0 = pos
+			movi @a1, 0x3F000000
+			movi @a2, 0x3F200000
+			invoke append_vec2
+			pos = r0
+			// uv3 prim1: (0.125, 0.875) x3
+			a0 = pos
+			movi @a1, 0x3E000000
+			movi @a2, 0x3F600000
+			invoke append_vec2
+			pos = r0
+			a0 = pos
+			movi @a1, 0x3E000000
+			movi @a2, 0x3F600000
+			invoke append_vec2
+			pos = r0
+			a0 = pos
+			movi @a1, 0x3E000000
+			movi @a2, 0x3F600000
+			invoke append_vec2
 			pos = r0
 
 			// Patch total length at +8
@@ -854,6 +938,110 @@ test_multi_uv_and_mats:
 				a1 = t1
 				a2 = 1
 				movi @a3, 17
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+
+			// Verify MeshExtra.uv4_ptr carries TEXCOORD_0..3 for Prim 1 and UV0 fallback for Prim 0
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				// Prim 0 vert 0 ch 0 == (0.1, 0.2)
+				a0 = ex
+				a1 = 0
+				a2 = 0
+				movi @a3, 0x3DCCCCCD
+				movi @a4, 0x3E4CCCCD
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 45
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				// Prim 0 vert 2 ch 3 falls back to (0.1, 0.2)
+				a0 = ex
+				a1 = 2
+				a2 = 3
+				movi @a3, 0x3DCCCCCD
+				movi @a4, 0x3E4CCCCD
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 46
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				// Prim 1 vert 3 ch 0 == (0.0, 0.0)
+				a0 = ex
+				a1 = 3
+				a2 = 0
+				a3 = 0
+				a4 = 0
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 47
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				// Prim 1 vert 4 ch 1 == (0.75, 0.25)
+				a0 = ex
+				a1 = 4
+				a2 = 1
+				movi @a3, 0x3F400000
+				movi @a4, 0x3E800000
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 48
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				// Prim 1 vert 5 ch 2 == (0.5, 0.625)
+				a0 = ex
+				a1 = 5
+				a2 = 2
+				movi @a3, 0x3F000000
+				movi @a4, 0x3F200000
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 49
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				// Prim 1 vert 3 ch 3 == (0.125, 0.875)
+				a0 = ex
+				a1 = 3
+				a2 = 3
+				movi @a3, 0x3E000000
+				movi @a4, 0x3F600000
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 50
 				invoke check_eq
 				mem64[stack + frame.rc] = r0
 			end
@@ -1134,6 +1322,18 @@ test_token_arena_uncapped:
 			end
 
 			ex = mem64[mp + abi0.EditMesh.name_off]
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				if ex ~= 0 then
+					// Single-UV / no-UV mesh must NOT allocate uv4_ptr
+					a0 = mem64[stack + frame.rc]
+					a1 = mem64[ex + abi0.MeshExtra.uv4_ptr]
+					a2 = 0
+					movi @a3, 23
+					invoke check_eq
+					mem64[stack + frame.rc] = r0
+				end
+			end
 			if ex ~= 0 then
 				a0 = mem64[ex + abi0.MeshExtra.skin_map_p]
 				a1 = mem64[ex + abi0.MeshExtra.skin_map_size]
@@ -1144,6 +1344,272 @@ test_token_arena_uncapped:
 				end
 			end
 			addr @a0, g_t2_mesh
+			invoke em.free
+
+			r0 = mem64[stack + frame.rc]
+		end
+		ret
+	end
+
+// build_test3_glb() -> ret0=total_len
+// Edge-case GLB:
+//   - TEXCOORD_0: VEC2 FLOAT count=3 -> (0.2, 0.3)
+//   - TEXCOORD_1: VEC2 FLOAT count=1 (< vcnt=3) -> vert 0 gets (0.6, 0.7), verts 1..2 keep seeded (0.2, 0.3)
+//   - TEXCOORD_2: VEC2 UNSIGNED_SHORT (5123 != 5126) -> skipped, all verts keep seeded (0.2, 0.3)
+//   - TEXCOORD_3: missing bufferView (resolve_glb_accessor=0) -> skipped, all verts keep seeded (0.2, 0.3)
+align 4
+build_test3_glb:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let pos @ abi.s0, jstart @ abi.s1
+			addr @pos, g_t3_glb
+			// GLB header
+			a0 = pos
+			movi @a1, 0x46546C67
+			invoke append_u32
+			pos = r0
+			a0 = pos
+			a1 = 2
+			invoke append_u32
+			pos = r0
+			a0 = pos
+			a1 = 0
+			invoke append_u32
+			pos = r0
+			// JSON chunk header
+			a0 = pos
+			a1 = 0
+			invoke append_u32
+			pos = r0
+			a0 = pos
+			movi @a1, 0x4E4F534A
+			invoke append_u32
+			pos = r0
+			jstart = pos
+
+			a0 = pos
+			addr @a1, s_t3_j0
+			invoke append_cstr
+			pos = r0
+			a0 = pos
+			addr @a1, s_t3_j1
+			invoke append_cstr
+			pos = r0
+			a0 = pos
+			addr @a1, s_t3_j2
+			invoke append_cstr
+			pos = r0
+
+			a0 = pos
+			a1 = jstart
+			a2 = 0x20
+			invoke pad_to_4
+			pos = r0
+			t0 = pos
+			t0 -= jstart
+			addr @t1, g_t3_glb
+			mem32[t1 + 12] = t0:32
+
+			// BIN chunk header: 36(pos) + 24(uv0) + 8(uv1 count=1) + 12(uv2 u16) + 8(idx+pad) = 88 bytes
+			a0 = pos
+			a1 = 88
+			invoke append_u32
+			pos = r0
+			a0 = pos
+			movi @a1, 0x004E4942
+			invoke append_u32
+			pos = r0
+
+			// pos (0..36): (0,0,0), (1,0,0), (0,1,0)
+			a0 = pos
+			a1 = 0
+			a2 = 0
+			a3 = 0
+			invoke append_vec3
+			pos = r0
+			a0 = pos
+			movi @a1, 0x3F800000
+			a2 = 0
+			a3 = 0
+			invoke append_vec3
+			pos = r0
+			a0 = pos
+			a1 = 0
+			movi @a2, 0x3F800000
+			a3 = 0
+			invoke append_vec3
+			pos = r0
+			// uv0 (36..60): (0.2, 0.3) x3
+			a0 = pos
+			movi @a1, 0x3E4CCCCD
+			movi @a2, 0x3E99999A
+			invoke append_vec2
+			pos = r0
+			a0 = pos
+			movi @a1, 0x3E4CCCCD
+			movi @a2, 0x3E99999A
+			invoke append_vec2
+			pos = r0
+			a0 = pos
+			movi @a1, 0x3E4CCCCD
+			movi @a2, 0x3E99999A
+			invoke append_vec2
+			pos = r0
+			// uv1 (60..68): count=1 (0.6, 0.7)
+			a0 = pos
+			movi @a1, 0x3F19999A
+			movi @a2, 0x3F333333
+			invoke append_vec2
+			pos = r0
+			// uv2 (68..80): 12 bytes of non-float sentinel bytes (u16)
+			a0 = pos
+			movi @a1, 0xBEEFCAFE
+			invoke append_u32
+			pos = r0
+			a0 = pos
+			movi @a1, 0xDEAD1234
+			invoke append_u32
+			pos = r0
+			a0 = pos
+			movi @a1, 0x56789ABC
+			invoke append_u32
+			pos = r0
+			// idx (80..88): [0,1,2] + pad
+			a0 = pos
+			movi @a1, 0x00010000
+			invoke append_u32
+			pos = r0
+			a0 = pos
+			a1 = 0x00000002
+			invoke append_u32
+			pos = r0
+
+			// Patch total length at +8
+			addr @t1, g_t3_glb
+			t0 = pos
+			t0 -= t1
+			mem32[t1 + 8] = t0:32
+			r0 = t0
+		end
+		ret
+	end
+
+// test_multi_uv_edge_guards() -> ret0=0 ok | errcode
+align 4
+test_multi_uv_edge_guards:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, locals(rc: i64, glen: u64), align 16
+			let mp @ abi.s0, ex @ abi.s1
+			t0 = 0
+			mem64[stack + frame.rc] = t0
+
+			invoke build_test3_glb
+			mem64[stack + frame.glen] = r0
+			addr @mp, g_t3_mesh
+			addr @a0, g_t3_glb
+			a1 = mem64[stack + frame.glen]
+			a2 = mp
+			invoke iglb.import_mesh
+			if r0 ~= 0 then
+				t0 = 60
+				mem64[stack + frame.rc] = t0
+			end
+
+			ex = mem64[mp + abi0.EditMesh.name_off]
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				if ex == 0 then
+					t0 = 61
+					mem64[stack + frame.rc] = t0
+				end
+			end
+			// Vert 0 ch 1 == (0.6, 0.7) (within acc.count=1)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				a0 = ex
+				a1 = 0
+				a2 = 1
+				movi @a3, 0x3F19999A
+				movi @a4, 0x3F333333
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 62
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+			// Vert 1 ch 1 must NOT read past acc.count=1 -> keeps seeded UV0 (0.2, 0.3)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				a0 = ex
+				a1 = 1
+				a2 = 1
+				movi @a3, 0x3E4CCCCD
+				movi @a4, 0x3E99999A
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 63
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+			// Vert 0 ch 2 (UNSIGNED_SHORT 5123 != FLOAT 5126) skipped -> keeps seeded (0.2, 0.3)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				a0 = ex
+				a1 = 0
+				a2 = 2
+				movi @a3, 0x3E4CCCCD
+				movi @a4, 0x3E99999A
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 64
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+			// Vert 0 ch 3 (missing bufferView -> resolve_glb_accessor=0) skipped -> keeps seeded (0.2, 0.3)
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				a0 = ex
+				a1 = 0
+				a2 = 3
+				movi @a3, 0x3E4CCCCD
+				movi @a4, 0x3E99999A
+				invoke check_uv4
+				t1 = r0
+				a0 = mem64[stack + frame.rc]
+				a1 = t1
+				a2 = 1
+				movi @a3, 65
+				invoke check_eq
+				mem64[stack + frame.rc] = r0
+			end
+
+			if ex ~= 0 then
+				a0 = mem64[ex + abi0.MeshExtra.skin_map_p]
+				a1 = mem64[ex + abi0.MeshExtra.skin_map_size]
+				if a0 ~= 0 then
+					if a1 ~= 0 then
+						invoke vm.free
+					end
+				end
+			end
+			addr @a0, g_t3_mesh
 			invoke em.free
 
 			r0 = mem64[stack + frame.rc]
@@ -1168,6 +1634,13 @@ run_tests:
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				invoke test_token_arena_uncapped
+				if r0 ~= 0 then
+					mem64[stack + frame.rc] = r0
+				end
+			end
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				invoke test_multi_uv_edge_guards
 				if r0 ~= 0 then
 					mem64[stack + frame.rc] = r0
 				end
@@ -1213,17 +1686,20 @@ ro_start:
 
 s_t1_j0: byte "{\"asset\":{\"version\":\"2.0\"},\"meshes\":[{\"primitives\":[", 0
 s_t1_j1: byte "{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1},\"indices\":2,\"material\":0},", 0
-s_t1_j2: byte "{\"attributes\":{\"POSITION\":3,\"TEXCOORD_0\":4,\"TEXCOORD_1\":5},\"indices\":6,\"material\":1}]}],", 0
+s_t1_j2: byte "{\"attributes\":{\"POSITION\":3,\"TEXCOORD_0\":4,\"TEXCOORD_1\":5,\"TEXCOORD_2\":7,\"TEXCOORD_3\":8},\"indices\":6,\"material\":1}]}],", 0
 s_t1_j3: byte "\"materials\":[", 0
 s_t1_j4: byte "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,0,0,1],\"baseColorTexture\":{\"index\":0,\"texCoord\":0}},\"alphaMode\":\"OPAQUE\"},", 0
 s_t1_j5: byte "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0,1,0,1],\"baseColorTexture\":{\"index\":1,\"texCoord\":1}},\"alphaMode\":\"MASK\",\"alphaCutoff\":0.25,\"doubleSided\":true,\"normalTexture\":{\"index\":2,\"texCoord\":0}}],", 0
 s_t1_j6: byte "\"textures\":[{\"source\":0},{\"source\":1},{\"source\":2}],", 0
 s_t1_j7: byte "\"images\":[{\"uri\":\"albedo0.png\"},{\"uri\":\"foliage.png\"},{\"uri\":\"foliage_n.png\"}],", 0
-s_t1_j8: byte "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":60,\"byteLength\":6},{\"buffer\":0,\"byteOffset\":68,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":104,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":128,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":152,\"byteLength\":6}],", 0
-s_t1_j9: byte "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":2,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},{\"bufferView\":3,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":4,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":5,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":6,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}]}", 0
+s_t1_j8: byte "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":60,\"byteLength\":6},{\"buffer\":0,\"byteOffset\":68,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":104,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":128,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":152,\"byteLength\":6},{\"buffer\":0,\"byteOffset\":160,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":184,\"byteLength\":24}],", 0
+s_t1_j9: byte "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":2,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},{\"bufferView\":3,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":4,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":5,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":6,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},{\"bufferView\":7,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":8,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"}]}", 0
 
 s_t2_prefix: byte "{\"asset\":{\"version\":\"2.0\"},\"extras\":{\"pad\":[", 0
 s_t2_suffix: byte "]},\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}]}", 0
+s_t3_j0: byte "{\"asset\":{\"version\":\"2.0\"},\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1,\"TEXCOORD_1\":2,\"TEXCOORD_2\":3,\"TEXCOORD_3\":4},\"indices\":5}]}],", 0
+s_t3_j1: byte "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":60,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":68,\"byteLength\":12},{\"buffer\":0,\"byteOffset\":80,\"byteLength\":6}],", 0
+s_t3_j2: byte "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":2,\"componentType\":5126,\"count\":1,\"type\":\"VEC2\"},{\"bufferView\":3,\"componentType\":5123,\"count\":3,\"type\":\"VEC2\"},{\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":4,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}]}", 0
 s_zero_comma: byte "0,", 0
 s_zero: byte "0", 0
 
@@ -1231,7 +1707,7 @@ s_uri_albedo:  byte "albedo0.png", 0
 s_uri_foliage: byte "foliage.png", 0
 s_uri_foliage_n: byte "foliage_n.png", 0
 
-s_pass: byte "PASS: test_import_glb (TEXCOORD_1 per material, multi-material metadata+URIs, 20000-token uncapped arena)\n"
+s_pass: byte "PASS: test_import_glb (TEXCOORD_0..3 uv4_ptr, multi-material metadata+URIs, 20000-token uncapped arena)\n"
 s_pass_end:
 
 emit def.rodata
@@ -1249,5 +1725,7 @@ g_t1_mats: reserve iglb.GlbMatTable, align=16
 g_t1_glb:  reserve u8[8192], align=16
 g_t2_mesh: reserve abi0.EditMesh, align=64
 g_t2_glb:  reserve u8[65536], align=16
+g_t3_mesh: reserve abi0.EditMesh, align=64
+g_t3_glb:  reserve u8[4096], align=16
 mem_end:
 end

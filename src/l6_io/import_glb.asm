@@ -170,6 +170,15 @@ contract _texcoord_key
 	stack_net 0
 end
 
+// Internal: _lookup_texcoord_acc(arg0=*JsonDoc, arg1=attr_tok, arg2=accs_tok, arg3=ch_u64) -> ret0=acc_tok|-1
+contract _lookup_texcoord_acc
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 384
+	stack_net 0
+end
+
 // Internal: _tex_uri_tok(arg0=*JsonDoc, arg1=tex_ref_tok, arg2=textures_tok, arg3=images_tok) -> ret0=uri_tok|-1
 contract _tex_uri_tok
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -297,6 +306,8 @@ s_k_ibms:          byte "inverseBindMatrices", 0
 s_k_accessors:     byte "accessors", 0
 s_k_bufferViews:   byte "bufferViews", 0
 s_k_count:         byte "count", 0
+s_k_type:          byte "type", 0
+s_v_vec2:          byte "VEC2", 0
 s_k_material:      byte "material", 0
 s_k_scenes:        byte "scenes", 0
 s_k_scene:         byte "scene", 0
@@ -773,6 +784,44 @@ _texcoord_key:
 				mem8[buf + 11] = t0
 			end
 			r0 = buf
+		end
+		ret
+	end
+
+// _lookup_texcoord_acc(arg0=*JsonDoc, arg1=attr_tok, arg2=accs_tok, arg3=ch_u64) -> ret0=acc_tok|-1
+align 4
+_lookup_texcoord_acc:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(kbuf: u8[16]), align 16
+			let docp @ abi.s0, attr_t @ abi.s1, accs_t @ abi.s2
+			docp = a0
+			attr_t = a1
+			accs_t = a2
+			addr_stack @a0, frame.kbuf
+			a1 = a3
+			invoke _texcoord_key
+			a0 = docp
+			a1 = attr_t
+			addr_stack @a2, frame.kbuf
+			invoke js.object_get
+			if r0 >=s 0 then
+				a1 = r0
+				a0 = docp
+				invoke js.as_u32
+				if r0 ~= 0 then
+					a2 := r1
+					a0 = docp
+					a1 = accs_t
+					invoke js.array_get
+				else
+					r0 = -1
+				end
+			else
+				r0 = -1
+			end
 		end
 		ret
 	end
@@ -2070,7 +2119,7 @@ import_mesh_ex:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], chunks: u8[32], abuf: u64[4], p_in: u8[24], p_out: u8[24], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, tok_cap: u64, tok_bytes: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, mats_t: i64, sjoints_t: i64, ntbl_p: u64, ni: u64, cur_wm: u64, cur_flip: u64, cur_skin: u64, got_mat: u64, has_pmat: u64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, prim_mat: u64, res: i64, mats_out: u64, tex_tc: u64, uv_key: u8[16]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(doc: u8[32], chunks: u8[32], abuf: u64[4], p_in: u8[24], p_out: u8[24], d_p: u64, d_len: u64, j_p: u64, j_len: u64, bin_p: u64, bin_len: u64, tok_p: u64, tok_cap: u64, tok_bytes: u64, meshes_t: i64, accs_t: i64, bvs_t: i64, nodes_t: i64, mats_t: i64, sjoints_t: i64, ntbl_p: u64, ni: u64, cur_wm: u64, cur_flip: u64, cur_skin: u64, got_mat: u64, has_pmat: u64, m_tok: i64, pr_tok: i64, attr_t: i64, pos_acc: i64, uv_acc: i64, jnt_acc: i64, wgt_acc: i64, idx_acc: i64, vcnt: u64, icnt: u64, tot_v: u64, tot_t: u64, base_v: u64, vi: u64, i0: u64, i1: u64, i2: u64, vx: u64, vy: u64, vz: u64, ex_p: u64, jcnt: u64, ibm_acc: i64, prim_mat: u64, res: i64, mats_out: u64, tex_tc: u64, has_uv4: u64, uv_ch: u64, uv_key: u8[16]), align 16
 			let mp @ abi.s0, docp @ abi.s1, cur @ abi.s2, pass @ abi.s3
 			mem64[stack + frame.d_p] = a0
 			mem64[stack + frame.d_len] = a1
@@ -2081,6 +2130,7 @@ import_mesh_ex:
 			mem64[stack + frame.tok_bytes] = t0
 			mem64[stack + frame.tok_cap] = t0
 			mem64[stack + frame.tex_tc] = t0
+			mem64[stack + frame.has_uv4] = t0
 			if a3 ~= 0 then
 				a0 = a3
 				a1 = GlbMatTable.SIZE
@@ -2282,9 +2332,14 @@ import_mesh_ex:
 													break
 												end
 
-												// Allocate single mmap for MeshExtra(256) + UVs + RestXYZ + Joints + Weights + IBMs(16K) + bone_names(8K) + world_mats(32K) + joint_map(1K)!
+												// Allocate single mmap for MeshExtra(288) + UVs + RestXYZ + Joints + Weights + IBMs(16K) + bone_names(8K) + world_mats(32K) + joint_map(1K) + optional UV4F(tot_v*32)!
 												a0 = mem64[stack + frame.tot_v]
-												a1 = 48
+												t0 = mem64[stack + frame.has_uv4]
+												if t0 ~= 0 then
+													a1 = 80
+												else
+													a1 = 48
+												end
 												a0 *= a1
 												movi @a1, 65536
 												a0 += a1
@@ -2338,6 +2393,15 @@ import_mesh_ex:
 													movi @a1, 32768                 // 256 * 128 B f64 world_mats
 													a0 += a1
 													mem64[cur + abi0.MeshExtra.joint_map] = a0
+													t1 = mem64[stack + frame.has_uv4]
+													if t1 ~= 0 then
+														movi @a1, 1024              // 256 * 4 B joint_map
+														a0 += a1
+														mem64[cur + abi0.MeshExtra.uv4_ptr] = a0
+													else
+														t1 = 0
+														mem64[cur + abi0.MeshExtra.uv4_ptr] = t1
+													end
 
 													// Attach MeshExtra to EditMesh!
 													mem64[mp + abi0.EditMesh.name_off] = cur
@@ -2660,6 +2724,29 @@ import_mesh_ex:
 																	end
 																end
 															end
+															// Pass 0: detect multi-UV meshes (TEXCOORD_1..3 present on any primitive)
+															if pass == 0 then
+																t0 = mem64[stack + frame.has_uv4]
+																if t0 == 0 then
+																	t1 = 1
+																	mem64[stack + frame.uv_ch] = t1
+																	while t1 <u 4 do
+																		a0 = docp
+																		a1 = mem64[stack + frame.attr_t]
+																		a2 = mem64[stack + frame.accs_t]
+																		a3 = t1
+																		invoke _lookup_texcoord_acc
+																		if r0 >=s 0 then
+																			t0 = 1
+																			mem64[stack + frame.has_uv4] = t0
+																			break
+																		end
+																		t1 = mem64[stack + frame.uv_ch]
+																		t1 += 1
+																		mem64[stack + frame.uv_ch] = t1
+																	end
+																end
+															end
 														end
 
 														// indices
@@ -2957,6 +3044,128 @@ import_mesh_ex:
 																			a3 = mem64[cur + abi0.MeshExtra.uv_v]
 																			mem32[a3 + a2] = a0:32
 																			t0 += 1
+																		end
+																	end
+
+																	// 2b. Multi-UV (TEXCOORD_0..3 -> MeshExtra.uv4_ptr: 8 x f32 / vert = 32 B)
+																	a0 = mem64[cur + abi0.MeshExtra.uv4_ptr]
+																	if a0 ~= 0 then
+																		// Seed all 4 UV channels from uv_u/uv_v so missing channels fall back to UV0
+																		t0 = 0
+																		t1 = mem64[stack + frame.vcnt]
+																		while t0 <u t1 do
+																			a1 = mem64[stack + frame.base_v]
+																			a1 += t0
+																			a2 = a1
+																			a2 <<= 2
+																			a3 = mem64[cur + abi0.MeshExtra.uv_u]
+																			a4 = mem32[a3 + a2]
+																			a3 = mem64[cur + abi0.MeshExtra.uv_v]
+																			a5 = mem32[a3 + a2]
+																			a1 <<= 5
+																			a3 = mem64[cur + abi0.MeshExtra.uv4_ptr]
+																			a3 += a1
+																			mem32[a3 + 0] = a4:32
+																			mem32[a3 + 4] = a5:32
+																			mem32[a3 + 8] = a4:32
+																			mem32[a3 + 12] = a5:32
+																			mem32[a3 + 16] = a4:32
+																			mem32[a3 + 20] = a5:32
+																			mem32[a3 + 24] = a4:32
+																			mem32[a3 + 28] = a5:32
+																			t0 += 1
+																		end
+
+																		// Overwrite channels 0..3 from explicit TEXCOORD_0..3 accessors
+																		t0 = mem64[stack + frame.attr_t]
+																		if t0 >=s 0 then
+																			t1 = 0
+																			mem64[stack + frame.uv_ch] = t1
+																			while t1 <u 4 do
+																				a0 = docp
+																				a1 = mem64[stack + frame.attr_t]
+																				a2 = mem64[stack + frame.accs_t]
+																				a3 = t1
+																				invoke _lookup_texcoord_acc
+																				if r0 >=s 0 then
+																					mem64[stack + frame.vi] = r0
+																					// Verify accessor.type == "VEC2" (if present)
+																					a1 = r0
+																					a0 = docp
+																					addr @a2, s_k_type
+																					invoke js.object_get
+																					if r0 >=s 0 then
+																						a1 = r0
+																						a0 = docp
+																						addr @a2, s_v_vec2
+																						invoke js.token_equals
+																					else
+																						r0 = 1
+																					end
+																					if r0 ~= 0 then
+																						a0 = docp
+																						a1 = -1
+																						a2 = mem64[stack + frame.bvs_t]
+																						a3 = mem64[stack + frame.vi]
+																						a4 = 8
+																						addr_stack @a5, frame.abuf
+																						invoke iou.resolve_glb_accessor
+																						if r0 ~= 0 then
+																							addr_stack @a2, frame.abuf
+																							a0 = mem64[a2 + 24]     // comp_type
+																							a1 = mem64[a2 + 8]      // stride
+																							movi @a3, 5126
+																							if a0 == a3 then
+																								if a1 >=u 8 then
+																									t0 = 0
+																									t1 = mem64[stack + frame.vcnt]
+																									a0 = mem64[a2 + 16] // acc.count
+																									if a0 <u t1 then
+																										t1 = a0
+																									end
+																									while t0 <u t1 do
+																										addr_stack @a2, frame.abuf
+																										a0 = mem64[a2 + 8]
+																										a0 *= t0
+																										a1 = mem64[a2 + 0]
+																										a0 += a1
+																										if a0 <u a1 then
+																											break
+																										end
+																										a2 = a0
+																										a2 += 8
+																										if a2 <u a0 then
+																											break
+																										end
+																										a3 = mem64[stack + frame.bin_len]
+																										if a2 >u a3 then
+																											break
+																										end
+																										a1 = mem64[stack + frame.bin_p]
+																										a1 += a0
+																										a2 = mem64[stack + frame.base_v]
+																										a2 += t0
+																										a2 <<= 5
+																										a3 = mem64[stack + frame.uv_ch]
+																										a3 <<= 3
+																										a2 += a3
+																										a3 = mem64[cur + abi0.MeshExtra.uv4_ptr]
+																										a3 += a2
+																										a0 = mem32[a1 + 0]
+																										mem32[a3 + 0] = a0:32
+																										a0 = mem32[a1 + 4]
+																										mem32[a3 + 4] = a0:32
+																										t0 += 1
+																									end
+																								end
+																							end
+																						end
+																					end
+																				end
+																				t1 = mem64[stack + frame.uv_ch]
+																				t1 += 1
+																				mem64[stack + frame.uv_ch] = t1
+																			end
 																		end
 																	end
 

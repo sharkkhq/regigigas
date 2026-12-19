@@ -14,6 +14,7 @@ import "std/crypto/blake3.asm" as blake3
 import "std/hash/crc32c.asm" as crc32c
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as corphish
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "std/gfx/mex.asm" as mex_core
@@ -48,11 +49,19 @@ contract _test_multi_mat_tri_tags
 	stack_net 0
 end
 
+contract _test_mex_vextra
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 1024
+	stack_net 0
+end
+
 contract run_tests
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, rt, flags
-	stack_max 1280
+	stack_max 2048
 	stack_net 0
 end
 
@@ -529,6 +538,643 @@ _test_multi_mat_tri_tags:
 					end
 					a0 = ptr
 					invoke em.free
+				end
+			end
+
+			r0 = mem64[stack + frame.rc]
+		end
+		ret
+	end
+
+// _test_mex_vextra(arg0=*EditMesh, arg1=*mesh_arr, arg2=*ByteBuf) -> ret0=0 ok | !=0 err
+// Verifies Issue #5 Stream A: single-UV emits no VEXTRA, multi-UV emits MEX_SEC_VEXTRA +
+// layered uv_set_index 0..3, and mixed scenes replicate UV0 across missing uv4_ptr meshes.
+align 4
+_test_mex_vextra:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sec: u8[48], mexb_len: u64, rc: u64), align 16
+			let ma @ abi.s0, arr @ abi.s1, bbp @ abi.s2, ptr @ abi.s3, idx @ abi.s4
+			ma = a0
+			arr = a1
+			bbp = a2
+			t0 = 0
+			mem64[stack + frame.rc] = t0
+
+			// Clear any prior Test 8 tri_tags so each mesh is single-material
+			t0 = 0
+			mem64[ma + abi0.EditMesh.tri_tags] = t0
+			mem64[arr] = ma
+
+			// Zero static extras
+			addr @a0, g_skin_extra
+			a1 = abi0.MeshExtra.SIZE
+			invoke mem.zero
+			addr @a0, g_skin_extra2
+			a1 = abi0.MeshExtra.SIZE
+			invoke mem.zero
+
+			// Fill UV0 arrays (8 verts) and UV4 array (8 verts x 8 f32) with distinct f32 bit patterns
+			addr @a0, g_uv_u
+			addr @a1, g_uv_v
+			idx = 0
+			while idx <u 8 do
+				a2 = idx
+				a2 <<= 2
+				a3 = a2
+				a2 += a0
+				t0 = idx
+				t0 <<= 16
+				movi @t1, 0x3F000000
+				t1 += t0
+				mem32[a2] = t1:32
+				a3 += a1
+				movi @t1, 0x3E800000
+				t1 += t0
+				mem32[a3] = t1:32
+				idx += 1
+			end
+
+			addr @a0, g_uv4_data
+			idx = 0
+			while idx <u 64 do
+				a2 = idx
+				a2 <<= 2
+				a2 += a0
+				t0 = idx
+				t0 <<= 16
+				movi @t1, 0x3F200000
+				t1 += t0
+				mem32[a2] = t1:32
+				idx += 1
+			end
+
+			// ================================================================
+			// Test 9a — Single-UV mesh (uv4_ptr == 0) emits NO MEX_SEC_VEXTRA
+			// ================================================================
+			addr @ptr, g_skin_extra
+			addr @t0, g_uv_u
+			mem64[ptr + abi0.MeshExtra.uv_u] = t0
+			addr @t0, g_uv_v
+			mem64[ptr + abi0.MeshExtra.uv_v] = t0
+			addr @t0, g_tex_src
+			mem64[ptr + abi0.MeshExtra.tex_rgba] = t0
+			t1 = 17
+			mem32[ptr + abi0.MeshExtra.tex_w] = t1:32
+			t1 = 11
+			mem32[ptr + abi0.MeshExtra.tex_h] = t1:32
+			a0 = ptr
+			a0 += abi0.MeshExtra.tex_extra
+			mem64[a0] = t0
+			t1 = 17
+			mem32[a0 + 8] = t1:32
+			t1 = 11
+			mem32[a0 + 12] = t1:32
+			mem64[ma + abi0.EditMesh.name_off] = ptr
+			t0 = mem32[ma + abi0.EditMesh.flags]
+			t0 |= abi0.MESH_FLAG_HAS_EXTRA
+			mem32[ma + abi0.EditMesh.flags] = t0:32
+
+			a0 = bbp
+			addr @a1, g_mexb_buf
+			movi @a2, 65536
+			invoke bb.init
+			a0 = arr
+			a1 = 1
+			a2 = bbp
+			invoke cmex.export_mexb
+			if r0 ~= 0 then
+				t0 = 300
+				mem64[stack + frame.rc] = t0
+			else
+				a0 = bbp
+				invoke bb.len
+				mem64[stack + frame.mexb_len] = r0
+				if r0 == 0 then
+					t0 = 301
+					mem64[stack + frame.rc] = t0
+				else
+					addr @a0, g_mexb_buf
+					a1 = mem64[stack + frame.mexb_len]
+					addr @a2, g_scratch
+					movi @a3, 262144
+					invoke mex_core.mex_validate_mexb
+					t0 = sext32(r0)
+					if t0 ~= mex_core.MEX_OK then
+						t0 = 302
+						mem64[stack + frame.rc] = t0
+					else
+						// MEX_SEC_VEXTRA must be absent
+						addr @a0, g_mexb_buf
+						a1 = mem64[stack + frame.mexb_len]
+						a2 = mex_core.MEX_SEC_VEXTRA
+						addr_stack @a3, frame.sec
+						invoke mex_core.mex_find_section
+						t0 = sext32(r0)
+						if t0 == mex_core.MEX_OK then
+							t0 = 303
+							mem64[stack + frame.rc] = t0
+						else
+							// Both texture refs stay on uv_set_index 0
+							addr @a0, g_mexb_buf
+							a1 = mem64[stack + frame.mexb_len]
+							a2 = mex_core.MEX_SEC_MATS
+							addr_stack @a3, frame.sec
+							invoke mex_core.mex_find_section
+							t0 = sext32(r0)
+							if t0 ~= mex_core.MEX_OK then
+								t0 = 304
+								mem64[stack + frame.rc] = t0
+							else
+								addr @ptr, g_mexb_buf
+								t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+								ptr += t0
+								t0 = mem32[ptr + mex_mat.MexMatSectionHeader.tex_ref_count]
+								if t0 ~= 2 then
+									t0 = 305
+									mem64[stack + frame.rc] = t0
+								else
+									t1 = mem64[ptr + mex_mat.MexMatSectionHeader.tex_refs_off]
+									ptr += t1
+									t0 = mem8[ptr + mex_mat.MexTextureRef.uv_set_index]
+									if t0 ~= 0 then
+										t0 = 306
+										mem64[stack + frame.rc] = t0
+									end
+									ptr += mex_mat.MexTextureRef.SIZE
+									t0 = mem8[ptr + mex_mat.MexTextureRef.uv_set_index]
+									if t0 ~= 0 then
+										t0 = 307
+										mem64[stack + frame.rc] = t0
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			// Import single-UV .mexb -> extra exists, uv4_ptr must be 0
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @a0, g_rt_mexb
+				a1 = abi0.EditMesh.SIZE
+				invoke mem.zero
+				addr @a0, g_mexb_buf
+				a1 = mem64[stack + frame.mexb_len]
+				addr @a2, g_rt_mexb
+				invoke cmex.import_mexb
+				if r0 ~= 0 then
+					t0 = 308
+					mem64[stack + frame.rc] = t0
+				else
+					addr @ptr, g_rt_mexb
+					t0 = mem32[ptr + abi0.EditMesh.flags]
+					t0 &= abi0.MESH_FLAG_HAS_EXTRA
+					if t0 == 0 then
+						t0 = 309
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = mem64[ptr + abi0.EditMesh.name_off]
+						if a0 == 0 then
+							t0 = 310
+							mem64[stack + frame.rc] = t0
+						else
+							t0 = mem64[a0 + abi0.MeshExtra.uv4_ptr]
+							if t0 ~= 0 then
+								t0 = 311
+								mem64[stack + frame.rc] = t0
+							end
+						end
+					end
+					addr @a0, g_rt_mexb
+					invoke em.free
+				end
+			end
+
+			// Detach static extra from ma
+			t0 = 0
+			mem64[ma + abi0.EditMesh.name_off] = t0
+			t0 = mem32[ma + abi0.EditMesh.flags]
+			t0 &= ~abi0.MESH_FLAG_HAS_EXTRA
+			mem32[ma + abi0.EditMesh.flags] = t0:32
+
+			// ================================================================
+			// Test 9b — Multi-UV mesh emits MEX_SEC_VEXTRA + uv_set_index 0..3
+			// ================================================================
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @ptr, g_skin_extra
+				addr @t0, g_uv4_data
+				mem64[ptr + abi0.MeshExtra.uv4_ptr] = t0
+				addr @t0, g_tex_src
+				mem64[ptr + abi0.MeshExtra.tex_rgba] = t0
+				t1 = 17
+				mem32[ptr + abi0.MeshExtra.tex_w] = t1:32
+				t1 = 11
+				mem32[ptr + abi0.MeshExtra.tex_h] = t1:32
+				a0 = ptr
+				a0 += abi0.MeshExtra.tex_extra
+				mem64[a0 + 0] = t0
+				t1 = 17
+				mem32[a0 + 8] = t1:32
+				t1 = 11
+				mem32[a0 + 12] = t1:32
+				mem64[a0 + 24] = t0
+				t1 = 17
+				mem32[a0 + 32] = t1:32
+				t1 = 11
+				mem32[a0 + 36] = t1:32
+				mem64[a0 + 48] = t0
+				t1 = 17
+				mem32[a0 + 56] = t1:32
+				t1 = 11
+				mem32[a0 + 60] = t1:32
+				mem64[ma + abi0.EditMesh.name_off] = ptr
+				t0 = mem32[ma + abi0.EditMesh.flags]
+				t0 |= abi0.MESH_FLAG_HAS_EXTRA
+				mem32[ma + abi0.EditMesh.flags] = t0:32
+
+				a0 = bbp
+				addr @a1, g_mexb_buf
+				movi @a2, 65536
+				invoke bb.init
+				a0 = arr
+				a1 = 1
+				a2 = bbp
+				invoke cmex.export_mexb
+				if r0 ~= 0 then
+					t0 = 320
+					mem64[stack + frame.rc] = t0
+				else
+					a0 = bbp
+					invoke bb.len
+					mem64[stack + frame.mexb_len] = r0
+					if r0 == 0 then
+						t0 = 321
+						mem64[stack + frame.rc] = t0
+					else
+						addr @a0, g_mexb_buf
+						a1 = mem64[stack + frame.mexb_len]
+						addr @a2, g_scratch
+						movi @a3, 262144
+						invoke mex_core.mex_validate_mexb
+						t0 = sext32(r0)
+						if t0 ~= mex_core.MEX_OK then
+							t0 = 322
+							mem64[stack + frame.rc] = t0
+						else
+							addr @a0, g_mexb_buf
+							a1 = mem64[stack + frame.mexb_len]
+							a2 = mex_core.MEX_SEC_VEXTRA
+							addr_stack @a3, frame.sec
+							invoke mex_core.mex_find_section
+							t0 = sext32(r0)
+							if t0 ~= mex_core.MEX_OK then
+								t0 = 323
+								mem64[stack + frame.rc] = t0
+							else
+								t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_stride]
+								if t0 ~= 32 then
+									t0 = 324
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_count]
+								if t0 ~= 8 then
+									t0 = 325
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_len]
+								if t0 ~= 256 then
+									t0 = 326
+									mem64[stack + frame.rc] = t0
+								end
+								t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.flags]
+								t0 &= mex_core.MEX_SEC_F_GPU_UPLOAD
+								if t0 == 0 then
+									t0 = 327
+									mem64[stack + frame.rc] = t0
+								end
+								// Verify section bytes match g_uv4_data bit-identically
+								addr @ptr, g_mexb_buf
+								t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+								ptr += t0
+								addr @a0, g_uv4_data
+								idx = 0
+								while idx <u 64 do
+									a1 = idx
+									a1 <<= 2
+									a2 = ptr
+									a2 += a1
+									a3 = a0
+									a3 += a1
+									t0 = mem32[a2]
+									t1 = mem32[a3]
+									if t0 ~= t1 then
+										t0 = 328
+										mem64[stack + frame.rc] = t0
+									end
+									idx += 1
+								end
+							end
+						end
+					end
+				end
+
+				// MATS: 4 refs, LAYER_BLEND + MODULATE2X, uv_set_index 0..3
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					addr @a0, g_mexb_buf
+					a1 = mem64[stack + frame.mexb_len]
+					a2 = mex_core.MEX_SEC_MATS
+					addr_stack @a3, frame.sec
+					invoke mex_core.mex_find_section
+					t0 = sext32(r0)
+					if t0 ~= mex_core.MEX_OK then
+						t0 = 329
+						mem64[stack + frame.rc] = t0
+					else
+						addr @ptr, g_mexb_buf
+						t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+						ptr += t0
+						t0 = mem32[ptr + mex_mat.MexMatSectionHeader.tex_ref_count]
+						if t0 ~= 4 then
+							t0 = 330
+							mem64[stack + frame.rc] = t0
+						else
+							t1 = mem64[ptr + mex_mat.MexMatSectionHeader.params_off]
+							a0 = ptr
+							a0 += t1
+							t0 = mem32[a0 + mex_mat.MexMaterialParams.material_flags]
+							t1 = mex_mat.MEX_MAT_F_LAYER_BLEND
+							t1 |= mex_mat.MEX_MAT_F_MODULATE2X
+							t0 &= t1
+							if t0 ~= t1 then
+								t0 = 331
+								mem64[stack + frame.rc] = t0
+							end
+							t1 = mem64[ptr + mex_mat.MexMatSectionHeader.tex_refs_off]
+							ptr += t1
+							idx = 0
+							while idx <u 4 do
+								t0 = mem8[ptr + mex_mat.MexTextureRef.uv_set_index]
+								if t0 ~= idx then
+									t0 = 332
+									mem64[stack + frame.rc] = t0
+								end
+								ptr += mex_mat.MexTextureRef.SIZE
+								idx += 1
+							end
+						end
+					end
+				end
+
+				// Import and verify uv4_ptr round-trips all 64 f32 values bit-identically
+				t0 = mem64[stack + frame.rc]
+				if t0 == 0 then
+					addr @a0, g_rt_mexb
+					a1 = abi0.EditMesh.SIZE
+					invoke mem.zero
+					addr @a0, g_mexb_buf
+					a1 = mem64[stack + frame.mexb_len]
+					addr @a2, g_rt_mexb
+					invoke cmex.import_mexb
+					if r0 ~= 0 then
+						t0 = 333
+						mem64[stack + frame.rc] = t0
+					else
+						addr @ptr, g_rt_mexb
+						t0 = mem32[ptr + abi0.EditMesh.flags]
+						t0 &= abi0.MESH_FLAG_HAS_EXTRA
+						if t0 == 0 then
+							t0 = 334
+							mem64[stack + frame.rc] = t0
+						else
+							a0 = mem64[ptr + abi0.EditMesh.name_off]
+							if a0 == 0 then
+								t0 = 335
+								mem64[stack + frame.rc] = t0
+							else
+								a4 = mem64[a0 + abi0.MeshExtra.uv4_ptr]
+								if a4 == 0 then
+									t0 = 336
+									mem64[stack + frame.rc] = t0
+								else
+									addr @a0, g_uv4_data
+									idx = 0
+									while idx <u 64 do
+										a1 = idx
+										a1 <<= 2
+										a2 = a4
+										a2 += a1
+										a3 = a0
+										a3 += a1
+										t0 = mem32[a2]
+										t1 = mem32[a3]
+										if t0 ~= t1 then
+											t0 = 337
+											mem64[stack + frame.rc] = t0
+										end
+										idx += 1
+									end
+								end
+							end
+						end
+						addr @a0, g_rt_mexb
+						invoke em.free
+					end
+				end
+
+				// Detach static extra from ma
+				t0 = 0
+				mem64[ma + abi0.EditMesh.name_off] = t0
+				t0 = mem32[ma + abi0.EditMesh.flags]
+				t0 &= ~abi0.MESH_FLAG_HAS_EXTRA
+				mem32[ma + abi0.EditMesh.flags] = t0:32
+			end
+
+			// ================================================================
+			// Test 9c — Mixed 2-mesh scene replicates UV0 for mesh lacking uv4_ptr
+			// ================================================================
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				addr @a0, g_skin_extra2
+				a1 = abi0.MeshExtra.SIZE
+				invoke mem.zero
+
+				addr @a0, g_box2
+				movi @a1, 0x3FA47AE147AE147B
+				movi @a2, 0x3F9EB851EB851EB8
+				movi @a3, 0x3F947AE147AE147B
+				invoke em.make_box
+				if r0 ~= 0 then
+					t0 = 340
+					mem64[stack + frame.rc] = t0
+				else
+					addr @a0, g_box2
+					t0 = 0
+					mem64[a0 + abi0.EditMesh.tri_tags] = t0
+
+					// Mesh 1: UV0 only (uv4_ptr == 0)
+					addr @ptr, g_skin_extra2
+					addr @t0, g_uv_u
+					mem64[ptr + abi0.MeshExtra.uv_u] = t0
+					addr @t0, g_uv_v
+					mem64[ptr + abi0.MeshExtra.uv_v] = t0
+					addr @a0, g_box2
+					mem64[a0 + abi0.EditMesh.name_off] = ptr
+					t0 = mem32[a0 + abi0.EditMesh.flags]
+					t0 |= abi0.MESH_FLAG_HAS_EXTRA
+					mem32[a0 + abi0.EditMesh.flags] = t0:32
+
+					// Mesh 0: UV4 (g_uv4_data)
+					addr @ptr, g_skin_extra
+					mem64[ma + abi0.EditMesh.name_off] = ptr
+					t0 = mem32[ma + abi0.EditMesh.flags]
+					t0 |= abi0.MESH_FLAG_HAS_EXTRA
+					mem32[ma + abi0.EditMesh.flags] = t0:32
+
+					mem64[arr] = ma
+					addr @a0, g_box2
+					a1 = arr
+					a1 += 8
+					mem64[a1] = a0
+
+					a0 = bbp
+					addr @a1, g_mexb_buf
+					movi @a2, 65536
+					invoke bb.init
+					a0 = arr
+					a1 = 2
+					a2 = bbp
+					invoke cmex.export_mexb
+					if r0 ~= 0 then
+						t0 = 341
+						mem64[stack + frame.rc] = t0
+					else
+						a0 = bbp
+						invoke bb.len
+						mem64[stack + frame.mexb_len] = r0
+						if r0 == 0 then
+							t0 = 342
+							mem64[stack + frame.rc] = t0
+						else
+							addr @a0, g_mexb_buf
+							a1 = mem64[stack + frame.mexb_len]
+							addr @a2, g_scratch
+							movi @a3, 262144
+							invoke mex_core.mex_validate_mexb
+							t0 = sext32(r0)
+							if t0 ~= mex_core.MEX_OK then
+								t0 = 343
+								mem64[stack + frame.rc] = t0
+							else
+								addr @a0, g_mexb_buf
+								a1 = mem64[stack + frame.mexb_len]
+								a2 = mex_core.MEX_SEC_VEXTRA
+								addr_stack @a3, frame.sec
+								invoke mex_core.mex_find_section
+								t0 = sext32(r0)
+								if t0 ~= mex_core.MEX_OK then
+									t0 = 344
+									mem64[stack + frame.rc] = t0
+								else
+									t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_stride]
+									if t0 ~= 32 then
+										t0 = 345
+										mem64[stack + frame.rc] = t0
+									end
+									t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_count]
+									if t0 ~= 16 then
+										t0 = 346
+										mem64[stack + frame.rc] = t0
+									end
+									t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_len]
+									if t0 ~= 512 then
+										t0 = 347
+										mem64[stack + frame.rc] = t0
+									end
+									addr @ptr, g_mexb_buf
+									t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+									ptr += t0
+									// Mesh 0 portion must match g_uv4_data
+									addr @a0, g_uv4_data
+									idx = 0
+									while idx <u 64 do
+										a1 = idx
+										a1 <<= 2
+										a2 = ptr
+										a2 += a1
+										a3 = a0
+										a3 += a1
+										t0 = mem32[a2]
+										t1 = mem32[a3]
+										if t0 ~= t1 then
+											t0 = 348
+											mem64[stack + frame.rc] = t0
+										end
+										idx += 1
+									end
+									// Mesh 1 portion at +256: [u,v,u,v,u,v,u,v] from g_uv_u/g_uv_v
+									a0 = ptr
+									a0 += 256
+									idx = 0
+									while idx <u 8 do
+										t0 = idx
+										t0 <<= 5
+										a1 = a0
+										a1 += t0
+										a3 = 0
+										while a3 <u 8 do
+											t0 = a3
+											t0 <<= 2
+											a2 = a1
+											a2 += t0
+											t1 = idx
+											t1 <<= 2
+											t0 = a3
+											t0 &= 1
+											if t0 == 0 then
+												addr @a4, g_uv_u
+											else
+												addr @a4, g_uv_v
+											end
+											a4 += t1
+											t0 = mem32[a2]
+											t1 = mem32[a4]
+											if t0 ~= t1 then
+												t0 = 349
+												mem64[stack + frame.rc] = t0
+											end
+											a3 += 1
+										end
+										idx += 1
+									end
+								end
+							end
+						end
+					end
+
+					// Detach extras and free second box
+					addr @a0, g_box2
+					t0 = 0
+					mem64[a0 + abi0.EditMesh.name_off] = t0
+					t1 = mem32[a0 + abi0.EditMesh.flags]
+					t1 &= ~abi0.MESH_FLAG_HAS_EXTRA
+					mem32[a0 + abi0.EditMesh.flags] = t1:32
+					invoke em.free
+					t0 = 0
+					mem64[ma + abi0.EditMesh.name_off] = t0
+					t0 = mem32[ma + abi0.EditMesh.flags]
+					t0 &= ~abi0.MESH_FLAG_HAS_EXTRA
+					mem32[ma + abi0.EditMesh.flags] = t0:32
+					t0 = 0
+					a1 = arr
+					a1 += 8
+					mem64[a1] = t0
 				end
 			end
 
@@ -1742,6 +2388,20 @@ run_tests:
 				end
 			end
 
+			// ================================================================
+			// Test 9 — Multi-UV (MEX_SEC_VEXTRA) & Layered uv_set_index (Issue #5 Stream A)
+			// ================================================================
+			t0 = mem64[stack + frame.rc]
+			if t0 == 0 then
+				a0 = ma
+				a1 = arr
+				a2 = bbp
+				invoke _test_mex_vextra
+				if r0 ~= 0 then
+					mem64[stack + frame.rc] = r0
+				end
+			end
+
 			a0 = ma
 			invoke em.free
 
@@ -1770,6 +2430,7 @@ emit blake3.text
 emit crc32c.text
 emit lz4.text
 emit zstd.text
+emit corphish.text
 emit fm.text
 emit em.text
 emit mex_core.text
@@ -1791,10 +2452,10 @@ s_model_path:      byte "assets/model.mexb", 0
 s_blend_mask_path: byte "assets/blend_mask.tex", 0
 s_bone_root:       byte "root", 0
 s_bone_tip:        byte "tip", 0
-s_pass:            byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC4/BC5/BC7/ASTC_4X4, Multi-Layer Blend, Multi-Mat tri_tags)\n"
+s_pass:            byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC4/BC5/BC7/ASTC_4X4, Multi-Layer Blend, Multi-Mat tri_tags, Multi-UV VEXTRA)\n"
 s_pass_end:
 
-emit crc32c.rodata
+emit corphish.rodata
 emit mex_text.rodata
 emit cmex.rodata
 
@@ -1805,10 +2466,15 @@ rw_start:
 region bss, address=rw_start
 g_thread_ctx:  reserve abi0.ThreadContext, align=64
 g_box:         reserve abi0.EditMesh, align=8
+g_box2:        reserve abi0.EditMesh, align=8
 g_rt_mexb:     reserve abi0.EditMesh, align=8
 g_rt_mext:     reserve abi0.EditMesh, align=8
 g_rt_skin:     reserve abi0.EditMesh, align=8
 g_skin_extra:  reserve abi0.MeshExtra, align=16
+g_skin_extra2: reserve abi0.MeshExtra, align=16
+g_uv_u:        reserve u32[8], align=16
+g_uv_v:        reserve u32[8], align=16
+g_uv4_data:    reserve u32[64], align=16
 g_skin_joints: reserve u16[32], align=16
 g_skin_weights: reserve u32[32], align=16
 g_skin_ibms:   reserve u32[32], align=16

@@ -81,7 +81,7 @@ struct RegiMeshExtra
     post_tz:         u64
     joint_map:       u64
     tex_extra:       [72]u8
-    _pad_ex:         u64
+    uv4_ptr:         u64
 end
 const assert(sizeof(RegiMeshExtra) == 272)
 const assert(offsetof(RegiMeshExtra, joints) == 48)
@@ -90,6 +90,7 @@ const assert(offsetof(RegiMeshExtra, joint_count) == 72)
 const assert(offsetof(RegiMeshExtra, skin_map_p) == 80)
 const assert(offsetof(RegiMeshExtra, bone_names) == 96)
 const assert(offsetof(RegiMeshExtra, attach_bone_idx) == 144)
+const assert(offsetof(RegiMeshExtra, uv4_ptr) == 264)
 
 struct RegiByteBuf
     data:  u64
@@ -112,6 +113,8 @@ struct ExportState
     vpos_sz:           usize
     vattr_p:           *u8
     vattr_sz:          usize
+    vextra_p:          *u8
+    vextra_sz:         usize
     norm_p:            *u8
     norm_sz:           usize
     vskin_p:           *u8
@@ -165,6 +168,7 @@ struct ExportState
     scene_radius:      f32
     is_skinned:        bool
     skin_wide:         bool
+    has_uv4:           u32
 end
 
 struct TextBuf
@@ -481,6 +485,7 @@ function free_export_state(st: *ExportState)
     if st.vchunks_p ~= (0 as *u8) then _rc = vm.free(st.vchunks_p, st.vchunks_sz) end
     if st.vpos_p ~= (0 as *u8) then _rc = vm.free(st.vpos_p, st.vpos_sz) end
     if st.vattr_p ~= (0 as *u8) then _rc = vm.free(st.vattr_p, st.vattr_sz) end
+    if st.vextra_p ~= (0 as *u8) then _rc = vm.free(st.vextra_p, st.vextra_sz) end
     if st.norm_p ~= (0 as *u8) then _rc = vm.free(st.norm_p, st.norm_sz) end
     if st.vskin_p ~= (0 as *u8) then _rc = vm.free(st.vskin_p, st.vskin_sz) end
     if st.skel_p ~= (0 as *u8) then _rc = vm.free(st.skel_p, st.skel_sz) end
@@ -634,6 +639,9 @@ function exp_scan_scene(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
         end
         if (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0 then
             _p = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+            if ex.uv4_ptr ~= 0 and vc > 0 then
+                st.has_uv4 = 1
+            end
             if ex.joint_count > 0 and ex.joints ~= 0 and ex.weights ~= 0 then
                 st.is_skinned = true
                 if ex.joint_count > st.max_joints then
@@ -1132,6 +1140,69 @@ function exp_build_vattr_and_skel(st: *ExportState, meshes_ptr: *const u8, mesh_
     return REGI_OK
 end
 
+function exp_build_vextra(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64): i64
+    local _p: *u8 = 0 as *u8
+    local m: RegiEditMesh
+    local ex: RegiMeshExtra
+    local v_base: u32 = 0
+    local pi: u64 = 0
+
+    st.vextra_p = alloc_zero_buf((st.total_v as usize) * 32, &st.vextra_sz)
+    if st.vextra_p == (0 as *u8) then
+        return REGI_ERR_OOM
+    end
+
+    while pi < mesh_count do
+        local mp_addr: u64 = 0
+        _p = smem.copy((&mp_addr) as *u8, ((meshes_ptr as usize) + (pi as usize) * 8) as *const u8, 8)
+        if mp_addr == 0 then
+            _p = smem.zero((&m) as *u8, sizeof(RegiEditMesh))
+        else
+            _p = smem.copy((&m) as *u8, mp_addr as *const u8, sizeof(RegiEditMesh))
+        end
+        local vc: u32 = m.vert_count
+        local has_ex: bool = (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0
+        if has_ex then
+            _p = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
+        else
+            _p = smem.zero((&ex) as *u8, sizeof(RegiMeshExtra))
+        end
+
+        if vc > 0 then
+            local dst_base: usize = (v_base as usize) * 32
+            if has_ex and ex.uv4_ptr ~= 0 then
+                _p = smem.copy(((st.vextra_p as usize) + dst_base) as *u8, ex.uv4_ptr as *const u8, (vc as usize) * 32)
+            else
+                local has_uv: bool = has_ex and ex.uv_u ~= 0 and ex.uv_v ~= 0
+                local uv_u_p: *const f32 = ex.uv_u as *const f32
+                local uv_v_p: *const f32 = ex.uv_v as *const f32
+                local vi: u32 = 0
+                while vi < vc do
+                    local u: f32 = 0.0
+                    local v: f32 = 0.0
+                    if has_uv then
+                        u = uv_u_p[vi]
+                        v = uv_v_p[vi]
+                    end
+                    local dst: *f32 = ((st.vextra_p as usize) + ((v_base + vi) as usize) * 32) as *f32
+                    dst[0] = u
+                    dst[1] = v
+                    dst[2] = u
+                    dst[3] = v
+                    dst[4] = u
+                    dst[5] = v
+                    dst[6] = u
+                    dst[7] = v
+                    vi += 1
+                end
+            end
+        end
+        v_base += vc
+        pi += 1
+    end
+    return REGI_OK
+end
+
 function exp_flush_meshlet(st: *ExportState, cur_verts: *const u32, cur_tris: *const u8, mlt_vc: u32, mlt_tc: u32, part_idx: u32)
     local _p: *u8 = 0 as *u8
     local gxyz: *const i32 = st.gxyz_p as *const i32
@@ -1429,7 +1500,8 @@ function exp_emit_tex_ref(
     rgba_ptr: u64,
     nbytes: usize,
     slot_cs_flags: u32,
-    fallback_rgba8: u32
+    fallback_rgba8: u32,
+    uv_set: u8
 )
     local tr: mmat.MexTextureRef
     local _p: *u8 = smem.zero((&tr) as *u8, sizeof(mmat.MexTextureRef))
@@ -1438,7 +1510,7 @@ function exp_emit_tex_ref(
     tr.slot_index = (slot_cs_flags & 0xFF) as u8
     tr.expected_cs = ((slot_cs_flags >> 8) & 0xFF) as u8
     tr.expected_dim = mmat.MEX_TEX_DIM_2D
-    tr.uv_set_index = 0
+    tr.uv_set_index = uv_set
     tr.sampler_preset = 0
     tr.ref_flags = ((slot_cs_flags >> 16) & 0xFFFF) as u16
     tr.client_token_id = mmat.MEX_CTOK_NONE
@@ -1478,13 +1550,21 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
 
         local ref_first: u32 = total_trefs
         local ref_cnt: u32 = 0
+        local uv_s1: u8 = 0
+        local uv_s2: u8 = 0
+        local uv_s3: u8 = 0
+        if st.has_uv4 ~= 0 then
+            uv_s1 = 1
+            uv_s2 = 2
+            uv_s3 = 3
+        end
         if (m.flags & MESH_FLAG_HAS_EXTRA) ~= 0 and m.name_off ~= 0 then
             _p = smem.copy((&ex) as *u8, m.name_off as *const u8, sizeof(RegiMeshExtra))
             if ex.tex_rgba ~= 0 and ex.tex_w > 0 and ex.tex_h > 0 then
                 local dst0: *u8 = ((st.mat_trefs_p as usize) + (total_trefs as usize) * sizeof(mmat.MexTextureRef)) as *u8
                 local nb0: usize = ((ex.tex_w as usize) * (ex.tex_h as usize)) << 2
                 local scf0: u32 = mmat.MEX_TEX_SLOT_ALBEDO | ((mmat.MEX_TEX_CS_SRGB as u32) << 8) | ((mmat.MEX_TREF_F_REQUIRED as u32) << 16)
-                exp_emit_tex_ref(dst0, ex.tex_rgba, nb0, scf0, 0xFFFFFFFF)
+                exp_emit_tex_ref(dst0, ex.tex_rgba, nb0, scf0, 0xFFFFFFFF, 0)
                 total_trefs += 1
                 ref_cnt += 1
             end
@@ -1495,7 +1575,7 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
                 local dst1: *u8 = ((st.mat_trefs_p as usize) + (total_trefs as usize) * sizeof(mmat.MexTextureRef)) as *u8
                 local nb1: usize = ((w0 as usize) * (h0 as usize)) << 2
                 local scf1: u32 = mmat.MEX_TEX_SLOT_AUX_TSEQ | ((mmat.MEX_TEX_CS_SRGB as u32) << 8) | ((mmat.MEX_TREF_F_REQUIRED as u32) << 16)
-                exp_emit_tex_ref(dst1, p0, nb1, scf1, 0xFFFFFFFF)
+                exp_emit_tex_ref(dst1, p0, nb1, scf1, 0xFFFFFFFF, uv_s1)
                 total_trefs += 1
                 ref_cnt += 1
             end
@@ -1506,7 +1586,7 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
                 local dst2: *u8 = ((st.mat_trefs_p as usize) + (total_trefs as usize) * sizeof(mmat.MexTextureRef)) as *u8
                 local nb2: usize = ((w1 as usize) * (h1 as usize)) << 2
                 local scf2: u32 = mmat.MEX_TEX_SLOT_TINT_MASK | ((mmat.MEX_TEX_CS_LINEAR as u32) << 8) | ((mmat.MEX_TREF_F_REQUIRED as u32) << 16)
-                exp_emit_tex_ref(dst2, p1, nb2, scf2, 0xFF000000)
+                exp_emit_tex_ref(dst2, p1, nb2, scf2, 0xFF000000, uv_s2)
                 total_trefs += 1
                 ref_cnt += 1
             end
@@ -1517,7 +1597,7 @@ function exp_build_mats(st: *ExportState, meshes_ptr: *const u8, mesh_count: u64
                 local dst3: *u8 = ((st.mat_trefs_p as usize) + (total_trefs as usize) * sizeof(mmat.MexTextureRef)) as *u8
                 local nb3: usize = ((w2 as usize) * (h2 as usize)) << 2
                 local scf3: u32 = mmat.MEX_TEX_SLOT_DETAIL_COAT | ((mmat.MEX_TEX_CS_SRGB as u32) << 8)
-                exp_emit_tex_ref(dst3, p2, nb3, scf3, 0xFF808080)
+                exp_emit_tex_ref(dst3, p2, nb3, scf3, 0xFF808080, uv_s3)
                 total_trefs += 1
                 ref_cnt += 1
             end
@@ -1625,6 +1705,14 @@ export function export_mexb(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8)
         return rc
     end
 
+    if st.has_uv4 ~= 0 then
+        rc = exp_build_vextra(&st, meshes_ptr, mesh_count)
+        if rc ~= REGI_OK then
+            free_export_state(&st)
+            return rc
+        end
+    end
+
     rc = exp_build_meshlets(&st, meshes_ptr, mesh_count)
     if rc ~= REGI_OK then
         free_export_state(&st)
@@ -1673,6 +1761,18 @@ export function export_mexb(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8)
     _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
     est_bytes += align16_u64(bs.byte_len) + 16
     sec_cnt += 1
+
+    if st.has_uv4 ~= 0 then
+        bs.kind = mex.MEX_SEC_VEXTRA
+        bs.flags = mex.MEX_SEC_F_GPU_UPLOAD
+        bs.data = st.vextra_p
+        bs.byte_len = st.total_v * 32
+        bs.elem_count = total_v32
+        bs.elem_stride = 32
+        _p = smem.copy(((&secs[0] as usize) + (sec_cnt as usize) * sizeof(mex.MexBuildSection)) as *u8, (&bs) as *const u8, sizeof(mex.MexBuildSection))
+        est_bytes += align16_u64(bs.byte_len) + 16
+        sec_cnt += 1
+    end
 
     if st.is_skinned then
         bs.kind = mex.MEX_SEC_VSKIN
@@ -2174,10 +2274,12 @@ struct ImportExtraArgs
     sec_vattr:  *const mex.MexSectionDesc
     sec_vskin:  *const mex.MexSectionDesc
     sec_skel:   *const mex.MexSectionDesc
+    sec_vextra: *const mex.MexSectionDesc
     vcap:       u64
     vcount:     u32
     jcnt:       u32
     has_vattr:  bool
+    has_vextra: bool
     is_skinned: bool
 end
 
@@ -2192,6 +2294,8 @@ function imp_build_mesh_extra(a: *const ImportExtraArgs): i64
     local jcnt: u32 = a.jcnt
     local sec_vskin: *const mex.MexSectionDesc = a.sec_vskin
     local sec_skel: *const mex.MexSectionDesc = a.sec_skel
+    local sec_vextra: *const mex.MexSectionDesc = a.sec_vextra
+    local has_vextra: bool = a.has_vextra
     local _p: *u8 = 0 as *u8
     local uv_bytes: u64 = vcap * 8
     local need_bytes: u64 = 288 + uv_bytes
@@ -2200,6 +2304,11 @@ function imp_build_mesh_extra(a: *const ImportExtraArgs): i64
         rest_bytes = align16_u64(vcap * 12)
         need_bytes += rest_bytes + vcap * 8 + vcap * 16
         need_bytes += (jcnt as u64) * 64 + (jcnt as u64) * 32 + (jcnt as u64) * 128 + (jcnt as u64) * 4
+    end
+    local uv4_bytes: u64 = 0
+    if has_vextra then
+        uv4_bytes = (vcount as u64) * 32
+        need_bytes += uv4_bytes
     end
 
     local ex_sz: usize = 0
@@ -2236,6 +2345,11 @@ function imp_build_mesh_extra(a: *const ImportExtraArgs): i64
         ex.world_mats = cur
         cur += (jcnt as u64) * 128
         ex.joint_map = cur
+        cur += (jcnt as u64) * 4
+    end
+    if has_vextra then
+        ex.uv4_ptr = cur
+        cur += uv4_bytes
     end
 
     _p = smem.copy(ex_p, (&ex) as *const u8, sizeof(RegiMeshExtra))
@@ -2251,6 +2365,10 @@ function imp_build_mesh_extra(a: *const ImportExtraArgs): i64
             uv_v_dst[vi] = f16_to_f32((va.uv0_f16x2 >> 16) as u16)
             vi += 1
         end
+    end
+
+    if has_vextra then
+        _p = smem.copy(ex.uv4_ptr as *u8, ((data as usize) + (sec_vextra.byte_off as usize)) as *const u8, (vcount as usize) * 32)
     end
 
     if is_skinned then
@@ -2378,6 +2496,7 @@ export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
     local sec_vchunks: mex.MexSectionDesc
     local sec_vpos:    mex.MexSectionDesc
     local sec_vattr:   mex.MexSectionDesc
+    local sec_vextra:  mex.MexSectionDesc
     local sec_vskin:   mex.MexSectionDesc
     local sec_mverts:  mex.MexSectionDesc
     local sec_mtris:   mex.MexSectionDesc
@@ -2388,6 +2507,7 @@ export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
     local has_vchunks: bool = mex.mex_find_section(data, len, mex.MEX_SEC_VCHUNKS, &sec_vchunks) == mex.MEX_OK
     local has_vpos:    bool = mex.mex_find_section(data, len, mex.MEX_SEC_VPOS, &sec_vpos) == mex.MEX_OK
     local has_vattr:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_VATTR, &sec_vattr) == mex.MEX_OK
+    local has_vextra:  bool = mex.mex_find_section(data, len, mex.MEX_SEC_VEXTRA, &sec_vextra) == mex.MEX_OK
     local has_vskin:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_VSKIN, &sec_vskin) == mex.MEX_OK
     local has_mverts:  bool = mex.mex_find_section(data, len, mex.MEX_SEC_MVERTS, &sec_mverts) == mex.MEX_OK
     local has_mtris:   bool = mex.mex_find_section(data, len, mex.MEX_SEC_MTRIS, &sec_mtris) == mex.MEX_OK
@@ -2396,6 +2516,11 @@ export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
     local has_skel:    bool = mex.mex_find_section(data, len, mex.MEX_SEC_SKEL, &sec_skel) == mex.MEX_OK
 
     local vcount: u32 = hdr.vertex_count
+    if has_vextra then
+        if sec_vextra.elem_stride ~= 32 or sec_vextra.elem_count ~= vcount or sec_vextra.byte_len < (vcount as u64) * 32 or (sec_vextra.byte_off + sec_vextra.byte_len) > (len as u64) then
+            has_vextra = false
+        end
+    end
     local tcount64: u64 = 0
     local has_meshlets: bool = has_mdesc and has_mverts and has_mtris
 
@@ -2568,17 +2693,19 @@ export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
     end
     local is_skinned: bool = (jcnt > 0) and (vcount > 0)
 
-    if (has_vattr or is_skinned) and vcount > 0 then
+    if (has_vattr or is_skinned or has_vextra) and vcount > 0 then
         local ea: ImportExtraArgs
         ea.data = data
         ea.em = &em
         ea.sec_vattr = &sec_vattr
         ea.sec_vskin = &sec_vskin
         ea.sec_skel = &sec_skel
+        ea.sec_vextra = &sec_vextra
         ea.vcap = vcap
         ea.vcount = vcount
         ea.jcnt = jcnt
         ea.has_vattr = has_vattr
+        ea.has_vextra = has_vextra
         ea.is_skinned = is_skinned
         local ex_rc: i64 = imp_build_mesh_extra(&ea)
         if ex_rc ~= REGI_OK then

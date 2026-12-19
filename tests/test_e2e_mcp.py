@@ -1419,6 +1419,85 @@ def main() -> None:
     )
     assert open(f"{ws_m8}/zone_bundle.roundtrip.spk", "rb").read() == spk_bytes
 
+    # 13. Regigigas #5: Native multi-UV TEXCOORD_0..3 -> MEX_SEC_VEXTRA + >64-mesh uncapped CLI/MCP export
+    ws_uv4 = f"{WS}/uv4_uncapped"
+    os.makedirs(ws_uv4, exist_ok=True)
+    uv4_pos = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    uv4_c0 = struct.pack("<6f", 0.1, 0.2, 0.3, 0.4, 0.5, 0.6)
+    uv4_c1 = struct.pack("<6f", 1.1, 1.2, 1.3, 1.4, 1.5, 1.6)
+    uv4_c2 = struct.pack("<6f", 2.1, 2.2, 2.3, 2.4, 2.5, 2.6)
+    uv4_c3 = struct.pack("<6f", 3.1, 3.2, 3.3, 3.4, 3.5, 3.6)
+    uv4_idx = struct.pack("<3HH", 0, 1, 2, 0)
+    uv4_bin = uv4_pos + uv4_c0 + uv4_c1 + uv4_c2 + uv4_c3 + uv4_idx
+    uv4_gltf = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(uv4_bin)}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+            {"buffer": 0, "byteOffset": 36, "byteLength": 24},
+            {"buffer": 0, "byteOffset": 60, "byteLength": 24},
+            {"buffer": 0, "byteOffset": 84, "byteLength": 24},
+            {"buffer": 0, "byteOffset": 108, "byteLength": 24},
+            {"buffer": 0, "byteOffset": 132, "byteLength": 6},
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+            {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2"},
+            {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2"},
+            {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC2"},
+            {"bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC2"},
+            {"bufferView": 5, "componentType": 5123, "count": 3, "type": "SCALAR"},
+        ],
+        "meshes": [
+            {
+                "primitives": [
+                    {
+                        "attributes": {
+                            "POSITION": 0,
+                            "TEXCOORD_0": 1,
+                            "TEXCOORD_1": 2,
+                            "TEXCOORD_2": 3,
+                            "TEXCOORD_3": 4,
+                        },
+                        "indices": 5,
+                    }
+                ]
+            }
+        ],
+    }
+    uv4_jb = json.dumps(uv4_gltf, separators=(",", ":")).encode("utf-8")
+    uv4_jb += b" " * ((4 - len(uv4_jb) % 4) % 4)
+    uv4_bb = uv4_bin + b"\x00" * ((4 - len(uv4_bin) % 4) % 4)
+    uv4_hdr = struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(uv4_jb) + 8 + len(uv4_bb))
+    open(f"{ws_uv4}/uv4.glb", "wb").write(
+        uv4_hdr + struct.pack("<I4s", len(uv4_jb), b"JSON") + uv4_jb + struct.pack("<I4s", len(uv4_bb), b"BIN\x00") + uv4_bb
+    )
+    script_80 = "units m\n" + "\n".join(f'M{i}=load("uv4.glb")' for i in range(80)) + "\n"
+    open(f"{ws_uv4}/scene80.regi", "w").write(script_80)
+    subprocess.run(
+        [REGI, "eval", "scene80.regi", "--out", "scene80.mexb"],
+        cwd=ws_uv4,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    mex80 = open(f"{ws_uv4}/scene80.mexb", "rb").read()
+    assert mex80[:4] == b"MEX1"
+    sec_cnt80 = struct.unpack_from("<H", mex80, 12)[0]
+    sec_off80 = struct.unpack_from("<Q", mex80, 40)[0]
+    vc80, mc80 = struct.unpack_from("<II", mex80, 96)
+    assert vc80 == 240 and mc80 == 80, f"80-mesh export truncated: vc={vc80} mc={mc80}"
+    vextra80 = None
+    for si in range(sec_cnt80):
+        sk, sf, bo, bl, ec, es = struct.unpack_from("<IIQQII", mex80, sec_off80 + si * 32)
+        if sk == 4:
+            vextra80 = (sf, bo, bl, ec, es)
+            break
+    assert vextra80 is not None and vextra80[3] == 240 and vextra80[4] == 32, vextra80
+    first_row = struct.unpack_from("<8f", mex80, vextra80[1])
+    for got, want in zip(first_row, (0.1, 0.2, 1.1, 1.2, 2.1, 2.2, 3.1, 3.2)):
+        assert abs(got - want) < 1e-6, f"VEXTRA mismatch: {first_row}"
+
     print(
         f"PASS: test_e2e_mcp ({os.path.getsize(REGI)} B binary; CLI bevel+CSG+4-view PNG in {cli_ms:.1f}ms; "
         f"M5-M9 sculpt+IK+cloth+drawing+Comp/Seq+OTIO+.blend504+.usda+.exr+.qoi+.hdr+.step WT=ok; "
