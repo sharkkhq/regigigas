@@ -243,7 +243,7 @@ contract render_png
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
-	stack_max 9728
+	stack_max 9824
 	stack_net 0
 end
 
@@ -4204,7 +4204,7 @@ _pt_render_png_core:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], ov_p: u64, out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64, cerr: u64, re_tm: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u8[80], aov: u8[64], pscr: u8[16], cimg: u8[32], stl: u8[48], strips: u8[192], lcfg: u8[24], ov_p: u64, out_p: u64, out_c: u64, w: u64, h: u64, spp: u64, rgba_p: u64, y: u64, x: u64, s: u64, idx: u64, cerr: u64, re_tm: u64), align 16
 			let sc @ abi.s0, cfg @ abi.s1, wbase @ abi.s2, k @ abi.s3
 			sc = a0
 			cfg = a1
@@ -4288,37 +4288,65 @@ _pt_render_png_core:
 					mem64[stack + frame.re_tm] = t0
 				end
 
-				// ---- Optional Energy-Conserving HDR Bloom (PT_FLAG_BLOOM) before tonemap ----
+				// ---- Optional Energy-Conserving HDR Bloom + Optical Lens before tonemap ----
 				t0 = mem64[cfg + PtConfig.comp_flags]
-				t0 &= PT_FLAG_BLOOM
+				t0 &= (PT_FLAG_BLOOM | PT_FLAG_LENS)
 				if t0 ~= 0 then
-					addr_stack @t1, frame.acc
-					a0 = mem64[t1 + PtAccum.beauty_ptr]
-					a1 = mem64[stack + frame.w]
-					a2 = mem64[stack + frame.h]
-					movi @a3, 0x3FC70A3D70A3D70A        // strength = 0.18
-					movi @a4, rc.F64_ONE                // threshold = 1.0
-					invoke pt_sh.hdr_bloom_apply
-					if r0 ~= 0 then
-						movi @t0, -1
-						if r0 == t0 then
-							t0 = abi0.REGI_ERR_OOM
-						else
-							t0 = abi0.REGI_ERR_INVAL
-						end
-						mem64[stack + frame.cerr] = t0
-					else
-						t0 = 1
-						mem64[stack + frame.re_tm] = t0
-					end
-				end
-
-				// ---- Optional HDR Optical Lens (PT_FLAG_LENS: vignette + CA + grain) before tonemap ----
-				t0 = mem64[stack + frame.cerr]
-				if t0 == abi0.REGI_OK then
-					t0 = mem64[cfg + PtConfig.comp_flags]
+					t1 = t0
+					t1 &= PT_FLAG_BLOOM
 					t0 &= PT_FLAG_LENS
-					if t0 ~= 0 then
+					if t1 ~= 0 then
+						if t0 ~= 0 then
+							// Combined single-team bloom+lens pass (saves one spawn/join)
+							addr_stack @t0, frame.lcfg
+							movi @t1, 0x3FD0000000000000        // lens strength = 0.25
+							mem64[t0 + 0] = t1
+							t1 = mem64[cfg + PtConfig.cam_tan_half]
+							mem64[t0 + 8] = t1
+							t1 = mem64[cfg + PtConfig.seed]
+							mem64[t0 + 16] = t1
+							addr_stack @t1, frame.acc
+							a0 = mem64[t1 + PtAccum.beauty_ptr]
+							a1 = mem64[stack + frame.w]
+							a2 = mem64[stack + frame.h]
+							movi @a3, 0x3FC70A3D70A3D70A        // bloom strength = 0.18
+							movi @a4, rc.F64_ONE                // bloom threshold = 1.0
+							addr_stack @a5, frame.lcfg
+							invoke pt_sh.hdr_bloom_lens_apply
+							if r0 ~= 0 then
+								movi @t0, -1
+								if r0 == t0 then
+									t0 = abi0.REGI_ERR_OOM
+								else
+									t0 = abi0.REGI_ERR_INVAL
+								end
+								mem64[stack + frame.cerr] = t0
+							else
+								t0 = 1
+								mem64[stack + frame.re_tm] = t0
+							end
+						else
+							addr_stack @t1, frame.acc
+							a0 = mem64[t1 + PtAccum.beauty_ptr]
+							a1 = mem64[stack + frame.w]
+							a2 = mem64[stack + frame.h]
+							movi @a3, 0x3FC70A3D70A3D70A        // strength = 0.18
+							movi @a4, rc.F64_ONE                // threshold = 1.0
+							invoke pt_sh.hdr_bloom_apply
+							if r0 ~= 0 then
+								movi @t0, -1
+								if r0 == t0 then
+									t0 = abi0.REGI_ERR_OOM
+								else
+									t0 = abi0.REGI_ERR_INVAL
+								end
+								mem64[stack + frame.cerr] = t0
+							else
+								t0 = 1
+								mem64[stack + frame.re_tm] = t0
+							end
+						end
+					else
 						addr_stack @t1, frame.acc
 						a0 = mem64[t1 + PtAccum.beauty_ptr]
 						a1 = mem64[stack + frame.w]

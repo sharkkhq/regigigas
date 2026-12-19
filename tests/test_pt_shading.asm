@@ -13,6 +13,10 @@ import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/math_f64_bits.asm" as fb
 import "std/gfx/noise.asm" as noise
+import "std/os/sync_linux.asm" as sync
+import "std/os/thread_linux.asm" as thr
+import "std/atomic.asm" as atom
+import "l4_render/path_trace/pt_fast.asm" as pt_fast
 import "l4_render/path_trace/pt_shading.asm" as pt
 
 ehdr:
@@ -4029,6 +4033,99 @@ test_hdr:
 			addr_stack @a0, frame.rc
 			movi @a2, 645
 			invoke record_fail
+			// MT 128x128 right-quadrant impulse bloom parity & energy conservation (exercises n_workers > 1!)
+			// HDR beauty buffer is f32[3 * w * h] = 128 * 128 * 12 = 196608 bytes
+			movi @a0, 196608
+			invoke vm.alloc_rw
+			if r0 == 0 then
+				addr_stack @a0, frame.rc
+				movi @a1, 1
+				movi @a2, 646
+				invoke record_fail
+			else
+				mem64[stack + frame.v1] = r0    // mt_buf ptr
+				// Set single impulse at (x=96, y=80) -> idx = 80*128 + 96 = 10336 -> byte off = 124032
+				t0 = r0
+				movi @t1, 124032
+				t0 += t1
+				movi @a1, 0x41200000            // 10.0f
+				mem32[t0 + 0] = a1:32
+				movi @a1, 0x40C00000            // 6.0f
+				mem32[t0 + 4] = a1:32
+				movi @a1, 0x40000000            // 2.0f
+				mem32[t0 + 8] = a1:32
+
+				a0 := r0
+				movi @a1, 128
+				movi @a2, 128
+				movi @a3, 0x3FD0000000000000    // strength = 0.25
+				movi @a4, 0x3FF0000000000000    // threshold = 1.0
+				invoke pt.hdr_bloom_apply
+				a1 := r0
+				addr_stack @a0, frame.rc
+				movi @a2, 647
+				invoke record_fail
+
+				// Check vertical neighbor (x=96, y=82) -> idx = 82*128 + 96 = 10592 -> byte off = 127104 has R > 0.0
+				t0 = mem64[stack + frame.v1]
+				movi @t1, 127104
+				t0 += t1
+				a0 = mem32[t0]
+				invoke fb.from_f32
+				a1 := r0
+				addr_stack @a0, frame.rc
+				a2 = 0                          // 0.0
+				movi @a3, 648
+				invoke assert_reg_gt
+
+				// Check left-half pixel (x=32, y=80) -> idx = 80*128 + 32 = 10272 -> byte off = 123264 has R == 0.0
+				t0 = mem64[stack + frame.v1]
+				movi @t1, 123264
+				t0 += t1
+				a1 = mem32[t0]
+				addr_stack @a0, frame.rc
+				movi @a2, 649
+				invoke record_fail
+
+				// Sum total Red over all 16384 pixels -> must conserve energy (~10.0 within 0.05)
+				t0 = 0
+				mem64[stack + frame.v2] = t0    // sum_r = 0.0
+				mem64[stack + frame.v3] = t0    // idx = 0
+				movi @a3, 16384
+				while t0 <u a3 do
+					t1 = t0
+					t1 <<= 3
+					a2 = t0
+					a2 <<= 2
+					t1 += a2                    // idx * 12
+					a0 = mem64[stack + frame.v1]
+					a0 = mem32[a0 + t1]
+					invoke fb.from_f32
+					a1 := r0
+					a0 = mem64[stack + frame.v2]
+					invoke fb.add
+					mem64[stack + frame.v2] = r0
+					t0 = mem64[stack + frame.v3]
+					t0 += 1
+					mem64[stack + frame.v3] = t0
+					movi @a3, 16384
+				end
+				// assert 9.95 < sum_r < 10.05
+				addr_stack @a0, frame.rc
+				a1 = mem64[stack + frame.v2]
+				movi @a2, 0x4023E66666666666    // 9.95
+				movi @a3, 650
+				invoke assert_reg_gt
+				addr_stack @a0, frame.rc
+				a1 = mem64[stack + frame.v2]
+				movi @a2, 0x402419999999999A    // 10.05
+				movi @a3, 651
+				invoke assert_reg_lt
+
+				a0 = mem64[stack + frame.v1]
+				movi @a1, 196608
+				invoke vm.free
+			end
 			r0 = mem64[stack + frame.rc]
 		end
 		ret
@@ -4039,6 +4136,11 @@ emit linux.text
 emit vm.text
 emit fb.text
 emit noise.text
+emit atom.text
+emit sync.text
+emit thr.text
+emit thr.ext_text
+emit pt_fast.text
 emit pt.text
 
 align 0x1000

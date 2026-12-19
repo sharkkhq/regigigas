@@ -24224,435 +24224,153 @@ pt_fast_trace_strip:
 			if g0 == 0 then
 				goto .pf_sky_flat
 			end
-			g0 = mem64[sbase + 424]
-			movi @g1, 0x3FE0000000000000
-			g0 = f64_mul(g0, g1)
-			g0 = f64_add(g0, g1)
-			movi @g1, 0x0000000000000000
-			g0 = f64_max(g0, g1)
-			movi @g1, 0x3FF0000000000000
-			g0 = f64_min(g0, g1)
-			mem64[sbase + 3496] = g0
 			if_arch x86_64
-				movsd xmm0, qword [@sbase + 4320]
-				movsd qword [@sbase + 3504], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #4320]
-				str d0, [@sbase, #3504]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3496]
-				mulsd xmm0, qword [@sbase + 4160]
-				movsd qword [@sbase + 3528], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3496]
-				ldr d1, [@sbase, #4160]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3528]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3504]
-				addsd xmm0, qword [@sbase + 3528]
-				movsd qword [@sbase + 3504], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3504]
-				ldr d1, [@sbase, #3528]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3504]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 4328]
-				movsd qword [@sbase + 3512], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #4328]
-				str d0, [@sbase, #3512]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3496]
-				mulsd xmm0, qword [@sbase + 4336]
-				movsd qword [@sbase + 3528], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3496]
-				ldr d1, [@sbase, #4336]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3528]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3512]
-				addsd xmm0, qword [@sbase + 3528]
-				movsd qword [@sbase + 3512], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3512]
-				ldr d1, [@sbase, #3528]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3512]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 4344]
-				movsd qword [@sbase + 3520], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #4344]
-				str d0, [@sbase, #3520]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3496]
-				mulsd xmm0, qword [@sbase + 4328]
-				movsd qword [@sbase + 3528], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3496]
-				ldr d1, [@sbase, #4328]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3528]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3520]
-				addsd xmm0, qword [@sbase + 3528]
-				movsd qword [@sbase + 3520], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3520]
-				ldr d1, [@sbase, #3528]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3520]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 408]
-				movsd xmm1, qword [@sbase + 288]
-				mulsd xmm0, xmm1
-				movsd xmm2, qword [@sbase + 416]
-				movsd xmm3, qword [@sbase + 296]
-				mulsd xmm2, xmm3
-				addsd xmm0, xmm2
-				movsd xmm2, qword [@sbase + 424]
-				movsd xmm3, qword [@sbase + 304]
-				mulsd xmm2, xmm3
-				addsd xmm0, xmm2
-				movsd qword [@sbase + 3528], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #408]
-				ldr d1, [@sbase, #288]
-				fmul d0, d0, d1
-				ldr d2, [@sbase, #416]
-				ldr d3, [@sbase, #296]
-				fmul d2, d2, d3
-				fadd d0, d0, d2
-				ldr d2, [@sbase, #424]
-				ldr d3, [@sbase, #304]
-				fmul d2, d2, d3
-				fadd d0, d0, d2
-				str d0, [@sbase, #3528]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3528]
+				movsd xmm0, qword [@sbase + 424]
+				mulsd xmm0, qword [@sbase + 4120]
+				addsd xmm0, qword [@sbase + 4120]
 				maxsd xmm0, qword [@sbase + 4144]
-				movsd qword [@sbase + 3528], xmm0
+				minsd xmm0, qword [@sbase + 4152]
+				movsd xmm1, qword [@sbase + 4160]
+				mulsd xmm1, xmm0
+				addsd xmm1, qword [@sbase + 4320]
+				movsd xmm2, qword [@sbase + 4336]
+				mulsd xmm2, xmm0
+				addsd xmm2, qword [@sbase + 4328]
+				movsd xmm3, qword [@sbase + 4328]
+				mulsd xmm3, xmm0
+				addsd xmm3, qword [@sbase + 4344]
+				movsd xmm0, qword [@sbase + 408]
+				mulsd xmm0, qword [@sbase + 288]
+				movsd xmm4, qword [@sbase + 416]
+				mulsd xmm4, qword [@sbase + 296]
+				addsd xmm0, xmm4
+				movsd xmm4, qword [@sbase + 424]
+				mulsd xmm4, qword [@sbase + 304]
+				addsd xmm0, xmm4
+				maxsd xmm0, qword [@sbase + 4144]
+				movsd xmm4, xmm0
+				mulsd xmm4, xmm0
+				movsd xmm5, xmm4
+				addsd xmm5, qword [@sbase + 4152]
+				mulsd xmm5, qword [@sbase + 4352]
+				movsd xmm6, qword [@sbase + 4360]
+				mulsd xmm6, xmm0
+				movsd xmm7, qword [@sbase + 4368]
+				subsd xmm7, xmm6
+				maxsd xmm7, qword [@sbase + 4176]
+				movsd xmm6, xmm7
+				sqrtsd xmm6, xmm6
+				mulsd xmm7, xmm6
+				movsd xmm6, qword [@sbase + 4376]
+				divsd xmm6, xmm7
+				mulsd xmm6, qword [@sbase + 4216]
+				movsd xmm7, xmm5
+				mulsd xmm7, qword [@sbase + 4384]
+				addsd xmm7, qword [@sbase + 4152]
+				mulsd xmm4, xmm4
+				mulsd xmm1, xmm7
+				movsd xmm8, xmm6
+				mulsd xmm8, qword [@sbase + 4392]
+				addsd xmm1, xmm8
+				movsd xmm8, xmm4
+				mulsd xmm8, qword [@sbase + 4400]
+				addsd xmm1, xmm8
+				movsd qword [@sbase + 3448], xmm1
+				mulsd xmm2, xmm7
+				movsd xmm8, xmm6
+				mulsd xmm8, qword [@sbase + 4408]
+				addsd xmm2, xmm8
+				movsd xmm8, xmm4
+				mulsd xmm8, qword [@sbase + 4416]
+				addsd xmm2, xmm8
+				movsd qword [@sbase + 3456], xmm2
+				mulsd xmm3, xmm7
+				movsd xmm8, xmm6
+				mulsd xmm8, qword [@sbase + 4424]
+				addsd xmm3, xmm8
+				movsd xmm8, xmm4
+				mulsd xmm8, qword [@sbase + 4432]
+				addsd xmm3, xmm8
+				movsd qword [@sbase + 3464], xmm3
 			elseif_arch aarch64
-				ldr d0, [@sbase, #3528]
-				ldr d1, [@sbase, #4144]
-				fmax d0, d0, d1
-				str d0, [@sbase, #3528]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3528]
-				mulsd xmm0, qword [@sbase + 3528]
-				movsd qword [@sbase + 3560], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3528]
-				ldr d1, [@sbase, #3528]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3560]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3560]
-				addsd xmm0, qword [@sbase + 4152]
-				movsd qword [@sbase + 3560], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3560]
-				ldr d1, [@sbase, #4152]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3560]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3560]
-				mulsd xmm0, qword [@sbase + 4352]
-				movsd qword [@sbase + 3560], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3560]
-				ldr d1, [@sbase, #4352]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3560]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3528]
-				mulsd xmm0, qword [@sbase + 4360]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3528]
-				ldr d1, [@sbase, #4360]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 4368]
-				movsd qword [@sbase + 3544], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #4368]
-				str d0, [@sbase, #3544]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3544]
-				subsd xmm0, qword [@sbase + 3536]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3544]
-				ldr d1, [@sbase, #3536]
-				fsub d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3536]
-				maxsd xmm0, qword [@sbase + 4176]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3536]
-				ldr d1, [@sbase, #4176]
-				fmax d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3536]
-				sqrtsd xmm0, xmm0
-				movsd qword [@sbase + 3544], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3536]
-				fsqrt d0, d0
-				str d0, [@sbase, #3544]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3536]
-				mulsd xmm0, qword [@sbase + 3544]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3536]
-				ldr d1, [@sbase, #3544]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 4376]
-				movsd qword [@sbase + 3544], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #4376]
-				str d0, [@sbase, #3544]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3544]
-				divsd xmm0, qword [@sbase + 3536]
-				movsd qword [@sbase + 3568], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3544]
-				ldr d1, [@sbase, #3536]
-				fdiv d0, d0, d1
-				str d0, [@sbase, #3568]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3568]
-				mulsd xmm0, qword [@sbase + 4216]
-				movsd qword [@sbase + 3568], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3568]
-				ldr d1, [@sbase, #4216]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3568]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3528]
-				mulsd xmm0, qword [@sbase + 3528]
-				movsd qword [@sbase + 3576], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3528]
-				ldr d1, [@sbase, #3528]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3576]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3576]
-				mulsd xmm0, qword [@sbase + 3576]
-				movsd qword [@sbase + 3576], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3576]
-				ldr d1, [@sbase, #3576]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3576]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3560]
-				mulsd xmm0, qword [@sbase + 4384]
-				movsd qword [@sbase + 3584], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3560]
-				ldr d1, [@sbase, #4384]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3584]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3584]
-				addsd xmm0, qword [@sbase + 4152]
-				movsd qword [@sbase + 3584], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3584]
-				ldr d1, [@sbase, #4152]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3584]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3504]
-				mulsd xmm0, qword [@sbase + 3584]
-				movsd qword [@sbase + 3504], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3504]
-				ldr d1, [@sbase, #3584]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3504]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3568]
-				mulsd xmm0, qword [@sbase + 4392]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3568]
-				ldr d1, [@sbase, #4392]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3504]
-				addsd xmm0, qword [@sbase + 3536]
-				movsd qword [@sbase + 3504], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3504]
-				ldr d1, [@sbase, #3536]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3504]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3576]
-				mulsd xmm0, qword [@sbase + 4400]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3576]
-				ldr d1, [@sbase, #4400]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3504]
-				addsd xmm0, qword [@sbase + 3536]
-				movsd qword [@sbase + 3448], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3504]
-				ldr d1, [@sbase, #3536]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3448]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3512]
-				mulsd xmm0, qword [@sbase + 3584]
-				movsd qword [@sbase + 3512], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3512]
-				ldr d1, [@sbase, #3584]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3512]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3568]
-				mulsd xmm0, qword [@sbase + 4408]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3568]
-				ldr d1, [@sbase, #4408]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3512]
-				addsd xmm0, qword [@sbase + 3536]
-				movsd qword [@sbase + 3512], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3512]
-				ldr d1, [@sbase, #3536]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3512]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3576]
-				mulsd xmm0, qword [@sbase + 4416]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3576]
-				ldr d1, [@sbase, #4416]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3512]
-				addsd xmm0, qword [@sbase + 3536]
-				movsd qword [@sbase + 3456], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3512]
-				ldr d1, [@sbase, #3536]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3456]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3520]
-				mulsd xmm0, qword [@sbase + 3584]
-				movsd qword [@sbase + 3520], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3520]
-				ldr d1, [@sbase, #3584]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3520]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3568]
-				mulsd xmm0, qword [@sbase + 4424]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3568]
-				ldr d1, [@sbase, #4424]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3520]
-				addsd xmm0, qword [@sbase + 3536]
-				movsd qword [@sbase + 3520], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3520]
-				ldr d1, [@sbase, #3536]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3520]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3576]
-				mulsd xmm0, qword [@sbase + 4432]
-				movsd qword [@sbase + 3536], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3576]
-				ldr d1, [@sbase, #4432]
-				fmul d0, d0, d1
-				str d0, [@sbase, #3536]
-			end
-			if_arch x86_64
-				movsd xmm0, qword [@sbase + 3520]
-				addsd xmm0, qword [@sbase + 3536]
-				movsd qword [@sbase + 3464], xmm0
-			elseif_arch aarch64
-				ldr d0, [@sbase, #3520]
-				ldr d1, [@sbase, #3536]
-				fadd d0, d0, d1
-				str d0, [@sbase, #3464]
+				ldr d0, [@sbase, #424]
+				ldr d4, [@sbase, #4120]
+				fmul d0, d0, d4
+				fadd d0, d0, d4
+				ldr d4, [@sbase, #4144]
+				fmax d0, d0, d4
+				ldr d4, [@sbase, #4152]
+				fmin d0, d0, d4
+				ldr d4, [@sbase, #4160]
+				fmul d1, d4, d0
+				ldr d4, [@sbase, #4320]
+				fadd d1, d1, d4
+				ldr d4, [@sbase, #4336]
+				fmul d2, d4, d0
+				ldr d4, [@sbase, #4328]
+				fadd d2, d2, d4
+				fmul d3, d4, d0
+				ldr d4, [@sbase, #4344]
+				fadd d3, d3, d4
+				ldr d0, [@sbase, #408]
+				ldr d4, [@sbase, #288]
+				fmul d0, d0, d4
+				ldr d5, [@sbase, #416]
+				ldr d4, [@sbase, #296]
+				fmul d5, d5, d4
+				fadd d0, d0, d5
+				ldr d5, [@sbase, #424]
+				ldr d4, [@sbase, #304]
+				fmul d5, d5, d4
+				fadd d0, d0, d5
+				ldr d4, [@sbase, #4144]
+				fmax d0, d0, d4
+				fmul d4, d0, d0
+				ldr d5, [@sbase, #4152]
+				fadd d5, d4, d5
+				ldr d7, [@sbase, #4352]
+				fmul d5, d5, d7
+				ldr d7, [@sbase, #4360]
+				fmul d6, d7, d0
+				ldr d7, [@sbase, #4368]
+				fsub d7, d7, d6
+				ldr d6, [@sbase, #4176]
+				fmax d7, d7, d6
+				fsqrt d6, d7
+				fmul d7, d7, d6
+				ldr d6, [@sbase, #4376]
+				fdiv d6, d6, d7
+				ldr d7, [@sbase, #4216]
+				fmul d6, d6, d7
+				ldr d7, [@sbase, #4384]
+				fmul d7, d5, d7
+				ldr d5, [@sbase, #4152]
+				fadd d7, d7, d5
+				fmul d4, d4, d4
+				fmul d1, d1, d7
+				ldr d5, [@sbase, #4392]
+				fmul d0, d6, d5
+				fadd d1, d1, d0
+				ldr d5, [@sbase, #4400]
+				fmul d0, d4, d5
+				fadd d1, d1, d0
+				str d1, [@sbase, #3448]
+				fmul d2, d2, d7
+				ldr d5, [@sbase, #4408]
+				fmul d0, d6, d5
+				fadd d2, d2, d0
+				ldr d5, [@sbase, #4416]
+				fmul d0, d4, d5
+				fadd d2, d2, d0
+				str d2, [@sbase, #3456]
+				fmul d3, d3, d7
+				ldr d5, [@sbase, #4424]
+				fmul d0, d6, d5
+				fadd d3, d3, d0
+				ldr d5, [@sbase, #4432]
+				fmul d0, d4, d5
+				fadd d3, d3, d0
+				str d3, [@sbase, #3464]
 			end
 			goto .pf_sky_apply
 			.pf_sky_flat:
@@ -28206,32 +27924,32 @@ pt_fast_trace_strip:
 
 			t0 := r0
 			mem64[stack + frame.l23] = t0
-			// @loc pt_fast.hydro:17464
+			// @loc pt_fast.hydro:17182
 			r0 := t0
 			.L165:
 		end
 		ret
 	end
 
-// @hydro-local pt_effective_cpus host_cpus u64 pt_fast.hydro 17471 1 0 0 8 7
-// @hydro-local pt_effective_cpus hc u64 pt_fast.hydro 17472 0 0 16 8 2
-// @hydro-local pt_effective_cpus buf [128]u8 pt_fast.hydro 17476 0 0 48 128 2
-// @hydro-local pt_effective_cpus pbuf [24]u8 pt_fast.hydro 17477 0 0 176 24 2
-// @hydro-local pt_effective_cpus path const*u8 pt_fast.hydro 17501 1 0 0 8 6
-// @hydro-local pt_effective_cpus n i64 pt_fast.hydro 17502 0 0 24 8 2
-// @hydro-local pt_effective_cpus nu usize pt_fast.hydro 17562 1 1 0 8 6
-// @hydro-local pt_effective_cpus i usize pt_fast.hydro 17566 1 0 0 8 6
-// @hydro-local pt_effective_cpus c u8 pt_fast.hydro 17568 1 2 0 1 6
-// @hydro-local pt_effective_cpus quota u64 pt_fast.hydro 17578 1 4 0 8 6
-// @hydro-local pt_effective_cpus digits u64 pt_fast.hydro 17579 1 2 0 8 6
-// @hydro-local pt_effective_cpus c u8 pt_fast.hydro 17581 1 3 0 1 6
-// @hydro-local pt_effective_cpus d u64 pt_fast.hydro 17585 1 3 0 8 6
-// @hydro-local pt_effective_cpus c u8 pt_fast.hydro 17597 1 3 0 1 6
-// @hydro-local pt_effective_cpus period u64 pt_fast.hydro 17604 1 3 0 8 6
-// @hydro-local pt_effective_cpus c u8 pt_fast.hydro 17607 0 0 32 1 2
-// @hydro-local pt_effective_cpus d u64 pt_fast.hydro 17611 0 0 40 8 2
-// @hydro-local pt_effective_cpus q_cpus u64 pt_fast.hydro 17622 1 0 0 8 6
-// @loc pt_fast.hydro:17471
+// @hydro-local pt_effective_cpus host_cpus u64 pt_fast.hydro 17189 1 0 0 8 7
+// @hydro-local pt_effective_cpus hc u64 pt_fast.hydro 17190 0 0 16 8 2
+// @hydro-local pt_effective_cpus buf [128]u8 pt_fast.hydro 17194 0 0 48 128 2
+// @hydro-local pt_effective_cpus pbuf [24]u8 pt_fast.hydro 17195 0 0 176 24 2
+// @hydro-local pt_effective_cpus path const*u8 pt_fast.hydro 17219 1 0 0 8 6
+// @hydro-local pt_effective_cpus n i64 pt_fast.hydro 17220 0 0 24 8 2
+// @hydro-local pt_effective_cpus nu usize pt_fast.hydro 17280 1 1 0 8 6
+// @hydro-local pt_effective_cpus i usize pt_fast.hydro 17284 1 0 0 8 6
+// @hydro-local pt_effective_cpus c u8 pt_fast.hydro 17286 1 2 0 1 6
+// @hydro-local pt_effective_cpus quota u64 pt_fast.hydro 17296 1 4 0 8 6
+// @hydro-local pt_effective_cpus digits u64 pt_fast.hydro 17297 1 2 0 8 6
+// @hydro-local pt_effective_cpus c u8 pt_fast.hydro 17299 1 3 0 1 6
+// @hydro-local pt_effective_cpus d u64 pt_fast.hydro 17303 1 3 0 8 6
+// @hydro-local pt_effective_cpus c u8 pt_fast.hydro 17315 1 3 0 1 6
+// @hydro-local pt_effective_cpus period u64 pt_fast.hydro 17322 1 3 0 8 6
+// @hydro-local pt_effective_cpus c u8 pt_fast.hydro 17325 0 0 32 1 2
+// @hydro-local pt_effective_cpus d u64 pt_fast.hydro 17329 0 0 40 8 2
+// @hydro-local pt_effective_cpus q_cpus u64 pt_fast.hydro 17340 1 0 0 8 6
+// @loc pt_fast.hydro:17189
 align 4
 pt_effective_cpus:
 	do
@@ -28241,18 +27959,18 @@ pt_effective_cpus:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l5: u64, l15: u64, l16: u64, l2: u8[128], l3: u8[24]), align 16
 			r_s0 := a0
-			// @loc pt_fast.hydro:17472
+			// @loc pt_fast.hydro:17190
 			t0 := r_s0
 			mem64[stack + frame.l1] = t0
-			// @loc pt_fast.hydro:17473
+			// @loc pt_fast.hydro:17191
 			if t0 <u 1 then
-				// @loc pt_fast.hydro:17474
+				// @loc pt_fast.hydro:17192
 				t0 = 1
 				mem64[stack + frame.l1] = t0
 			end
-			// @loc pt_fast.hydro:17476
-			// @loc pt_fast.hydro:17477
-			// @loc pt_fast.hydro:17478
+			// @loc pt_fast.hydro:17194
+			// @loc pt_fast.hydro:17195
+			// @loc pt_fast.hydro:17196
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -28261,7 +27979,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 47
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17479
+			// @loc pt_fast.hydro:17197
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -28270,7 +27988,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 115
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17480
+			// @loc pt_fast.hydro:17198
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -28279,7 +27997,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 121
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17481
+			// @loc pt_fast.hydro:17199
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -28288,7 +28006,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 115
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17482
+			// @loc pt_fast.hydro:17200
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -28297,7 +28015,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 47
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17483
+			// @loc pt_fast.hydro:17201
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 5
@@ -28306,7 +28024,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 102
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17484
+			// @loc pt_fast.hydro:17202
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 6
@@ -28315,7 +28033,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 115
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17485
+			// @loc pt_fast.hydro:17203
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 7
@@ -28324,7 +28042,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 47
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17486
+			// @loc pt_fast.hydro:17204
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 8
@@ -28333,7 +28051,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 99
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17487
+			// @loc pt_fast.hydro:17205
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 9
@@ -28342,7 +28060,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 103
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17488
+			// @loc pt_fast.hydro:17206
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 10
@@ -28351,7 +28069,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 114
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17489
+			// @loc pt_fast.hydro:17207
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 11
@@ -28360,7 +28078,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 111
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17490
+			// @loc pt_fast.hydro:17208
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 12
@@ -28369,7 +28087,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 117
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17491
+			// @loc pt_fast.hydro:17209
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 13
@@ -28378,7 +28096,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 112
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17492
+			// @loc pt_fast.hydro:17210
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 14
@@ -28387,7 +28105,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 47
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17493
+			// @loc pt_fast.hydro:17211
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 15
@@ -28396,7 +28114,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 99
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17494
+			// @loc pt_fast.hydro:17212
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 16
@@ -28405,7 +28123,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 112
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17495
+			// @loc pt_fast.hydro:17213
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 17
@@ -28414,7 +28132,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 117
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17496
+			// @loc pt_fast.hydro:17214
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 18
@@ -28423,7 +28141,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 46
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17497
+			// @loc pt_fast.hydro:17215
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 19
@@ -28432,7 +28150,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 109
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17498
+			// @loc pt_fast.hydro:17216
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 20
@@ -28441,7 +28159,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 97
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17499
+			// @loc pt_fast.hydro:17217
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 21
@@ -28450,7 +28168,7 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 120
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17500
+			// @loc pt_fast.hydro:17218
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 22
@@ -28459,17 +28177,17 @@ pt_effective_cpus:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc pt_fast.hydro:17501
+			// @loc pt_fast.hydro:17219
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc pt_fast.hydro:17502
+			// @loc pt_fast.hydro:17220
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc pt_fast.hydro:17503
+			// @loc pt_fast.hydro:17221
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -28536,33 +28254,33 @@ pt_effective_cpus:
 
 			t0 := r0
 			mem64[stack + frame.l5] = t0
-			// @loc pt_fast.hydro:17559
+			// @loc pt_fast.hydro:17277
 			if t0 <=s 0 then
-				// @loc pt_fast.hydro:17560
+				// @loc pt_fast.hydro:17278
 				t0 = mem64[stack + frame.l1]
 				r0 := t0
 				goto .L184
 			end
-			// @loc pt_fast.hydro:17562
+			// @loc pt_fast.hydro:17280
 			t0 = mem64[stack + frame.l5]
 			r_s1 := t0
-			// @loc pt_fast.hydro:17563
+			// @loc pt_fast.hydro:17281
 			if r_s1 >u 127 then
-				// @loc pt_fast.hydro:17564
+				// @loc pt_fast.hydro:17282
 				r_s1 = 127
 			end
-			// @loc pt_fast.hydro:17566
+			// @loc pt_fast.hydro:17284
 			r_s0 = 0
-			// @loc pt_fast.hydro:17567
+			// @loc pt_fast.hydro:17285
 			.L185:
 			if r_s0 >=u r_s1 then
 				goto .L186
 			end
-			// @loc pt_fast.hydro:17568
+			// @loc pt_fast.hydro:17286
 			addr_stack @t1, frame.l2
 			t0 = mem8[t1 + r_s0]
 			r_s2 := t0
-			// @loc pt_fast.hydro:17569
+			// @loc pt_fast.hydro:17287
 			if r_s2 == 32 then
 				goto .L188
 			end
@@ -28576,36 +28294,36 @@ pt_effective_cpus:
 				goto .L187
 			end
 			.L188:
-			// @loc pt_fast.hydro:17570
+			// @loc pt_fast.hydro:17288
 			r_s0 += 1
 			goto .L189
 			.L187:
-			// @loc pt_fast.hydro:17572
+			// @loc pt_fast.hydro:17290
 			goto .L186
 			.L189:
 			goto .L185
 			.L186:
-			// @loc pt_fast.hydro:17575
+			// @loc pt_fast.hydro:17293
 			if r_s0 >=u r_s1 then
-				// @loc pt_fast.hydro:17576
+				// @loc pt_fast.hydro:17294
 				t0 = mem64[stack + frame.l1]
 				r0 := t0
 				goto .L184
 			end
-			// @loc pt_fast.hydro:17578
+			// @loc pt_fast.hydro:17296
 			r_s4 = 0
-			// @loc pt_fast.hydro:17579
+			// @loc pt_fast.hydro:17297
 			r_s2 = 0
-			// @loc pt_fast.hydro:17580
+			// @loc pt_fast.hydro:17298
 			.L190:
 			if r_s0 >=u r_s1 then
 				goto .L191
 			end
-			// @loc pt_fast.hydro:17581
+			// @loc pt_fast.hydro:17299
 			addr_stack @t1, frame.l2
 			t0 = mem8[t1 + r_s0]
 			r_s3 := t0
-			// @loc pt_fast.hydro:17582
+			// @loc pt_fast.hydro:17300
 			if r_s3 <u 48 then
 				goto .L193
 			end
@@ -28613,14 +28331,14 @@ pt_effective_cpus:
 				goto .L192
 			end
 			.L193:
-			// @loc pt_fast.hydro:17583
+			// @loc pt_fast.hydro:17301
 			goto .L191
 			.L192:
-			// @loc pt_fast.hydro:17585
+			// @loc pt_fast.hydro:17303
 			t0 := r_s3
 			t0 -= 48
 			r_s3 := t0
-			// @loc pt_fast.hydro:17586
+			// @loc pt_fast.hydro:17304
 			movi @t0, 1844674407370955161
 			if r_s4 >u t0 then
 				goto .L195
@@ -28633,40 +28351,40 @@ pt_effective_cpus:
 				goto .L194
 			end
 			.L195:
-			// @loc pt_fast.hydro:17587
+			// @loc pt_fast.hydro:17305
 			t0 = mem64[stack + frame.l1]
 			r0 := t0
 			goto .L184
 			.L194:
-			// @loc pt_fast.hydro:17589
+			// @loc pt_fast.hydro:17307
 			t0 := r_s4
 			t1 = 10
 			t0 *= t1
 			t0 += r_s3
 			r_s4 := t0
-			// @loc pt_fast.hydro:17590
+			// @loc pt_fast.hydro:17308
 			r_s2 += 1
-			// @loc pt_fast.hydro:17591
+			// @loc pt_fast.hydro:17309
 			r_s0 += 1
 			goto .L190
 			.L191:
-			// @loc pt_fast.hydro:17593
+			// @loc pt_fast.hydro:17311
 			if r_s2 == 0 then
-				// @loc pt_fast.hydro:17594
+				// @loc pt_fast.hydro:17312
 				t0 = mem64[stack + frame.l1]
 				r0 := t0
 				goto .L184
 			end
-			// @loc pt_fast.hydro:17596
+			// @loc pt_fast.hydro:17314
 			.L196:
 			if r_s0 >=u r_s1 then
 				goto .L197
 			end
-			// @loc pt_fast.hydro:17597
+			// @loc pt_fast.hydro:17315
 			addr_stack @t1, frame.l2
 			t0 = mem8[t1 + r_s0]
 			r_s3 := t0
-			// @loc pt_fast.hydro:17598
+			// @loc pt_fast.hydro:17316
 			if r_s3 == 32 then
 				goto .L199
 			end
@@ -28680,29 +28398,29 @@ pt_effective_cpus:
 				goto .L198
 			end
 			.L199:
-			// @loc pt_fast.hydro:17599
+			// @loc pt_fast.hydro:17317
 			r_s0 += 1
 			goto .L200
 			.L198:
-			// @loc pt_fast.hydro:17601
+			// @loc pt_fast.hydro:17319
 			goto .L197
 			.L200:
 			goto .L196
 			.L197:
-			// @loc pt_fast.hydro:17604
+			// @loc pt_fast.hydro:17322
 			r_s3 = 0
-			// @loc pt_fast.hydro:17605
+			// @loc pt_fast.hydro:17323
 			r_s2 = 0
-			// @loc pt_fast.hydro:17606
+			// @loc pt_fast.hydro:17324
 			.L201:
 			if r_s0 >=u r_s1 then
 				goto .L202
 			end
-			// @loc pt_fast.hydro:17607
+			// @loc pt_fast.hydro:17325
 			addr_stack @t1, frame.l2
 			t0 = mem8[t1 + r_s0]
 			mem64[stack + frame.l15] = t0
-			// @loc pt_fast.hydro:17608
+			// @loc pt_fast.hydro:17326
 			if t0 <u 48 then
 				goto .L204
 			end
@@ -28711,14 +28429,14 @@ pt_effective_cpus:
 				goto .L203
 			end
 			.L204:
-			// @loc pt_fast.hydro:17609
+			// @loc pt_fast.hydro:17327
 			goto .L202
 			.L203:
-			// @loc pt_fast.hydro:17611
+			// @loc pt_fast.hydro:17329
 			t0 = mem64[stack + frame.l15]
 			t0 -= 48
 			mem64[stack + frame.l16] = t0
-			// @loc pt_fast.hydro:17612
+			// @loc pt_fast.hydro:17330
 			movi @t0, 1844674407370955161
 			if r_s3 >u t0 then
 				goto .L206
@@ -28732,25 +28450,25 @@ pt_effective_cpus:
 				goto .L205
 			end
 			.L206:
-			// @loc pt_fast.hydro:17613
+			// @loc pt_fast.hydro:17331
 			t0 = mem64[stack + frame.l1]
 			r0 := t0
 			goto .L184
 			.L205:
-			// @loc pt_fast.hydro:17615
+			// @loc pt_fast.hydro:17333
 			t0 := r_s3
 			t1 = 10
 			t0 *= t1
 			t1 = mem64[stack + frame.l16]
 			t0 += t1
 			r_s3 := t0
-			// @loc pt_fast.hydro:17616
+			// @loc pt_fast.hydro:17334
 			r_s2 += 1
-			// @loc pt_fast.hydro:17617
+			// @loc pt_fast.hydro:17335
 			r_s0 += 1
 			goto .L201
 			.L202:
-			// @loc pt_fast.hydro:17619
+			// @loc pt_fast.hydro:17337
 			if r_s2 == 0 then
 				goto .L208
 			end
@@ -28758,12 +28476,12 @@ pt_effective_cpus:
 				goto .L207
 			end
 			.L208:
-			// @loc pt_fast.hydro:17620
+			// @loc pt_fast.hydro:17338
 			t0 = mem64[stack + frame.l1]
 			r0 := t0
 			goto .L184
 			.L207:
-			// @loc pt_fast.hydro:17622
+			// @loc pt_fast.hydro:17340
 			t0 := r_s4
 			t1 := r_s3
 			if t1 == 0 then
@@ -28779,7 +28497,7 @@ pt_effective_cpus:
 				end
 			end
 			r_s0 := t0
-			// @loc pt_fast.hydro:17623
+			// @loc pt_fast.hydro:17341
 			t0 := r_s4
 			t1 := r_s3
 			if t1 == 0 then
@@ -28796,22 +28514,22 @@ pt_effective_cpus:
 				end
 			end
 			if t0 ~= 0 then
-				// @loc pt_fast.hydro:17624
+				// @loc pt_fast.hydro:17342
 				r_s0 += 1
 			end
-			// @loc pt_fast.hydro:17626
+			// @loc pt_fast.hydro:17344
 			if r_s0 <u 1 then
-				// @loc pt_fast.hydro:17627
+				// @loc pt_fast.hydro:17345
 				r_s0 = 1
 			end
-			// @loc pt_fast.hydro:17629
+			// @loc pt_fast.hydro:17347
 			t0 = mem64[stack + frame.l1]
 			if r_s0 <u t0 then
-				// @loc pt_fast.hydro:17630
+				// @loc pt_fast.hydro:17348
 				r0 := r_s0
 				goto .L184
 			end
-			// @loc pt_fast.hydro:17632
+			// @loc pt_fast.hydro:17350
 			t0 = mem64[stack + frame.l1]
 			r0 := t0
 			.L184:
@@ -28823,7 +28541,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=pt_fast.hydro ver=1.0.0 blake3=bedaa644d02f5c119d916db4c94f4f6a28b5a4a9486385e3e859a1101a584a2a
+// @hydro-input kind=hydro path=pt_fast.hydro ver=1.0.0 blake3=98bbf3003f006cc3559d7bb53e4b7e7264d1cb62471a953dd810063129497e7d
 // @hydro-input kind=asm path=std/math_f64.asm ver=1.0.0 blake3=7ba7e1bf3485eec78f467e8b45172b84264f8a0948fe7a03bac9b788eac79ace
 // @hydro-input kind=asm path=std/math_f64_bits.asm ver=1.0.0 blake3=bff23530d766f4a51b234506f4da27164651d1fa10f144f08b10d567aa2ef7ae
 // @hydro-provenance-end

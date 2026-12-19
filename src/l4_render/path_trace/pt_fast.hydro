@@ -13481,435 +13481,153 @@ region text
             if g0 == 0 then
                 goto .pf_sky_flat
             end
-            g0 = mem64[sbase + 424]
-            movi @g1, 0x3FE0000000000000
-            g0 = f64_mul(g0, g1)
-            g0 = f64_add(g0, g1)
-            movi @g1, 0x0000000000000000
-            g0 = f64_max(g0, g1)
-            movi @g1, 0x3FF0000000000000
-            g0 = f64_min(g0, g1)
-            mem64[sbase + 3496] = g0
             if_arch x86_64
-                movsd xmm0, qword [@sbase + 4320]
-                movsd qword [@sbase + 3504], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #4320]
-                str d0, [@sbase, #3504]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3496]
-                mulsd xmm0, qword [@sbase + 4160]
-                movsd qword [@sbase + 3528], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3496]
-                ldr d1, [@sbase, #4160]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3528]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3504]
-                addsd xmm0, qword [@sbase + 3528]
-                movsd qword [@sbase + 3504], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3504]
-                ldr d1, [@sbase, #3528]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3504]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 4328]
-                movsd qword [@sbase + 3512], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #4328]
-                str d0, [@sbase, #3512]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3496]
-                mulsd xmm0, qword [@sbase + 4336]
-                movsd qword [@sbase + 3528], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3496]
-                ldr d1, [@sbase, #4336]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3528]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3512]
-                addsd xmm0, qword [@sbase + 3528]
-                movsd qword [@sbase + 3512], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3512]
-                ldr d1, [@sbase, #3528]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3512]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 4344]
-                movsd qword [@sbase + 3520], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #4344]
-                str d0, [@sbase, #3520]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3496]
-                mulsd xmm0, qword [@sbase + 4328]
-                movsd qword [@sbase + 3528], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3496]
-                ldr d1, [@sbase, #4328]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3528]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3520]
-                addsd xmm0, qword [@sbase + 3528]
-                movsd qword [@sbase + 3520], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3520]
-                ldr d1, [@sbase, #3528]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3520]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 408]
-                movsd xmm1, qword [@sbase + 288]
-                mulsd xmm0, xmm1
-                movsd xmm2, qword [@sbase + 416]
-                movsd xmm3, qword [@sbase + 296]
-                mulsd xmm2, xmm3
-                addsd xmm0, xmm2
-                movsd xmm2, qword [@sbase + 424]
-                movsd xmm3, qword [@sbase + 304]
-                mulsd xmm2, xmm3
-                addsd xmm0, xmm2
-                movsd qword [@sbase + 3528], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #408]
-                ldr d1, [@sbase, #288]
-                fmul d0, d0, d1
-                ldr d2, [@sbase, #416]
-                ldr d3, [@sbase, #296]
-                fmul d2, d2, d3
-                fadd d0, d0, d2
-                ldr d2, [@sbase, #424]
-                ldr d3, [@sbase, #304]
-                fmul d2, d2, d3
-                fadd d0, d0, d2
-                str d0, [@sbase, #3528]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3528]
+                movsd xmm0, qword [@sbase + 424]
+                mulsd xmm0, qword [@sbase + 4120]
+                addsd xmm0, qword [@sbase + 4120]
                 maxsd xmm0, qword [@sbase + 4144]
-                movsd qword [@sbase + 3528], xmm0
+                minsd xmm0, qword [@sbase + 4152]
+                movsd xmm1, qword [@sbase + 4160]
+                mulsd xmm1, xmm0
+                addsd xmm1, qword [@sbase + 4320]
+                movsd xmm2, qword [@sbase + 4336]
+                mulsd xmm2, xmm0
+                addsd xmm2, qword [@sbase + 4328]
+                movsd xmm3, qword [@sbase + 4328]
+                mulsd xmm3, xmm0
+                addsd xmm3, qword [@sbase + 4344]
+                movsd xmm0, qword [@sbase + 408]
+                mulsd xmm0, qword [@sbase + 288]
+                movsd xmm4, qword [@sbase + 416]
+                mulsd xmm4, qword [@sbase + 296]
+                addsd xmm0, xmm4
+                movsd xmm4, qword [@sbase + 424]
+                mulsd xmm4, qword [@sbase + 304]
+                addsd xmm0, xmm4
+                maxsd xmm0, qword [@sbase + 4144]
+                movsd xmm4, xmm0
+                mulsd xmm4, xmm0
+                movsd xmm5, xmm4
+                addsd xmm5, qword [@sbase + 4152]
+                mulsd xmm5, qword [@sbase + 4352]
+                movsd xmm6, qword [@sbase + 4360]
+                mulsd xmm6, xmm0
+                movsd xmm7, qword [@sbase + 4368]
+                subsd xmm7, xmm6
+                maxsd xmm7, qword [@sbase + 4176]
+                movsd xmm6, xmm7
+                sqrtsd xmm6, xmm6
+                mulsd xmm7, xmm6
+                movsd xmm6, qword [@sbase + 4376]
+                divsd xmm6, xmm7
+                mulsd xmm6, qword [@sbase + 4216]
+                movsd xmm7, xmm5
+                mulsd xmm7, qword [@sbase + 4384]
+                addsd xmm7, qword [@sbase + 4152]
+                mulsd xmm4, xmm4
+                mulsd xmm1, xmm7
+                movsd xmm8, xmm6
+                mulsd xmm8, qword [@sbase + 4392]
+                addsd xmm1, xmm8
+                movsd xmm8, xmm4
+                mulsd xmm8, qword [@sbase + 4400]
+                addsd xmm1, xmm8
+                movsd qword [@sbase + 3448], xmm1
+                mulsd xmm2, xmm7
+                movsd xmm8, xmm6
+                mulsd xmm8, qword [@sbase + 4408]
+                addsd xmm2, xmm8
+                movsd xmm8, xmm4
+                mulsd xmm8, qword [@sbase + 4416]
+                addsd xmm2, xmm8
+                movsd qword [@sbase + 3456], xmm2
+                mulsd xmm3, xmm7
+                movsd xmm8, xmm6
+                mulsd xmm8, qword [@sbase + 4424]
+                addsd xmm3, xmm8
+                movsd xmm8, xmm4
+                mulsd xmm8, qword [@sbase + 4432]
+                addsd xmm3, xmm8
+                movsd qword [@sbase + 3464], xmm3
             elseif_arch aarch64
-                ldr d0, [@sbase, #3528]
-                ldr d1, [@sbase, #4144]
-                fmax d0, d0, d1
-                str d0, [@sbase, #3528]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3528]
-                mulsd xmm0, qword [@sbase + 3528]
-                movsd qword [@sbase + 3560], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3528]
-                ldr d1, [@sbase, #3528]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3560]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3560]
-                addsd xmm0, qword [@sbase + 4152]
-                movsd qword [@sbase + 3560], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3560]
-                ldr d1, [@sbase, #4152]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3560]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3560]
-                mulsd xmm0, qword [@sbase + 4352]
-                movsd qword [@sbase + 3560], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3560]
-                ldr d1, [@sbase, #4352]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3560]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3528]
-                mulsd xmm0, qword [@sbase + 4360]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3528]
-                ldr d1, [@sbase, #4360]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 4368]
-                movsd qword [@sbase + 3544], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #4368]
-                str d0, [@sbase, #3544]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3544]
-                subsd xmm0, qword [@sbase + 3536]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3544]
-                ldr d1, [@sbase, #3536]
-                fsub d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3536]
-                maxsd xmm0, qword [@sbase + 4176]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3536]
-                ldr d1, [@sbase, #4176]
-                fmax d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3536]
-                sqrtsd xmm0, xmm0
-                movsd qword [@sbase + 3544], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3536]
-                fsqrt d0, d0
-                str d0, [@sbase, #3544]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3536]
-                mulsd xmm0, qword [@sbase + 3544]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3536]
-                ldr d1, [@sbase, #3544]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 4376]
-                movsd qword [@sbase + 3544], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #4376]
-                str d0, [@sbase, #3544]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3544]
-                divsd xmm0, qword [@sbase + 3536]
-                movsd qword [@sbase + 3568], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3544]
-                ldr d1, [@sbase, #3536]
-                fdiv d0, d0, d1
-                str d0, [@sbase, #3568]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3568]
-                mulsd xmm0, qword [@sbase + 4216]
-                movsd qword [@sbase + 3568], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3568]
-                ldr d1, [@sbase, #4216]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3568]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3528]
-                mulsd xmm0, qword [@sbase + 3528]
-                movsd qword [@sbase + 3576], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3528]
-                ldr d1, [@sbase, #3528]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3576]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3576]
-                mulsd xmm0, qword [@sbase + 3576]
-                movsd qword [@sbase + 3576], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3576]
-                ldr d1, [@sbase, #3576]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3576]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3560]
-                mulsd xmm0, qword [@sbase + 4384]
-                movsd qword [@sbase + 3584], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3560]
-                ldr d1, [@sbase, #4384]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3584]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3584]
-                addsd xmm0, qword [@sbase + 4152]
-                movsd qword [@sbase + 3584], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3584]
-                ldr d1, [@sbase, #4152]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3584]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3504]
-                mulsd xmm0, qword [@sbase + 3584]
-                movsd qword [@sbase + 3504], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3504]
-                ldr d1, [@sbase, #3584]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3504]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3568]
-                mulsd xmm0, qword [@sbase + 4392]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3568]
-                ldr d1, [@sbase, #4392]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3504]
-                addsd xmm0, qword [@sbase + 3536]
-                movsd qword [@sbase + 3504], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3504]
-                ldr d1, [@sbase, #3536]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3504]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3576]
-                mulsd xmm0, qword [@sbase + 4400]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3576]
-                ldr d1, [@sbase, #4400]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3504]
-                addsd xmm0, qword [@sbase + 3536]
-                movsd qword [@sbase + 3448], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3504]
-                ldr d1, [@sbase, #3536]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3448]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3512]
-                mulsd xmm0, qword [@sbase + 3584]
-                movsd qword [@sbase + 3512], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3512]
-                ldr d1, [@sbase, #3584]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3512]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3568]
-                mulsd xmm0, qword [@sbase + 4408]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3568]
-                ldr d1, [@sbase, #4408]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3512]
-                addsd xmm0, qword [@sbase + 3536]
-                movsd qword [@sbase + 3512], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3512]
-                ldr d1, [@sbase, #3536]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3512]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3576]
-                mulsd xmm0, qword [@sbase + 4416]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3576]
-                ldr d1, [@sbase, #4416]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3512]
-                addsd xmm0, qword [@sbase + 3536]
-                movsd qword [@sbase + 3456], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3512]
-                ldr d1, [@sbase, #3536]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3456]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3520]
-                mulsd xmm0, qword [@sbase + 3584]
-                movsd qword [@sbase + 3520], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3520]
-                ldr d1, [@sbase, #3584]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3520]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3568]
-                mulsd xmm0, qword [@sbase + 4424]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3568]
-                ldr d1, [@sbase, #4424]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3520]
-                addsd xmm0, qword [@sbase + 3536]
-                movsd qword [@sbase + 3520], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3520]
-                ldr d1, [@sbase, #3536]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3520]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3576]
-                mulsd xmm0, qword [@sbase + 4432]
-                movsd qword [@sbase + 3536], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3576]
-                ldr d1, [@sbase, #4432]
-                fmul d0, d0, d1
-                str d0, [@sbase, #3536]
-            end
-            if_arch x86_64
-                movsd xmm0, qword [@sbase + 3520]
-                addsd xmm0, qword [@sbase + 3536]
-                movsd qword [@sbase + 3464], xmm0
-            elseif_arch aarch64
-                ldr d0, [@sbase, #3520]
-                ldr d1, [@sbase, #3536]
-                fadd d0, d0, d1
-                str d0, [@sbase, #3464]
+                ldr d0, [@sbase, #424]
+                ldr d4, [@sbase, #4120]
+                fmul d0, d0, d4
+                fadd d0, d0, d4
+                ldr d4, [@sbase, #4144]
+                fmax d0, d0, d4
+                ldr d4, [@sbase, #4152]
+                fmin d0, d0, d4
+                ldr d4, [@sbase, #4160]
+                fmul d1, d4, d0
+                ldr d4, [@sbase, #4320]
+                fadd d1, d1, d4
+                ldr d4, [@sbase, #4336]
+                fmul d2, d4, d0
+                ldr d4, [@sbase, #4328]
+                fadd d2, d2, d4
+                fmul d3, d4, d0
+                ldr d4, [@sbase, #4344]
+                fadd d3, d3, d4
+                ldr d0, [@sbase, #408]
+                ldr d4, [@sbase, #288]
+                fmul d0, d0, d4
+                ldr d5, [@sbase, #416]
+                ldr d4, [@sbase, #296]
+                fmul d5, d5, d4
+                fadd d0, d0, d5
+                ldr d5, [@sbase, #424]
+                ldr d4, [@sbase, #304]
+                fmul d5, d5, d4
+                fadd d0, d0, d5
+                ldr d4, [@sbase, #4144]
+                fmax d0, d0, d4
+                fmul d4, d0, d0
+                ldr d5, [@sbase, #4152]
+                fadd d5, d4, d5
+                ldr d7, [@sbase, #4352]
+                fmul d5, d5, d7
+                ldr d7, [@sbase, #4360]
+                fmul d6, d7, d0
+                ldr d7, [@sbase, #4368]
+                fsub d7, d7, d6
+                ldr d6, [@sbase, #4176]
+                fmax d7, d7, d6
+                fsqrt d6, d7
+                fmul d7, d7, d6
+                ldr d6, [@sbase, #4376]
+                fdiv d6, d6, d7
+                ldr d7, [@sbase, #4216]
+                fmul d6, d6, d7
+                ldr d7, [@sbase, #4384]
+                fmul d7, d5, d7
+                ldr d5, [@sbase, #4152]
+                fadd d7, d7, d5
+                fmul d4, d4, d4
+                fmul d1, d1, d7
+                ldr d5, [@sbase, #4392]
+                fmul d0, d6, d5
+                fadd d1, d1, d0
+                ldr d5, [@sbase, #4400]
+                fmul d0, d4, d5
+                fadd d1, d1, d0
+                str d1, [@sbase, #3448]
+                fmul d2, d2, d7
+                ldr d5, [@sbase, #4408]
+                fmul d0, d6, d5
+                fadd d2, d2, d0
+                ldr d5, [@sbase, #4416]
+                fmul d0, d4, d5
+                fadd d2, d2, d0
+                str d2, [@sbase, #3456]
+                fmul d3, d3, d7
+                ldr d5, [@sbase, #4424]
+                fmul d0, d6, d5
+                fadd d3, d3, d0
+                ldr d5, [@sbase, #4432]
+                fmul d0, d4, d5
+                fadd d3, d3, d0
+                str d3, [@sbase, #3464]
             end
             goto .pf_sky_apply
             .pf_sky_flat:

@@ -14,6 +14,9 @@ import "std/math_f64_bits.asm" as fb
 import "std/gfx/noise.asm" as noise
 import "std/mem.asm" as smem
 import "std/os/vm.asm" as vm
+import "std/atomic.asm" as atom
+import "std/os/thread_linux.asm" as thr
+import "l4_render/path_trace/pt_fast.asm" as pt_fast
 
 // ============================================================================
 // Public Structs (layout=c, f64 fields stored as u64 bit patterns in emitted asm)
@@ -117,6 +120,63 @@ export const SHADER_STRIPES:  u32 = 9
 export const SHADER_ALPINE:   u32 = 10
 export const SHADER_WINDOWS:  u32 = 11
 export const SHADER_RIPPLE:   u32 = 12
+
+// ---- Multi-threaded HDR post-FX worker structs ----
+struct PtFxJob
+    kind:        u32
+    w:           u32
+    h:           u32
+    n_workers:   u32
+    go:          u32
+    _pad0:       u32
+    barrier:     thr.Barrier
+    ctxs:        *u8
+    hdr:         *f32
+    var:         *const f32
+    a:           *f32
+    b:           *f32
+    src:         *const f32
+    strength_f:  f32
+    threshold_f: f32
+    r1:          u32
+    r2:          u32
+    r3:          u32
+    _pad1:       u32
+    l_st:        f32
+    l_tanf:      f32
+    l_sr:        f32
+    l_sb:        f32
+    l_grain:     f32
+    _pad2:       u32
+    seed0:       i64
+    seed1:       i64
+    seed2:       i64
+end
+
+struct PtFxCtx
+    job:  *PtFxJob
+    wid:  u64
+    s0:   f64
+    s1:   f64
+    s2:   f64
+    s3:   f64
+    s4:   f64
+    s5:   f64
+end
+const assert(sizeof(PtFxCtx) == 64)
+
+export struct PtLensCfg
+    strength:     f64
+    tan_half_fov: f64
+    seed:         u64
+end
+const assert(sizeof(PtLensCfg) == 24)
+const assert(offsetof(PtFxJob, w) == 4)
+const assert(offsetof(PtFxJob, h) == 8)
+const assert(offsetof(PtFxJob, hdr) == 48)
+const assert(offsetof(PtFxJob, a) == 64)
+const assert(offsetof(PtFxJob, b) == 72)
+const assert(offsetof(PtFxJob, src) == 80)
 
 region text
 
@@ -1641,8 +1701,177 @@ region text
     end
 
     // ========================================================================
-    // HDR Optical Post-Processing
+    // HDR Optical Post-Processing (multi-threaded native f32 strip workers)
     // ========================================================================
+
+    function _f32_from_bits(b: u32): f32
+        local tmp: u64 = b as u64
+        local p: *const f32 = (&tmp as *const u8) as *const f32
+        return p.*
+    end
+
+    function _f32_sqrt(x: f32): f32
+        local r: f32 = x
+        asm portable (
+            in(v = x @ abi.arg0),
+            out(o = r @ abi.ret0),
+            clobber(abi.volatile, flags)
+        ) [=[
+            if_arch x86_64
+                movd xmm0, @v:32
+                sqrtss xmm0, xmm0
+                movd @o:32, xmm0
+            elseif_arch aarch64
+                fmov s0, @v:32
+                fsqrt s0, s0
+                fmov @o:32, s0
+            end
+        ]=]
+        return r
+    end
+
+    function _fx_choose_workers(w: u32, h: u32, limit: u32): u32
+        local n64: u64 = (w as u64) * (h as u64)
+        if n64 < 4096 then
+            return 1
+        end
+        local hc: u32 = thr.cpu_count()
+        local c: u64 = pt_fast.pt_effective_cpus(hc as u64)
+        local work_cap: u64 = n64 / 8192
+        if work_cap < 1 then
+            work_cap = 1
+        end
+        local lim: u64 = limit as u64
+        if lim < 1 then
+            lim = 1
+        end
+        if lim > work_cap then
+            lim = work_cap
+        end
+        if c > lim then
+            c = lim
+        end
+        if c < 1 then
+            c = 1
+        end
+        return c as u32
+    end
+
+    function _fx_barrier(jobp: *PtFxJob)
+        local _bw = thr.barrier_wait(&jobp.barrier)
+    end
+
+    function _fx_dispatch(jobp: *PtFxJob)
+        local nw: u32 = jobp.n_workers
+        if nw <= 1 then
+            local ctx: PtFxCtx
+            ctx.job = jobp
+            ctx.wid = 0
+            ctx.s0 = 0.0
+            ctx.s1 = 0.0
+            ctx.s2 = 0.0
+            ctx.s3 = 0.0
+            ctx.s4 = 0.0
+            ctx.s5 = 0.0
+            jobp.n_workers = 1
+            jobp.ctxs = (&ctx) as *u8
+            local _bi = thr.barrier_init(&jobp.barrier, 1)
+            atom.store_release_u32(&jobp.go, 1)
+            _fx_entry((&ctx) as *u8)
+            return
+        end
+        local n_extra: u64 = (nw as u64) - 1
+        local ctid_sz: u64 = ((n_extra << 6) + 4095) & 0xFFFFFFFFFFFFF000
+        local ctx_bytes: u64 = (nw as u64) << 6
+        local stack_off: u64 = ctid_sz + ctx_bytes
+        local slab_sz: u64 = stack_off + (n_extra << 16)
+        local slab: *u8 = vm.alloc_rw(slab_sz as usize)
+        if slab == nil then
+            local ctx2: PtFxCtx
+            ctx2.job = jobp
+            ctx2.wid = 0
+            ctx2.s0 = 0.0
+            ctx2.s1 = 0.0
+            ctx2.s2 = 0.0
+            ctx2.s3 = 0.0
+            ctx2.s4 = 0.0
+            ctx2.s5 = 0.0
+            jobp.n_workers = 1
+            jobp.ctxs = (&ctx2) as *u8
+            local _bi2 = thr.barrier_init(&jobp.barrier, 1)
+            atom.store_release_u32(&jobp.go, 1)
+            _fx_entry((&ctx2) as *u8)
+            return
+        end
+        defer do
+            local _f = vm.free(slab, slab_sz as usize)
+        end
+        local sl_u: u64 = slab as u64
+        jobp.ctxs = (sl_u + ctid_sz) as *u8
+        atom.store_release_u32(&jobp.go, 0)
+        local i: u64 = 0
+        while i < (nw as u64) do
+            local cp: *PtFxCtx = (sl_u + ctid_sz + (i << 6)) as *PtFxCtx
+            cp.job = jobp
+            cp.wid = i
+            cp.s0 = 0.0
+            cp.s1 = 0.0
+            cp.s2 = 0.0
+            cp.s3 = 0.0
+            cp.s4 = 0.0
+            cp.s5 = 0.0
+            i += 1
+        end
+        local spawned: u64 = 0
+        local j: u64 = 0
+        while j < n_extra do
+            local st_top: *u8 = (sl_u + stack_off + ((j + 1) << 16)) as *u8
+            local ctidp: *u32 = (sl_u + (j << 6)) as *u32
+            local arg_u: u64 = sl_u + ctid_sz + ((j + 1) << 6)
+            local rc: i64 = thr.spawn((_fx_entry as *const u8), arg_u, st_top, ctidp)
+            if rc <= 0 then
+                break
+            end
+            spawned += 1
+            j += 1
+        end
+        local active: u32 = (spawned + 1) as u32
+        jobp.n_workers = active
+        local _bi3 = thr.barrier_init(&jobp.barrier, active)
+        atom.store_release_u32(&jobp.go, 1)
+        _fx_entry(jobp.ctxs)
+        local k: u64 = 0
+        while k < spawned do
+            local ctidp2: *u32 = (sl_u + (k << 6)) as *u32
+            local _jr = thr.join(ctidp2)
+            k += 1
+        end
+    end
+
+    function _fx_entry(ctxp: *u8)
+        if ctxp == nil then
+            return
+        end
+        local ctx: *PtFxCtx = ctxp as *PtFxCtx
+        local jobp: *PtFxJob = ctx.job
+        local g: u32 = 0
+        while g == 0 do
+            g = atom.load_acquire_u32(&jobp.go)
+            if g == 0 then
+                atom.spin_hint()
+            end
+        end
+        local kind: u32 = jobp.kind
+        if kind == 0 then
+            _firefly_worker(jobp, ctx)
+        elseif kind == 1 then
+            _bloom_worker(jobp, ctx)
+        elseif kind == 3 then
+            _combined_worker(jobp, ctx)
+        else
+            _lens_worker(jobp, ctx)
+        end
+    end
 
     // var_buf: f32[w*h*3] per-channel variance of the pixel estimate (matching hdr_rgb).
     // Clamps 3x3 isolated fireflies whose luminance standard error exceeds 0.5*luminance.
@@ -1673,92 +1902,135 @@ region text
         if scratch ~= nil then
             src = scratch as *const f32
         end
+        local lim: u32 = h / 4
+        if lim < 1 then
+            lim = 1
+        end
+        local job: PtFxJob
+        job.kind = 0
+        job.w = w
+        job.h = h
+        job.hdr = hdr_rgb
+        job.var = var_buf
+        job.src = src
+        if scratch ~= nil then
+            job.n_workers = _fx_choose_workers(w, h, lim)
+        else
+            job.n_workers = 1
+        end
+        _fx_dispatch(&job)
+    end
 
-        local wy: u32 = h
-        local wx: u32 = w
-        local y: u32 = 0
-        while y < wy do
-            local x: u32 = 0
-            while x < wx do
-                local center: u64 = ((y as u64) * (w as u64) + (x as u64)) * 3
-                local cr: f64 = src[center] as f64
-                local cg: f64 = src[center + 1] as f64
-                local cb: f64 = src[center + 2] as f64
-                if _is_finite(cr) and _is_finite(cg) and _is_finite(cb) then
+    function _firefly_worker(jobp: *PtFxJob, ctxp: *const PtFxCtx)
+        local w: u32 = jobp.w
+        local h: u32 = jobp.h
+        local nw: u32 = jobp.n_workers
+        local wid: u64 = ctxp.wid
+        local y0: u64 = (wid * (h as u64)) / (nw as u64)
+        local y1: u64 = ((wid + 1) * (h as u64)) / (nw as u64)
+        local src: *const f32 = jobp.src
+        local hdr: *f32 = jobp.hdr
+        local varp: *const f32 = jobp.var
+        local wu: u64 = w as u64
+        local hu: u64 = h as u64
+        local wi: i64 = w as i64
+        local hi: i64 = h as i64
+        local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+        local eps: f32 = 1.0e-20
+        local lr: f32 = 0.2126
+        local lg: f32 = 0.7152
+        local lb: f32 = 0.0722
+        local y: u64 = y0
+        while y < y1 do
+            local x: u64 = 0
+            while x < wu do
+                local center: u64 = (y * wu + x) * 3
+                local cr: f32 = src[center]
+                local cg: f32 = src[center + 1]
+                local cb: f32 = src[center + 2]
+                if (cr >= -maxf and cr <= maxf) and (cg >= -maxf and cg <= maxf) and (cb >= -maxf and cb <= maxf) then
                     if cr > 0.0 or cg > 0.0 or cb > 0.0 then
-                        local lum: f64 = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb
+                        local lum: f32 = lr * cr + lg * cg + lb * cb
                         if lum > 0.0 then
-                            // 3x3 neighborhood excluding center (clamped at image edges)
-                            local cnt: f64 = 0.0
-                            local sr: f64 = 0.0
-                            local sg: f64 = 0.0
-                            local sb: f64 = 0.0
-                            local slum: f64 = 0.0
-                            local slum2: f64 = 0.0
-                            local max_lum: f64 = 0.0
+                            local cnt: u32 = 0
+                            local sr: f32 = 0.0
+                            local sg: f32 = 0.0
+                            local sb: f32 = 0.0
+                            local slum: f32 = 0.0
+                            local max_lum: f32 = 0.0
+                            local factor: f32 = 1.5
+                            if varp == nil then factor = 2.0 end
+                            local ok_iso: bool = true
                             local dy: i64 = -1
                             while dy <= 1 do
                                 local yy: i64 = (y as i64) + dy
                                 if yy < 0 then yy = 0 end
-                                if yy >= (h as i64) then yy = (h as i64) - 1 end
+                                if yy >= hi then yy = hi - 1 end
                                 local dx: i64 = -1
                                 while dx <= 1 do
                                     local xx: i64 = (x as i64) + dx
                                     if xx < 0 then xx = 0 end
-                                    if xx >= (w as i64) then xx = (w as i64) - 1 end
+                                    if xx >= wi then xx = wi - 1 end
                                     if dy ~= 0 or dx ~= 0 then
-                                        local idx: u64 = ((yy as u64) * (w as u64) + (xx as u64)) * 3
-                                        local nr: f64 = src[idx] as f64
-                                        local ng: f64 = src[idx + 1] as f64
-                                        local nb: f64 = src[idx + 2] as f64
-                                        if _is_finite(nr) and _is_finite(ng) and _is_finite(nb) then
-                                            local nl: f64 = 0.2126 * nr + 0.7152 * ng + 0.0722 * nb
+                                        local idx: u64 = ((yy as u64) * wu + (xx as u64)) * 3
+                                        local nr: f32 = src[idx]
+                                        local ng: f32 = src[idx + 1]
+                                        local nb: f32 = src[idx + 2]
+                                        if (nr >= -maxf and nr <= maxf) and (ng >= -maxf and ng <= maxf) and (nb >= -maxf and nb <= maxf) then
+                                            local nl: f32 = lr * nr + lg * ng + lb * nb
+                                            if lum <= nl * factor + eps then
+                                                ok_iso = false
+                                                break
+                                            end
                                             sr += nr
                                             sg += ng
                                             sb += nb
                                             slum += nl
-                                            slum2 += nl * nl
-                                            if nl > max_lum then
-                                                max_lum = nl
-                                            end
-                                            cnt += 1.0
+                                            if nl > max_lum then max_lum = nl end
+                                            cnt += 1
                                         end
                                     end
                                     dx += 1
                                 end
+                                if not ok_iso then
+                                    break
+                                end
                                 dy += 1
                             end
-                            if cnt > 0.0 then
-                                local avgl: f64 = slum / cnt
+                            if ok_iso and cnt > 0 then
+                                local avgl: f32 = slum / (cnt as f32)
                                 local should_clamp: bool = false
-                                if var_buf ~= nil then
-                                    local isolated: bool = lum > avgl * 1.5 + 1.0e-20 and lum > max_lum * 1.5 + 1.0e-20
-                                    local vr: f64 = var_buf[center] as f64
-                                    local vg: f64 = var_buf[center + 1] as f64
-                                    local vb: f64 = var_buf[center + 2] as f64
-                                    if not _is_finite(vr) or vr < 0.0 then vr = 0.0 end
-                                    if not _is_finite(vg) or vg < 0.0 then vg = 0.0 end
-                                    if not _is_finite(vb) or vb < 0.0 then vb = 0.0 end
-                                    local vl: f64 = 0.2126 * vr + 0.7152 * vg + 0.0722 * vb
-                                    local se: f64 = _sqrt_nonneg(vl)
-                                    should_clamp = isolated and se > 0.5 * lum
+                                if varp ~= nil then
+                                    local isolated: bool = lum > avgl * 1.5 + eps and lum > max_lum * 1.5 + eps
+                                    if isolated then
+                                        local vr: f32 = varp[center]
+                                        local vg: f32 = varp[center + 1]
+                                        local vb: f32 = varp[center + 2]
+                                        if not (vr >= 0.0) or vr > maxf then vr = 0.0 end
+                                        if not (vg >= 0.0) or vg > maxf then vg = 0.0 end
+                                        if not (vb >= 0.0) or vb > maxf then vb = 0.0 end
+                                        local vl: f32 = lr * vr + lg * vg + lb * vb
+                                        if vl > 0.0 then
+                                            local se: f32 = _f32_sqrt(vl)
+                                            if se > 0.5 * lum then should_clamp = true end
+                                        end
+                                    end
                                 else
-                                    // Without per-pixel variance buffer, reject isolated spikes that exceed both 2.0x max neighbor and 2.5x neighbor mean
-                                    should_clamp = lum > max_lum * 2.0 + 1.0e-20 and lum > avgl * 2.5 + 1.0e-20
+                                    should_clamp = lum > max_lum * 2.0 + eps and lum > avgl * 2.5 + eps
                                 end
                                 if should_clamp then
-                                    local clamped_avgl: f64 = avgl
-                                    if clamped_avgl < 0.0 then clamped_avgl = 0.0 end
-                                    local scale: f64 = clamped_avgl / lum
-                                    local orr: f64 = cr * scale
-                                    local og: f64 = cg * scale
-                                    local ob: f64 = cb * scale
-                                    if not _is_finite(orr) then orr = 0.0 end
-                                    if not _is_finite(og) then og = 0.0 end
-                                    if not _is_finite(ob) then ob = 0.0 end
-                                    hdr_rgb[center] = orr as f32
-                                    hdr_rgb[center + 1] = og as f32
-                                    hdr_rgb[center + 2] = ob as f32
+                                    local cav: f32 = avgl
+                                    if not (cav >= 0.0) then cav = 0.0 end
+                                    local scale: f32 = cav / lum
+                                    local orr: f32 = cr * scale
+                                    local og: f32 = cg * scale
+                                    local ob: f32 = cb * scale
+                                    if not (orr >= -maxf) or orr > maxf then orr = 0.0 end
+                                    if not (og >= -maxf) or og > maxf then og = 0.0 end
+                                    if not (ob >= -maxf) or ob > maxf then ob = 0.0 end
+                                    hdr[center] = orr
+                                    hdr[center + 1] = og
+                                    hdr[center + 2] = ob
                                 end
                             end
                         end
@@ -1770,109 +2042,627 @@ region text
         end
     end
 
-    // Horizontal separable box blur with clamped edges (3-channel interleaved f32).
-    function _box_blur_h(src: *const f32, dst: *f32, w: u32, h: u32, r: u32)
-        local wi: i64 = w as i64
-        local ri: i64 = r as i64
-        local win: f64 = (2.0 * (r as f64) + 1.0)
-        local inv: f64 = 1.0 / win
-        local y: u32 = 0
-        while y < h do
-            local base: u64 = (y as u64) * (w as u64) * 3
-            local sr: f64 = 0.0
-            local sg: f64 = 0.0
-            local sb: f64 = 0.0
-            local k: i64 = -ri
-            while k <= ri do
-                local xi: i64 = k
-                if xi < 0 then xi = 0 end
-                if xi >= wi then xi = wi - 1 end
-                local idx: u64 = base + (xi as u64) * 3
-                sr += src[idx] as f64
-                sg += src[idx + 1] as f64
-                sb += src[idx + 2] as f64
-                k += 1
+    // Horizontal separable box blur of one row with clamped edges (raw-register f32).
+    function _bloom_h_row(jobp: *PtFxJob, y: u32, r: u32)
+        asm portable (
+            in(g0 = jobp @ abi.arg0),
+            in(g1 = y @ abi.arg1),
+            in(g2 = r @ abi.arg2),
+            clobber(abi.volatile, flags)
+        ) [=[
+            let g3 @ abi.arg3
+            let g4 @ abi.t1
+            let g5 @ abi.s0
+            let g6 @ abi.s1
+            let g7 @ abi.s2
+            let g8 @ abi.t0
+            // Load a, b, w; advance row pointers
+            g3 = mem64[g0 + 64]
+            g4 = mem64[g0 + 72]
+            g5 = mem32[g0 + 4]
+            g6 = g1
+            g7 = g5
+            g6 *= g7
+            movi @g7, 12
+            g6 *= g7
+            g3 += g6
+            g4 += g6
+            // inv = 1.0/(2*r+1), zero, maxf
+            g0 = i64_to_f32(g2)
+            movi @g8, 0x7F7FFFFF
+            movi @g7, 0x3F800000
+            if_arch x86_64
+                movd xmm3, @g0:32
+                movd xmm5, @g8:32
+                movd xmm7, @g7:32
+                xorps xmm4, xmm4
+                addss xmm3, xmm3
+                movss xmm6, xmm3
+                addss xmm6, xmm7
+                divss xmm7, xmm6
+                movss xmm3, xmm7
+                xorps xmm0, xmm0
+                xorps xmm1, xmm1
+                xorps xmm2, xmm2
+            elseif_arch aarch64
+                fmov s3, @g0:32
+                fmov s5, @g8:32
+                fmov s7, @g7:32
+                fadd s3, s3, s3
+                fadd s6, s3, s7
+                fdiv s3, s7, s6
+                fmov s4, wzr
+                fmov s0, wzr
+                fmov s1, wzr
+                fmov s2, wzr
             end
+            g8 = g5
+            g8 -= 1                   // w-1
+            // k = -r in g0
+            g0 = 0
+            g0 -= g2
+            .bh_init:
+            if g0 >s g2 then
+                goto .bh_init_done
+            end
+            g6 = g0
+            if g6 <s 0 then
+                g6 = 0
+            end
+            if g6 >s g8 then
+                g6 = g8
+            end
+            g7 = g6
+            movi @g6, 12
+            g7 *= g6
+            g7 += g3
+            if_arch x86_64
+                movss xmm6, dword [@g7]
+                addss xmm0, xmm6
+                movss xmm6, dword [@g7 + 4]
+                addss xmm1, xmm6
+                movss xmm6, dword [@g7 + 8]
+                addss xmm2, xmm6
+            elseif_arch aarch64
+                ldr s6, [@g7]
+                fadd s0, s0, s6
+                ldr s6, [@g7, #4]
+                fadd s1, s1, s6
+                ldr s6, [@g7, #8]
+                fadd s2, s2, s6
+            end
+            g0 += 1
+            goto .bh_init
+            .bh_init_done:
+            // x loop in g1
+            g1 = 0
+            .bh_x:
+            if g1 >=u g5 then
+                goto .bh_done
+            end
+            g6 = g1
+            movi @g7, 12
+            g6 *= g7
+            g7 = g4
+            g7 += g6
+            if_arch x86_64
+                movss xmm6, xmm0
+                mulss xmm6, xmm3
+                maxss xmm6, xmm4
+                minss xmm6, xmm5
+                movss dword [@g7], xmm6
+                movss xmm6, xmm1
+                mulss xmm6, xmm3
+                maxss xmm6, xmm4
+                minss xmm6, xmm5
+                movss dword [@g7 + 4], xmm6
+                movss xmm6, xmm2
+                mulss xmm6, xmm3
+                maxss xmm6, xmm4
+                minss xmm6, xmm5
+                movss dword [@g7 + 8], xmm6
+            elseif_arch aarch64
+                fmul s6, s0, s3
+                fmaxnm s6, s6, s4
+                fminnm s6, s6, s5
+                str s6, [@g7]
+                fmul s6, s1, s3
+                fmaxnm s6, s6, s4
+                fminnm s6, s6, s5
+                str s6, [@g7, #4]
+                fmul s6, s2, s3
+                fmaxnm s6, s6, s4
+                fminnm s6, s6, s5
+                str s6, [@g7, #8]
+            end
+            // xn in g0 -> offset*12 -> ptr_n in g7
+            g0 = g1
+            g0 += g2
+            g0 += 1
+            if g0 >s g8 then
+                g0 = g8
+            end
+            g7 = g0
+            movi @g0, 12
+            g7 *= g0
+            g7 += g3
+            // xo in g0 -> offset*12 -> ptr_o in g6
+            g0 = g1
+            g0 -= g2
+            if g0 <s 0 then
+                g0 = 0
+            end
+            g6 = g0
+            movi @g0, 12
+            g6 *= g0
+            g6 += g3
+            if_arch x86_64
+                movss xmm6, dword [@g7]
+                addss xmm0, xmm6
+                movss xmm6, dword [@g7 + 4]
+                addss xmm1, xmm6
+                movss xmm6, dword [@g7 + 8]
+                addss xmm2, xmm6
+                movss xmm6, dword [@g6]
+                subss xmm0, xmm6
+                movss xmm6, dword [@g6 + 4]
+                subss xmm1, xmm6
+                movss xmm6, dword [@g6 + 8]
+                subss xmm2, xmm6
+            elseif_arch aarch64
+                ldr s6, [@g7]
+                fadd s0, s0, s6
+                ldr s6, [@g7, #4]
+                fadd s1, s1, s6
+                ldr s6, [@g7, #8]
+                fadd s2, s2, s6
+                ldr s6, [@g6]
+                fsub s0, s0, s6
+                ldr s6, [@g6, #4]
+                fsub s1, s1, s6
+                ldr s6, [@g6, #8]
+                fsub s2, s2, s6
+            end
+            g1 += 1
+            goto .bh_x
+            .bh_done:
+        ]=]
+    end
+
+    function _bloom_h_stage(jobp: *PtFxJob, r: u32, y0: u32, y1: u32)
+        local y: u32 = y0
+        while y < y1 do
+            _bloom_h_row(jobp, y, r)
+            y += 1
+        end
+    end
+
+    function _bloom_extract_h1_stage(jobp: *PtFxJob, r: u32, y0: u32, y1: u32, ctxp: *PtFxCtx)
+        local w: u32 = jobp.w
+        local wu: u64 = w as u64
+        local hdr: *const f32 = jobp.hdr
+        local a: *f32 = jobp.a
+        local b: *f32 = jobp.b
+        local thrf: f32 = jobp.threshold_f
+        local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+        local lr: f32 = 0.2126
+        local lg: f32 = 0.7152
+        local lb: f32 = 0.0722
+        local sumr: f64 = 0.0
+        local sumg: f64 = 0.0
+        local sumb: f64 = 0.0
+        local y: u32 = y0
+        while y < y1 do
+            local base: u64 = (y as u64) * wu * 3
             local x: u32 = 0
             while x < w do
                 local idx: u64 = base + (x as u64) * 3
-                local vr: f64 = sr * inv
-                local vg: f64 = sg * inv
-                local vb: f64 = sb * inv
-                if not _is_finite(vr) or vr < 0.0 then vr = 0.0 end
-                if not _is_finite(vg) or vg < 0.0 then vg = 0.0 end
-                if not _is_finite(vb) or vb < 0.0 then vb = 0.0 end
-                dst[idx] = vr as f32
-                dst[idx + 1] = vg as f32
-                dst[idx + 2] = vb as f32
-                local xo: i64 = (x as i64) - ri
-                if xo < 0 then xo = 0 end
-                if xo >= wi then xo = wi - 1 end
-                local xn: i64 = (x as i64) + ri + 1
-                if xn < 0 then xn = 0 end
-                if xn >= wi then xn = wi - 1 end
-                local io: u64 = base + (xo as u64) * 3
-                local inn: u64 = base + (xn as u64) * 3
-                sr += (src[inn] as f64) - (src[io] as f64)
-                sg += (src[inn + 1] as f64) - (src[io + 1] as f64)
-                sb += (src[inn + 2] as f64) - (src[io + 2] as f64)
+                local cr: f32 = hdr[idx]
+                local cg: f32 = hdr[idx + 1]
+                local cb: f32 = hdr[idx + 2]
+                if not (cr >= 0.0) or cr > maxf then cr = 0.0 end
+                if not (cg >= 0.0) or cg > maxf then cg = 0.0 end
+                if not (cb >= 0.0) or cb > maxf then cb = 0.0 end
+                local lum: f32 = lr * cr + lg * cg + lb * cb
+                local er: f32 = 0.0
+                local eg: f32 = 0.0
+                local eb: f32 = 0.0
+                if lum > thrf and lum > 0.0 then
+                    local k: f32 = (lum - thrf) / lum
+                    if k > 1.0 then k = 1.0 end
+                    er = cr * k
+                    eg = cg * k
+                    eb = cb * k
+                end
+                a[idx] = er
+                a[idx + 1] = eg
+                a[idx + 2] = eb
+                sumr += er as f64
+                sumg += eg as f64
+                sumb += eb as f64
+                x += 1
+            end
+            _bloom_h_row(jobp, y, r)
+            y += 1
+        end
+        ctxp.s0 += sumr
+        ctxp.s1 += sumg
+        ctxp.s2 += sumb
+    end
+
+    function _bloom_v_stage(jobp: *PtFxJob, r: u32, xpack: u64, ctxp_u: u64)
+        local sbuf: [4]u64
+        asm portable (
+            in(g0 = jobp @ abi.arg0),
+            in(g1 = r @ abi.arg1),
+            in(g2 = xpack @ abi.arg2),
+            in(g3 = ctxp_u @ abi.arg3),
+            in(sb = (&sbuf[0]) as u64 @ abi.t0),
+            clobber(abi.volatile, flags)
+        ) [=[
+            let g4 @ abi.t1
+            let g5 @ abi.s0
+            let g6 @ abi.s1
+            let g7 @ abi.s2
+            mem64[sb + 8] = g3          // ctx pointer (0 = no accumulate)
+            g4 = g1                     // r
+            g3 = g2                     // xpack
+            g5 = g3
+            g3 >>= 32
+            mem32[sb + 28] = g3:32      // x1 end
+            g5 <<= 32
+            g5 >>= 32                   // x = low 32
+            g6 = mem64[g0 + 64]         // a ptr
+            g7 = mem64[g0 + 72]         // b ptr
+            g2 = mem32[g0 + 4]          // w
+            g3 = mem32[g0 + 8]          // h
+            g0 = g7                     // b_col
+            g1 = g6                     // a_col
+            movi @g7, 12
+            g6 = g5
+            g6 *= g7
+            g0 += g6
+            g1 += g6
+            g2 *= g7                    // row stride
+            g3 -= 1                     // h - 1
+            g7 = i64_to_f32(g4)
+            movi @g6, 0x7F7FFFFF
+            if_arch x86_64
+                movd xmm3, @g7:32
+                movd xmm5, @g6:32
+                movi @g6, 0x3F800000
+                movd xmm7, @g6:32
+                xorps xmm4, xmm4
+                addss xmm3, xmm3
+                movss xmm6, xmm3
+                addss xmm6, xmm7
+                divss xmm7, xmm6
+                movss xmm3, xmm7
+            elseif_arch aarch64
+                fmov s3, @g7:32
+                fmov s5, @g6:32
+                movi @g6, 0x3F800000
+                fmov s7, @g6:32
+                fadd s3, s3, s3
+                fadd s6, s3, s7
+                fdiv s3, s7, s6
+                fmov s4, wzr
+            end
+            .bv_x:
+            g7 = mem32[sb + 28]
+            if g5 >=u g7 then
+                goto .bv_done
+            end
+            g7 = 0
+            mem64[sb + 16] = g7
+            mem32[sb + 24] = g7:32
+            if_arch x86_64
+                xorps xmm0, xmm0
+                xorps xmm1, xmm1
+                xorps xmm2, xmm2
+            elseif_arch aarch64
+                fmov s0, wzr
+                fmov s1, wzr
+                fmov s2, wzr
+            end
+            g6 = 0
+            g6 -= g4
+            .bv_init:
+            if g6 >s g4 then
+                goto .bv_init_done
+            end
+            g7 = g6
+            if g7 <s 0 then
+                g7 = 0
+            end
+            if g7 >s g3 then
+                g7 = g3
+            end
+            g7 *= g2
+            g7 += g0
+            if_arch x86_64
+                movss xmm6, dword [@g7]
+                addss xmm0, xmm6
+                movss xmm6, dword [@g7 + 4]
+                addss xmm1, xmm6
+                movss xmm6, dword [@g7 + 8]
+                addss xmm2, xmm6
+            elseif_arch aarch64
+                ldr s6, [@g7]
+                fadd s0, s0, s6
+                ldr s6, [@g7, #4]
+                fadd s1, s1, s6
+                ldr s6, [@g7, #8]
+                fadd s2, s2, s6
+            end
+            g6 += 1
+            goto .bv_init
+            .bv_init_done:
+            g6 = 0
+            .bv_y:
+            if g6 >u g3 then
+                goto .bv_y_done
+            end
+            // dst ptr = a_col + y*stride in g7
+            g7 = g6
+            g7 *= g2
+            g7 += g1
+            if_arch x86_64
+                movss xmm6, xmm0
+                mulss xmm6, xmm3
+                maxss xmm6, xmm4
+                minss xmm6, xmm5
+                movss dword [@g7], xmm6
+                movss xmm7, dword [@sb + 16]
+                addss xmm7, xmm6
+                movss dword [@sb + 16], xmm7
+                movss xmm6, xmm1
+                mulss xmm6, xmm3
+                maxss xmm6, xmm4
+                minss xmm6, xmm5
+                movss dword [@g7 + 4], xmm6
+                movss xmm7, dword [@sb + 20]
+                addss xmm7, xmm6
+                movss dword [@sb + 20], xmm7
+                movss xmm6, xmm2
+                mulss xmm6, xmm3
+                maxss xmm6, xmm4
+                minss xmm6, xmm5
+                movss dword [@g7 + 8], xmm6
+                movss xmm7, dword [@sb + 24]
+                addss xmm7, xmm6
+                movss dword [@sb + 24], xmm7
+            elseif_arch aarch64
+                fmul s6, s0, s3
+                fmaxnm s6, s6, s4
+                fminnm s6, s6, s5
+                str s6, [@g7]
+                ldr s7, [@sb, #16]
+                fadd s7, s7, s6
+                str s7, [@sb, #16]
+                fmul s6, s1, s3
+                fmaxnm s6, s6, s4
+                fminnm s6, s6, s5
+                str s6, [@g7, #4]
+                ldr s7, [@sb, #20]
+                fadd s7, s7, s6
+                str s7, [@sb, #20]
+                fmul s6, s2, s3
+                fmaxnm s6, s6, s4
+                fminnm s6, s6, s5
+                str s6, [@g7, #8]
+                ldr s7, [@sb, #24]
+                fadd s7, s7, s6
+                str s7, [@sb, #24]
+            end
+            // yn = clamp(y+r+1,0,h-1) -> ptr in g7
+            g7 = g6
+            g7 += g4
+            g7 += 1
+            if g7 >s g3 then
+                g7 = g3
+            end
+            g7 *= g2
+            g7 += g0
+            if_arch x86_64
+                movss xmm6, dword [@g7]
+                addss xmm0, xmm6
+                movss xmm6, dword [@g7 + 4]
+                addss xmm1, xmm6
+                movss xmm6, dword [@g7 + 8]
+                addss xmm2, xmm6
+            elseif_arch aarch64
+                ldr s6, [@g7]
+                fadd s0, s0, s6
+                ldr s6, [@g7, #4]
+                fadd s1, s1, s6
+                ldr s6, [@g7, #8]
+                fadd s2, s2, s6
+            end
+            // yo = clamp(y-r,0,h-1) -> ptr in g7
+            g7 = g6
+            g7 -= g4
+            if g7 <s 0 then
+                g7 = 0
+            end
+            g7 *= g2
+            g7 += g0
+            if_arch x86_64
+                movss xmm6, dword [@g7]
+                subss xmm0, xmm6
+                movss xmm6, dword [@g7 + 4]
+                subss xmm1, xmm6
+                movss xmm6, dword [@g7 + 8]
+                subss xmm2, xmm6
+            elseif_arch aarch64
+                ldr s6, [@g7]
+                fsub s0, s0, s6
+                ldr s6, [@g7, #4]
+                fsub s1, s1, s6
+                ldr s6, [@g7, #8]
+                fsub s2, s2, s6
+            end
+            g6 += 1
+            goto .bv_y
+            .bv_y_done:
+            g7 = mem64[sb + 8]
+            if g7 ~= 0 then
+                if_arch x86_64
+                    movss xmm6, dword [@sb + 16]
+                    cvtss2sd xmm6, xmm6
+                    addsd xmm6, qword [@g7 + 40]
+                    movsd qword [@g7 + 40], xmm6
+                    movss xmm6, dword [@sb + 20]
+                    cvtss2sd xmm6, xmm6
+                    addsd xmm6, qword [@g7 + 48]
+                    movsd qword [@g7 + 48], xmm6
+                    movss xmm6, dword [@sb + 24]
+                    cvtss2sd xmm6, xmm6
+                    addsd xmm6, qword [@g7 + 56]
+                    movsd qword [@g7 + 56], xmm6
+                elseif_arch aarch64
+                    ldr s6, [@sb, #16]
+                    fcvt d6, s6
+                    ldr d7, [@g7, #40]
+                    fadd d7, d7, d6
+                    str d7, [@g7, #40]
+                    ldr s6, [@sb, #20]
+                    fcvt d6, s6
+                    ldr d7, [@g7, #48]
+                    fadd d7, d7, d6
+                    str d7, [@g7, #48]
+                    ldr s6, [@sb, #24]
+                    fcvt d6, s6
+                    ldr d7, [@g7, #56]
+                    fadd d7, d7, d6
+                    str d7, [@g7, #56]
+                end
+            end
+            g0 += 12
+            g1 += 12
+            g5 += 1
+            goto .bv_x
+            .bv_done:
+        ]=]
+    end
+
+    function _bloom_composite_stage(jobp: *PtFxJob, y0: u32, y1: u32, sc_r: f32, sc_g: f32, sc_b: f32)
+        local w: u32 = jobp.w
+        local wu: u64 = w as u64
+        local hdr: *f32 = jobp.hdr
+        local a: *const f32 = jobp.a
+        local thrf: f32 = jobp.threshold_f
+        local sf: f32 = jobp.strength_f
+        local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+        local lr: f32 = 0.2126
+        local lg: f32 = 0.7152
+        local lb: f32 = 0.0722
+        local y: u32 = y0
+        while y < y1 do
+            local base: u64 = (y as u64) * wu * 3
+            local x: u32 = 0
+            while x < w do
+                local idx: u64 = base + (x as u64) * 3
+                local cr: f32 = hdr[idx]
+                local cg: f32 = hdr[idx + 1]
+                local cb: f32 = hdr[idx + 2]
+                if not (cr >= 0.0) or cr > maxf then cr = 0.0 end
+                if not (cg >= 0.0) or cg > maxf then cg = 0.0 end
+                if not (cb >= 0.0) or cb > maxf then cb = 0.0 end
+                local lum: f32 = lr * cr + lg * cg + lb * cb
+                local er: f32 = 0.0
+                local eg: f32 = 0.0
+                local eb: f32 = 0.0
+                if lum > thrf and lum > 0.0 then
+                    local k: f32 = (lum - thrf) / lum
+                    if k > 1.0 then k = 1.0 end
+                    er = cr * k
+                    eg = cg * k
+                    eb = cb * k
+                end
+                local gr: f32 = a[idx] * sc_r
+                local gg: f32 = a[idx + 1] * sc_g
+                local gb: f32 = a[idx + 2] * sc_b
+                local o_r: f32 = cr - sf * er + sf * gr
+                local o_g: f32 = cg - sf * eg + sf * gg
+                local o_b: f32 = cb - sf * eb + sf * gb
+                if not (o_r >= 0.0) then o_r = 0.0 end
+                if not (o_g >= 0.0) then o_g = 0.0 end
+                if not (o_b >= 0.0) then o_b = 0.0 end
+                if o_r > maxf then o_r = maxf end
+                if o_g > maxf then o_g = maxf end
+                if o_b > maxf then o_b = maxf end
+                hdr[idx] = o_r
+                hdr[idx + 1] = o_g
+                hdr[idx + 2] = o_b
                 x += 1
             end
             y += 1
         end
     end
 
-    // Vertical separable box blur with clamped edges (3-channel interleaved f32).
-    function _box_blur_v(src: *const f32, dst: *f32, w: u32, h: u32, r: u32)
-        local hi: i64 = h as i64
-        local ri: i64 = r as i64
-        local win: f64 = (2.0 * (r as f64) + 1.0)
-        local inv: f64 = 1.0 / win
-        local row_stride: u64 = (w as u64) * 3
-        local x: u32 = 0
-        while x < w do
-            local base: u64 = (x as u64) * 3
-            local sr: f64 = 0.0
-            local sg: f64 = 0.0
-            local sb: f64 = 0.0
-            local k: i64 = -ri
-            while k <= ri do
-                local yi: i64 = k
-                if yi < 0 then yi = 0 end
-                if yi >= hi then yi = hi - 1 end
-                local idx: u64 = base + (yi as u64) * row_stride
-                sr += src[idx] as f64
-                sg += src[idx + 1] as f64
-                sb += src[idx + 2] as f64
-                k += 1
-            end
-            local y: u32 = 0
-            while y < h do
-                local idx: u64 = base + (y as u64) * row_stride
-                local vr: f64 = sr * inv
-                local vg: f64 = sg * inv
-                local vb: f64 = sb * inv
-                if not _is_finite(vr) or vr < 0.0 then vr = 0.0 end
-                if not _is_finite(vg) or vg < 0.0 then vg = 0.0 end
-                if not _is_finite(vb) or vb < 0.0 then vb = 0.0 end
-                dst[idx] = vr as f32
-                dst[idx + 1] = vg as f32
-                dst[idx + 2] = vb as f32
-                local yo: i64 = (y as i64) - ri
-                if yo < 0 then yo = 0 end
-                if yo >= hi then yo = hi - 1 end
-                local yn: i64 = (y as i64) + ri + 1
-                if yn < 0 then yn = 0 end
-                if yn >= hi then yn = hi - 1 end
-                local io: u64 = base + (yo as u64) * row_stride
-                local inn: u64 = base + (yn as u64) * row_stride
-                sr += (src[inn] as f64) - (src[io] as f64)
-                sg += (src[inn + 1] as f64) - (src[io + 1] as f64)
-                sb += (src[inn + 2] as f64) - (src[io + 2] as f64)
-                y += 1
-            end
-            x += 1
+    function _bloom_stages(jobp: *PtFxJob, ctxp: *PtFxCtx, y0: u32, y1: u32, x0: u32, x1: u32)
+        local nw: u32 = jobp.n_workers
+        local r1: u32 = jobp.r1
+        local r2: u32 = jobp.r2
+        local r3: u32 = jobp.r3
+        _bloom_extract_h1_stage(jobp, r1, y0, y1, ctxp)
+        _fx_barrier(jobp)
+        local xpack: u64 = (x0 as u64) | ((x1 as u64) << 32)
+        _bloom_v_stage(jobp, r1, xpack, 0)
+        _fx_barrier(jobp)
+        _bloom_h_stage(jobp, r2, y0, y1)
+        _fx_barrier(jobp)
+        _bloom_v_stage(jobp, r2, xpack, 0)
+        _fx_barrier(jobp)
+        _bloom_h_stage(jobp, r3, y0, y1)
+        _fx_barrier(jobp)
+        _bloom_v_stage(jobp, r3, xpack, ctxp as u64)
+        _fx_barrier(jobp)
+        local ctxs: *const u8 = jobp.ctxs
+        local ar: f64 = 0.0
+        local ag: f64 = 0.0
+        local ab: f64 = 0.0
+        local br: f64 = 0.0
+        local bg: f64 = 0.0
+        local bb: f64 = 0.0
+        local k: u32 = 0
+        while k < nw do
+            local cp: *const PtFxCtx = ((ctxs as u64) + ((k as u64) << 6)) as *const PtFxCtx
+            ar += cp.s0
+            ag += cp.s1
+            ab += cp.s2
+            br += cp.s3
+            bg += cp.s4
+            bb += cp.s5
+            k += 1
         end
+        local scale_r: f64 = 1.0
+        local scale_g: f64 = 1.0
+        local scale_b: f64 = 1.0
+        if ar > 1.0e-30 and br > 1.0e-30 and _is_finite(br) then
+            scale_r = ar / br
+        end
+        if ag > 1.0e-30 and bg > 1.0e-30 and _is_finite(bg) then
+            scale_g = ag / bg
+        end
+        if ab > 1.0e-30 and bb > 1.0e-30 and _is_finite(bb) then
+            scale_b = ab / bb
+        end
+        _bloom_composite_stage(jobp, y0, y1, scale_r as f32, scale_g as f32, scale_b as f32)
+    end
+
+    function _bloom_worker(jobp: *PtFxJob, ctxp: *PtFxCtx)
+        local w: u32 = jobp.w
+        local h: u32 = jobp.h
+        local nw: u32 = jobp.n_workers
+        local wid: u64 = ctxp.wid
+        local nu: u64 = nw as u64
+        local y0: u32 = ((wid * (h as u64)) / nu) as u32
+        local y1: u32 = (((wid + 1) * (h as u64)) / nu) as u32
+        local x0: u32 = ((wid * (w as u64)) / nu) as u32
+        local x1: u32 = (((wid + 1) * (w as u64)) / nu) as u32
+        _bloom_stages(jobp, ctxp, y0, y1, x0, x1)
     end
 
     // Energy-conserving multi-radius HDR glare/bloom.
@@ -1916,43 +2706,6 @@ region text
         defer do
             local _fb = vm.free(buf_b, bytes64 as usize)
         end
-        local a: *f32 = buf_a as *f32
-        local b: *f32 = buf_b as *f32
-
-        // Extract bright excess; accumulate per-channel energy.
-        local sum_ar: f64 = 0.0
-        local sum_ag: f64 = 0.0
-        local sum_ab: f64 = 0.0
-        local i: u64 = 0
-        local n3: u64 = n64 * 3
-        while i < n3 do
-            local r: f64 = hdr_rgb[i] as f64
-            local g: f64 = hdr_rgb[i + 1] as f64
-            local bl: f64 = hdr_rgb[i + 2] as f64
-            if not _is_finite(r) or r < 0.0 then r = 0.0 end
-            if not _is_finite(g) or g < 0.0 then g = 0.0 end
-            if not _is_finite(bl) or bl < 0.0 then bl = 0.0 end
-            local lum: f64 = 0.2126 * r + 0.7152 * g + 0.0722 * bl
-            local er: f64 = 0.0
-            local eg: f64 = 0.0
-            local eb: f64 = 0.0
-            if lum > thr and lum > 0.0 then
-                local k: f64 = (lum - thr) / lum
-                if k > 1.0 then k = 1.0 end
-                er = r * k
-                eg = g * k
-                eb = bl * k
-            end
-            a[i] = er as f32
-            a[i + 1] = eg as f32
-            a[i + 2] = eb as f32
-            sum_ar += er
-            sum_ag += eg
-            sum_ab += eb
-            i += 3
-        end
-
-        // 3 widening separable box passes (radii scale with image size, no fixed cap)
         local minwh: u32 = w
         if h < minwh then minwh = h end
         local base_r: u32 = minwh / 64
@@ -1962,126 +2715,265 @@ region text
         if r2 <= r1 then r2 = r1 + 1 end
         local r3: u32 = base_r * 7
         if r3 <= r2 then r3 = r2 + 1 end
-        local pass: u32 = 0
-        while pass < 3 do
-            local rr: u32 = r1
-            if pass == 1 then rr = r2 end
-            if pass == 2 then rr = r3 end
-            _box_blur_h(a, b, w, h, rr)
-            _box_blur_v(b, a, w, h, rr)
-            pass += 1
-        end
-
-        // Blurred sums + per-channel normalization for exact energy conservation
-        local sum_br: f64 = 0.0
-        local sum_bg: f64 = 0.0
-        local sum_bb: f64 = 0.0
-        i = 0
-        while i < n3 do
-            sum_br += a[i] as f64
-            sum_bg += a[i + 1] as f64
-            sum_bb += a[i + 2] as f64
-            i += 3
-        end
-        local scale_r: f64 = 1.0
-        local scale_g: f64 = 1.0
-        local scale_b: f64 = 1.0
-        if sum_ar > 1.0e-30 and sum_br > 1.0e-30 and _is_finite(sum_br) then
-            scale_r = sum_ar / sum_br
-        end
-        if sum_ag > 1.0e-30 and sum_bg > 1.0e-30 and _is_finite(sum_bg) then
-            scale_g = sum_ag / sum_bg
-        end
-        if sum_ab > 1.0e-30 and sum_bb > 1.0e-30 and _is_finite(sum_bb) then
-            scale_b = sum_ab / sum_bb
-        end
-
-        // Composite: subtract extracted energy from highlights, add normalized glare
-        local p: u64 = 0
-        while p < n64 do
-            local idx: u64 = p * 3
-            local r: f64 = hdr_rgb[idx] as f64
-            local g: f64 = hdr_rgb[idx + 1] as f64
-            local bl: f64 = hdr_rgb[idx + 2] as f64
-            if not _is_finite(r) or r < 0.0 then r = 0.0 end
-            if not _is_finite(g) or g < 0.0 then g = 0.0 end
-            if not _is_finite(bl) or bl < 0.0 then bl = 0.0 end
-            local lum: f64 = 0.2126 * r + 0.7152 * g + 0.0722 * bl
-            local er: f64 = 0.0
-            local eg: f64 = 0.0
-            local eb: f64 = 0.0
-            if lum > thr and lum > 0.0 then
-                local k: f64 = (lum - thr) / lum
-                if k > 1.0 then k = 1.0 end
-                er = r * k
-                eg = g * k
-                eb = bl * k
-            end
-            local gr: f64 = (a[idx] as f64) * scale_r
-            local gg: f64 = (a[idx + 1] as f64) * scale_g
-            local gb: f64 = (a[idx + 2] as f64) * scale_b
-            local o_r: f64 = r - s * er + s * gr
-            local o_g: f64 = g - s * eg + s * gg
-            local o_b: f64 = bl - s * eb + s * gb
-            if not _is_finite(o_r) or o_r < 0.0 then o_r = 0.0 end
-            if not _is_finite(o_g) or o_g < 0.0 then o_g = 0.0 end
-            if not _is_finite(o_b) or o_b < 0.0 then o_b = 0.0 end
-            if o_r > 3.4028234e38 then o_r = 3.4028234e38 end
-            if o_g > 3.4028234e38 then o_g = 3.4028234e38 end
-            if o_b > 3.4028234e38 then o_b = 3.4028234e38 end
-            hdr_rgb[idx] = o_r as f32
-            hdr_rgb[idx + 1] = o_g as f32
-            hdr_rgb[idx + 2] = o_b as f32
-            p += 1
-        end
+        local lim: u32 = h / 4
+        if lim < 1 then lim = 1 end
+        local lim_w: u32 = w / 4
+        if lim_w < 1 then lim_w = 1 end
+        if lim > lim_w then lim = lim_w end
+        local job: PtFxJob
+        job.kind = 1
+        job.w = w
+        job.h = h
+        job.hdr = hdr_rgb
+        job.a = buf_a as *f32
+        job.b = buf_b as *f32
+        job.strength_f = s as f32
+        job.threshold_f = thr as f32
+        job.r1 = r1
+        job.r2 = r2
+        job.r3 = r3
+        job.n_workers = _fx_choose_workers(w, h, lim)
+        _fx_dispatch(&job)
         return 0
     end
 
-    function _bilinear_channel(
-        src: *const f32,
-        w: u32,
-        h: u32,
-        sx: f64,
-        sy: f64,
-        ch: u32
-    ): f64
-        if not _is_finite(sx) or not _is_finite(sy) then
-            return 0.0
+    function _lens_worker(jobp: *PtFxJob, ctxp: *const PtFxCtx)
+        local h: u32 = jobp.h
+        local nw: u32 = jobp.n_workers
+        local wid: u64 = ctxp.wid
+        local y0: u64 = (wid * (h as u64)) / (nw as u64)
+        local y1: u64 = ((wid + 1) * (h as u64)) / (nw as u64)
+        _lens_rows(jobp, ctxp, y0, y1)
+    end
+
+    function _bilinear_f32(src_ch: *const f32, dims: u64, sx: f32, sy: f32): f32
+        local out: f32 = 0.0
+        asm portable (
+            in(g0 = src_ch @ abi.arg0),
+            in(g1 = dims @ abi.arg1),
+            in(g2 = sx @ abi.arg2),
+            in(g3 = sy @ abi.arg3),
+            out(o = out @ abi.ret0),
+            clobber(abi.volatile, flags)
+        ) [=[
+            let g4 @ abi.t0
+            let g5 @ abi.t1
+            let g6 @ abi.s0
+            let g7 @ abi.s1
+            let g8 @ abi.s2
+            let g9 @ abi.s3
+            if_arch x86_64
+                movd xmm0, @g2:32
+                movd xmm1, @g3:32
+            elseif_arch aarch64
+                fmov s0, @g2:32
+                fmov s1, @g3:32
+            end
+            g2 = g1
+            movi @g4, 0xFFFFFFFF
+            g2 &= g4
+            g3 = g1
+            g3 >>= 32
+            movi @g5, 0x3F800000
+            if_arch x86_64
+                cvtsi2ss xmm2, @g2
+                cvtsi2ss xmm3, @g3
+                movd xmm6, @g5:32
+                xorps xmm4, xmm4
+                subss xmm2, xmm6
+                subss xmm3, xmm6
+                maxss xmm0, xmm4
+                minss xmm0, xmm2
+                maxss xmm1, xmm4
+                minss xmm1, xmm3
+                cvttss2si @g1, xmm0
+                cvttss2si @g4, xmm1
+                cvtsi2ss xmm6, @g1
+                movss xmm5, xmm0
+                subss xmm5, xmm6
+                cvtsi2ss xmm6, @g4
+                movss xmm7, xmm1
+                subss xmm7, xmm6
+            elseif_arch aarch64
+                scvtf s2, @g2
+                scvtf s3, @g3
+                fmov s6, @g5:32
+                fmov s4, wzr
+                fsub s2, s2, s6
+                fsub s3, s3, s6
+                fmaxnm s0, s0, s4
+                fminnm s0, s0, s2
+                fmaxnm s1, s1, s4
+                fminnm s1, s1, s3
+                fcvtzs @g1, s0
+                fcvtzs @g4, s1
+                scvtf s6, @g1
+                fsub s5, s0, s6
+                scvtf s6, @g4
+                fsub s7, s1, s6
+            end
+            // x1i in g6, y1i in g7
+            g6 = g1
+            g6 += 1
+            g8 = g2
+            g8 -= 1
+            if g6 >s g8 then
+                g6 = g8
+            end
+            g7 = g4
+            g7 += 1
+            g8 = g3
+            g8 -= 1
+            if g7 >s g8 then
+                g7 = g8
+            end
+            // pointers: ptr00=g5, ptr10=g1, ptr01=g4, ptr11=g3
+            movi @g9, 12
+            g8 = g4
+            g8 *= g2
+            g8 += g1
+            g8 *= g9
+            g5 = g0
+            g5 += g8
+            g8 = g6
+            g8 -= g1
+            g8 *= g9
+            g1 = g5
+            g1 += g8
+            g8 = g7
+            g8 -= g4
+            g8 *= g2
+            g8 *= g9
+            g4 = g5
+            g4 += g8
+            g3 = g1
+            g3 += g8
+            if_arch x86_64
+                movss xmm0, dword [@g5]
+                movss xmm1, dword [@g1]
+                movss xmm2, dword [@g4]
+                movss xmm3, dword [@g3]
+                subss xmm1, xmm0
+                mulss xmm1, xmm5
+                addss xmm0, xmm1
+                subss xmm3, xmm2
+                mulss xmm3, xmm5
+                addss xmm2, xmm3
+                subss xmm2, xmm0
+                mulss xmm2, xmm7
+                addss xmm0, xmm2
+                movd @o:32, xmm0
+            elseif_arch aarch64
+                ldr s0, [@g5]
+                ldr s1, [@g1]
+                ldr s2, [@g4]
+                ldr s3, [@g3]
+                fsub s1, s1, s0
+                fmul s1, s1, s5
+                fadd s0, s0, s1
+                fsub s3, s3, s2
+                fmul s3, s3, s5
+                fadd s2, s2, s3
+                fsub s2, s2, s0
+                fmul s2, s2, s7
+                fadd s0, s0, s2
+                fmov @o:32, s0
+            end
+        ]=]
+        return out
+    end
+
+    function _lens_rows(jobp: *PtFxJob, ctxp: *const PtFxCtx, y0: u64, y1: u64)
+        local w: u32 = jobp.w
+        local h: u32 = jobp.h
+        local src: *const f32 = jobp.src
+        local hdr: *f32 = jobp.hdr
+        local wu: u64 = w as u64
+        local wf: f32 = w as f32
+        local hf: f32 = h as f32
+        local cx: f32 = (wf - 1.0) * 0.5
+        local cy: f32 = (hf - 1.0) * 0.5
+        local invw2: f32 = 2.0 / wf
+        local invh2: f32 = 2.0 / hf
+        local st: f32 = jobp.l_st
+        local tanf: f32 = jobp.l_tanf
+        local sr_f: f32 = jobp.l_sr
+        local sb_f: f32 = jobp.l_sb
+        local grain_amp: f32 = jobp.l_grain
+        local seed0: u64 = jobp.seed0 as u64
+        local seed1: i64 = jobp.seed1
+        local seed2: i64 = jobp.seed2
+        local hz: u64 = (seed2 as u64) * 1609587929392839161
+        local dims: u64 = (w as u64) | ((h as u64) << 32)
+        local srcb: *const f32 = ((src as u64) + 8) as *const f32
+        local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+        local lr: f32 = 0.2126
+        local lg: f32 = 0.7152
+        local lb: f32 = 0.0722
+        local y: u64 = y0
+        while y < y1 do
+            local yf: f32 = y as f32
+            local ny: f32 = (yf + 0.5) * invh2 - 1.0
+            local dy: f32 = yf - cy
+            local diry: f32 = ny * tanf
+            local syr: f32 = cy + dy * sr_f
+            local syb: f32 = cy + dy * sb_f
+            local hy: u64 = ((seed1 + (y as i64)) as u64) * 14029467366897019727
+            local hx: u64 = seed0 * 11400714819323198485
+            local yrow: u64 = y * wu
+            local x: u64 = 0
+            while x < wu do
+                local xf: f32 = x as f32
+                local nx: f32 = (xf + 0.5) * invw2 - 1.0
+                local dx: f32 = xf - cx
+                local dirx: f32 = nx * tanf
+                local r2: f32 = dirx * dirx + diry * diry
+                local t1: f32 = 1.0 + r2
+                local cos4: f32 = 1.0 / (t1 * t1)
+                local vig: f32 = 1.0 - st * (1.0 - cos4)
+                if not (vig >= 0.0) or vig > maxf then vig = 0.0 end
+                // Bilinear R sample (lateral CA out)
+                local sx: f32 = cx + dx * sr_f
+                local r: f32 = _bilinear_f32(src, dims, sx, syr)
+                // Bilinear B sample (lateral CA in)
+                local bx: f32 = cx + dx * sb_f
+                local b: f32 = _bilinear_f32(srcb, dims, bx, syb)
+                local idx: u64 = (yrow + x) * 3
+                local g: f32 = src[idx + 1]
+                if not (r >= 0.0) or r > maxf then r = 0.0 end
+                if not (g >= 0.0) or g > maxf then g = 0.0 end
+                if not (b >= 0.0) or b > maxf then b = 0.0 end
+                r = r * vig
+                g = g * vig
+                b = b * vig
+                local hh: u64 = hx ^ hy ^ hz
+                hh ^= hh >> 30
+                hh *= 13787848793156543929
+                hh ^= hh >> 27
+                hh *= 10723151780598845931
+                hh ^= hh >> 31
+                local h1f: f32 = (((hh >> 11) as f64) * 1.1102230246251565e-16) as f32
+                local lum: f32 = lr * r + lg * g + lb * b
+                if not (lum >= 0.0) then lum = 0.0 end
+                if lum > 8.0 then lum = 8.0 end
+                local gr: f32 = (h1f * 2.0 - 1.0) * grain_amp * (1.0 + lum)
+                r = r + gr
+                g = g + gr
+                b = b + gr
+                if not (r >= 0.0) then r = 0.0 end
+                if not (g >= 0.0) then g = 0.0 end
+                if not (b >= 0.0) then b = 0.0 end
+                if r > maxf then r = maxf end
+                if g > maxf then g = maxf end
+                if b > maxf then b = maxf end
+                hdr[idx] = r
+                hdr[idx + 1] = g
+                hdr[idx + 2] = b
+                hx += 11400714819323198485
+                x += 1
+            end
+            y += 1
         end
-        local xmax: f64 = (w as f64) - 1.0
-        local ymax: f64 = (h as f64) - 1.0
-        if sx < 0.0 then sx = 0.0 end
-        if sx > xmax then sx = xmax end
-        if sy < 0.0 then sy = 0.0 end
-        if sy > ymax then sy = ymax end
-        local fxi: f64 = _floor(sx)
-        local fyi: f64 = _floor(sy)
-        local fx: f64 = sx - fxi
-        local fy: f64 = sy - fyi
-        local x0: i64 = fxi as i64
-        local y0: i64 = fyi as i64
-        local x1: i64 = x0 + 1
-        local y1: i64 = y0 + 1
-        local wi: i64 = w as i64
-        local hi: i64 = h as i64
-        if x0 < 0 then x0 = 0 end
-        if x0 >= wi then x0 = wi - 1 end
-        if x1 < 0 then x1 = 0 end
-        if x1 >= wi then x1 = wi - 1 end
-        if y0 < 0 then y0 = 0 end
-        if y0 >= hi then y0 = hi - 1 end
-        if y1 < 0 then y1 = 0 end
-        if y1 >= hi then y1 = hi - 1 end
-        local r0: u64 = (y0 as u64) * (w as u64)
-        local r1: u64 = (y1 as u64) * (w as u64)
-        local c: u64 = ch as u64
-        local v00: f64 = src[(r0 + (x0 as u64)) * 3 + c] as f64
-        local v10: f64 = src[(r0 + (x1 as u64)) * 3 + c] as f64
-        local v01: f64 = src[(r1 + (x0 as u64)) * 3 + c] as f64
-        local v11: f64 = src[(r1 + (x1 as u64)) * 3 + c] as f64
-        local top: f64 = v00 + (v10 - v00) * fx
-        local bot: f64 = v01 + (v11 - v01) * fx
-        return top + (bot - top) * fy
     end
 
     // HDR optical lens: cos^4 vignetting, bilinear lateral CA (R out, B in),
@@ -2119,68 +3011,150 @@ region text
             local _f = vm.free(scratch, bytes64 as usize)
         end
         local _cp = smem.copy(scratch, (hdr_rgb as *const u8), bytes64 as usize)
-        local src: *const f32 = scratch as *const f32
-
-        local cx: f64 = ((w as f64) - 1.0) * 0.5
-        local cy: f64 = ((h as f64) - 1.0) * 0.5
-        local invw2: f64 = 2.0 / (w as f64)
-        local invh2: f64 = 2.0 / (h as f64)
         local ca: f64 = 0.02 * st
-        local s_r: f64 = 1.0 + ca
-        local s_b: f64 = 1.0 - ca
-        if s_b < 0.05 then s_b = 0.05 end
-        local seed_i0: i64 = (seed & 0x7FFFFFFFFFFFFFFF) as i64
-        local seed_i1: i64 = ((seed >> 33) & 0x7FFFFFFF) as i64
-        local seed_i2: i64 = ((seed >> 16) & 0x7FFFFFFF) as i64
+        local sr64: f64 = 1.0 + ca
+        local sb64: f64 = 1.0 - ca
+        if sb64 < 0.05 then sb64 = 0.05 end
+        local lim: u32 = h / 4
+        if lim < 1 then lim = 1 end
+        local job: PtFxJob
+        job.kind = 2
+        job.w = w
+        job.h = h
+        job.hdr = hdr_rgb
+        job.src = scratch as *const f32
+        job.l_st = st as f32
+        job.l_tanf = tanf as f32
+        job.l_sr = sr64 as f32
+        job.l_sb = sb64 as f32
+        job.l_grain = (0.02 * st) as f32
+        job.seed0 = (seed & 0x7FFFFFFFFFFFFFFF) as i64
+        job.seed1 = ((seed >> 33) & 0x7FFFFFFF) as i64
+        job.seed2 = ((seed >> 16) & 0x7FFFFFFF) as i64
+        job.n_workers = _fx_choose_workers(w, h, lim)
+        _fx_dispatch(&job)
+        return 0
+    end
 
-        local y: u32 = 0
-        while y < h do
-            local ny: f64 = ((y as f64) + 0.5) * invh2 - 1.0
-            local dy: f64 = (y as f64) - cy
-            local x: u32 = 0
-            while x < w do
-                local nx: f64 = ((x as f64) + 0.5) * invw2 - 1.0
-                local dx: f64 = (x as f64) - cx
-                local dirx: f64 = nx * tanf
-                local diry: f64 = ny * tanf
-                local r2: f64 = dirx * dirx + diry * diry
-                local cos4: f64 = 1.0 / ((1.0 + r2) * (1.0 + r2))
-                local vig: f64 = 1.0 - st * (1.0 - cos4)
-                if not _is_finite(vig) or vig < 0.0 then
-                    vig = 0.0
-                end
-                local r: f64 = _bilinear_channel(src, w, h, cx + dx * s_r, cy + dy * s_r, 0)
-                local idx: u64 = ((y as u64) * (w as u64) + (x as u64)) * 3
-                local g: f64 = src[idx + 1] as f64
-                local b: f64 = _bilinear_channel(src, w, h, cx + dx * s_b, cy + dy * s_b, 2)
-                if not _is_finite(r) or r < 0.0 then r = 0.0 end
-                if not _is_finite(g) or g < 0.0 then g = 0.0 end
-                if not _is_finite(b) or b < 0.0 then b = 0.0 end
-                r = r * vig
-                g = g * vig
-                b = b * vig
-                // Fine deterministic luminance film grain
-                local h1: f64 = noise.hash3(seed_i0 + (x as i64), seed_i1 + (y as i64), seed_i2)
-                local gr: f64 = (h1 * 2.0 - 1.0) * (0.02 * st) * (1.0 + _clamp(0.2126 * r + 0.7152 * g + 0.0722 * b, 0.0, 8.0))
-                r = r + gr
-                g = g + gr
-                b = b + gr
-                if r < 0.0 then r = 0.0 end
-                if g < 0.0 then g = 0.0 end
-                if b < 0.0 then b = 0.0 end
-                if not _is_finite(r) then r = 0.0 end
-                if not _is_finite(g) then g = 0.0 end
-                if not _is_finite(b) then b = 0.0 end
-                if r > 3.4028234e38 then r = 3.4028234e38 end
-                if g > 3.4028234e38 then g = 3.4028234e38 end
-                if b > 3.4028234e38 then b = 3.4028234e38 end
-                hdr_rgb[idx] = r as f32
-                hdr_rgb[idx + 1] = g as f32
-                hdr_rgb[idx + 2] = b as f32
-                x += 1
-            end
-            y += 1
+    function _combined_worker(jobp: *PtFxJob, ctxp: *PtFxCtx)
+        local w: u32 = jobp.w
+        local h: u32 = jobp.h
+        local nw: u32 = jobp.n_workers
+        local wid: u64 = ctxp.wid
+        local nu: u64 = nw as u64
+        local y0: u32 = ((wid * (h as u64)) / nu) as u32
+        local y1: u32 = (((wid + 1) * (h as u64)) / nu) as u32
+        local x0: u32 = ((wid * (w as u64)) / nu) as u32
+        local x1: u32 = (((wid + 1) * (w as u64)) / nu) as u32
+        _bloom_stages(jobp, ctxp, y0, y1, x0, x1)
+        _fx_barrier(jobp)
+        local bytes: u64 = ((y1 - y0) as u64) * (w as u64) * 12
+        local off: u64 = (y0 as u64) * (w as u64) * 12
+        local dst_u: u64 = (jobp.src as u64) + off
+        local src_u: u64 = (jobp.hdr as u64) + off
+        local _cp = smem.copy(dst_u as *u8, src_u as *const u8, bytes as usize)
+        _fx_barrier(jobp)
+        _lens_rows(jobp, ctxp, y0 as u64, y1 as u64)
+    end
+
+    export function hdr_bloom_lens_apply(
+        hdr_rgb: *f32,
+        w: u32,
+        h: u32,
+        bloom_strength: f64,
+        bloom_threshold: f64,
+        cfg: *const PtLensCfg
+    ): i64
+        if hdr_rgb == nil or w == 0 or h == 0 or cfg == nil then
+            return -2
         end
+        local lst: f64 = cfg.strength
+        local ltan: f64 = cfg.tan_half_fov
+        local lseed: u64 = cfg.seed
+        if not _is_finite(lst) or lst <= 0.0 then
+            return hdr_bloom_apply(hdr_rgb, w, h, bloom_strength, bloom_threshold)
+        end
+        if not _is_finite(bloom_strength) or bloom_strength <= 0.0 then
+            return hdr_lens_apply(hdr_rgb, w, h, lst, ltan, lseed)
+        end
+        local s: f64 = _clamp01(bloom_strength)
+        local thr: f64 = bloom_threshold
+        if not _is_finite(thr) or thr < 0.0 then
+            thr = 0.0
+        end
+        local st: f64 = lst
+        if st > 1.0e6 then st = 1.0e6 end
+        local tanf: f64 = ltan
+        if not _is_finite(tanf) or tanf <= 0.0 then
+            tanf = 0.45
+        end
+        local n64: u64 = (w as u64) * (h as u64)
+        if n64 > 0x0AAAAAAAAAAAAAAA then
+            return -2
+        end
+        local bytes64: u64 = n64 * 12
+        local buf_a: *u8 = vm.alloc_rw(bytes64 as usize)
+        if buf_a == nil then
+            return -1
+        end
+        defer do
+            local _fa = vm.free(buf_a, bytes64 as usize)
+        end
+        local buf_b: *u8 = vm.alloc_rw(bytes64 as usize)
+        if buf_b == nil then
+            return -1
+        end
+        defer do
+            local _fb = vm.free(buf_b, bytes64 as usize)
+        end
+        local scratch: *u8 = vm.alloc_rw(bytes64 as usize)
+        if scratch == nil then
+            return -1
+        end
+        defer do
+            local _fs = vm.free(scratch, bytes64 as usize)
+        end
+        local minwh: u32 = w
+        if h < minwh then minwh = h end
+        local base_r: u32 = minwh / 64
+        if base_r < 1 then base_r = 1 end
+        local r1: u32 = base_r
+        local r2: u32 = base_r * 3
+        if r2 <= r1 then r2 = r1 + 1 end
+        local r3: u32 = base_r * 7
+        if r3 <= r2 then r3 = r2 + 1 end
+        local lim: u32 = h / 4
+        if lim < 1 then lim = 1 end
+        local lim_w: u32 = w / 4
+        if lim_w < 1 then lim_w = 1 end
+        if lim > lim_w then lim = lim_w end
+        local ca: f64 = 0.02 * st
+        local sr64: f64 = 1.0 + ca
+        local sb64: f64 = 1.0 - ca
+        if sb64 < 0.05 then sb64 = 0.05 end
+        local job: PtFxJob
+        job.kind = 3
+        job.w = w
+        job.h = h
+        job.hdr = hdr_rgb
+        job.a = buf_a as *f32
+        job.b = buf_b as *f32
+        job.src = scratch as *const f32
+        job.strength_f = s as f32
+        job.threshold_f = thr as f32
+        job.r1 = r1
+        job.r2 = r2
+        job.r3 = r3
+        job.l_st = st as f32
+        job.l_tanf = tanf as f32
+        job.l_sr = sr64 as f32
+        job.l_sb = sb64 as f32
+        job.l_grain = (0.02 * st) as f32
+        job.seed0 = (lseed & 0x7FFFFFFFFFFFFFFF) as i64
+        job.seed1 = ((lseed >> 33) & 0x7FFFFFFF) as i64
+        job.seed2 = ((lseed >> 16) & 0x7FFFFFFF) as i64
+        job.n_workers = _fx_choose_workers(w, h, lim)
+        _fx_dispatch(&job)
         return 0
     end
 
