@@ -211,6 +211,241 @@ struct WeldTable
     _pad:     u32
 end
 
+struct P3
+    x: f64
+    y: f64
+    z: f64
+end
+
+struct Seg3
+    ax: f64
+    ay: f64
+    az: f64
+    bx: f64
+    by: f64
+    bz: f64
+end
+
+struct InsHit
+    t:    f64
+    x:    f64
+    y:    f64
+    z:    f64
+    next: u32
+    _pad: u32
+end
+
+struct TriIdx3
+    a: u32
+    b: u32
+    c: u32
+end
+
+struct GrowBuf
+    ptr:   *u8
+    len:   usize
+    cap:   usize
+    arena: *ScratchArena
+end
+
+struct PlanarFace
+    nx:    f64
+    ny:    f64
+    nz:    f64
+    d:     f64
+    min_x: f64
+    min_y: f64
+    min_z: f64
+    max_x: f64
+    max_y: f64
+    max_z: f64
+    v_off: u32
+    v_cnt: u32
+    tag:   u16
+    _pad0: u16
+    _pad1: u32
+end
+
+struct FaceSet
+    faces:      *PlanarFace
+    fverts:     *u32
+    count:      u32
+    vert_count: u32
+    max_vcnt:   u32
+    _pad0:      u32
+end
+
+struct FaceGrid
+    cell_head:  *u32
+    entry_face: *u32
+    entry_next: *u32
+    seen:       *u32
+    stamp:      u32
+    gx:         i32
+    gy:         i32
+    gz:         i32
+    min_x:      f64
+    min_y:      f64
+    min_z:      f64
+    inv_x:      f64
+    inv_y:      f64
+    inv_z:      f64
+end
+
+struct FaceMeshView
+    fs: *const FaceSet
+    nm: *const NormMesh
+end
+
+struct FaceRegion
+    arena:        *ScratchArena
+    p:            *const PlanarFace
+    sfs:          *const FaceSet
+    snm:          *const NormMesh
+    qfs:          *const FaceSet
+    qnm:          *const NormMesh
+    grid_o:       *TriGrid
+    keep_outside: bool
+    keep_same:    bool
+    keep_opp:     bool
+    has_cover:    bool
+    cover_keep:   bool
+    flip:         bool
+    _pad0:        u8
+    _pad1:        u16
+    tag:          u16
+    k:            u32
+    pverts:       *P3
+    enx:          *f64
+    eny:          *f64
+    enz:          *f64
+    ew:           *f64
+    pnx:          f64
+    pny:          f64
+    pnz:          f64
+    pd:           f64
+    cx:           f64
+    cy:           f64
+    cz:           f64
+    eps:          f64
+    tol:          f64
+    ins_head:     *u32
+    mout:         *RegiEditMesh
+    wt:           *WeldTable
+    cand:         GrowBuf
+    segs:         GrowBuf
+    hits:         GrowBuf
+end
+
+struct LoopSet
+    pts:      *P3
+    npts:     u32
+    pt_cap:   u32
+    p_next:   *u32
+    pids:     *u32
+    npid:     u32
+    pid_cap:  u32
+    offs:     *u32
+    cnts:     *u32
+    nloops:   u32
+    loop_cap: u32
+end
+
+struct PtWeld
+    head:   *u32
+    p_next: *u32
+    mask:   u64
+    cell:   f64
+    tol2:   f64
+    ls:     *LoopSet
+end
+
+struct Loop2
+    pids: *const u32
+    pu:   *const f64
+    pv:   *const f64
+    cnt:  u32
+    _pad: u32
+end
+
+struct LoopStore
+    pids: *const u32
+    pu:   *const f64
+    pv:   *const f64
+    offs: *const u32
+    cnts: *const u32
+end
+
+struct EmitState
+    mout:  *RegiEditMesh
+    wt:    *WeldTable
+    tag:   u16
+    _pad0: u16
+    flip:  bool
+    _p1:   u8
+    _p2:   u8
+    _p3:   u8
+end
+
+struct DirEdgeSlot
+    key: u64
+    tri: u32
+    ek:  u32
+end
+
+struct MergeEdgeSlot
+    key:  u64
+    node: u32
+    _pad: u32
+end
+
+struct FaceMergeCtx
+    nx:          f64
+    ny:          f64
+    nz:          f64
+    vx:          *const f64
+    vy:          *const f64
+    vz:          *const f64
+    corner_vtx:  *u32
+    corner_next: *u32
+    corner_poly: *u32
+    poly_head:   *u32
+    poly_size:   *u32
+    poly_active: *u8
+    mark:        *u32
+    mark_stamp:  u32
+    _pad0:       u32
+    keys:        *u64
+    node:        *u32
+    mask:        u64
+    used:        *u32
+    used_n:      u32
+    _pad1:       u32
+end
+
+struct FallbackMesh
+    ready:  bool
+    _pad0:  u8
+    _pad1:  u16
+    cap:    u32
+    t0:     *u32
+    t1:     *u32
+    t2:     *u32
+    tags:   *u16
+    nx:     *f64
+    ny:     *f64
+    nz:     *f64
+    w:      *f64
+    tmin_x: *f64
+    tmin_y: *f64
+    tmin_z: *f64
+    tmax_x: *f64
+    tmax_y: *f64
+    tmax_z: *f64
+    valid:  *u8
+    nm:     NormMesh
+end
+
 // ============================================================================
 // Freestanding Library Code (0 bytes emitted on import)
 // ============================================================================
@@ -1614,21 +1849,14 @@ function norm_mesh_build(nm: *NormMesh, arena: *ScratchArena, src: *const RegiEd
         local l2: f64 = cnx * cnx + cny * cny + cnz * cnz
         if l2 > 1.0e-28 then
             val_a[ti] = 1
-            if bx1 >= omin_x and bx0 <= omax_x and by1 >= omin_y and by0 <= omax_y and bz1 >= omin_z and bz0 <= omax_z then
-                local inv_l: f64 = 1.0 / f64_sqrt(l2)
-                local unx: f64 = cnx * inv_l
-                local uny: f64 = cny * inv_l
-                local unz: f64 = cnz * inv_l
-                nx_a[ti] = unx
-                ny_a[ti] = uny
-                nz_a[ti] = unz
-                w_a[ti] = unx * x0 + uny * y0 + unz * z0
-            else
-                nx_a[ti] = 0.0
-                ny_a[ti] = 0.0
-                nz_a[ti] = 0.0
-                w_a[ti] = 0.0
-            end
+            local inv_l: f64 = 1.0 / f64_sqrt(l2)
+            local unx: f64 = cnx * inv_l
+            local uny: f64 = cny * inv_l
+            local unz: f64 = cnz * inv_l
+            nx_a[ti] = unx
+            ny_a[ti] = uny
+            nz_a[ti] = unz
+            w_a[ti] = unx * x0 + uny * y0 + unz * z0
         else
             nx_a[ti] = 0.0
             ny_a[ti] = 0.0
@@ -2641,6 +2869,7 @@ end
 
 struct PassCtx
     arena:    *ScratchArena
+    farena:   *ScratchArena
     src:      *const NormMesh
     other:    *const NormMesh
     grid_o:   *TriGrid
@@ -3538,6 +3767,2892 @@ function run_clip_pass(ctx: *PassCtx): i64
 end
 
 // ============================================================================
+// Milestone C2 + C3: Coplanar Face Coalescing & O(K) 2D Face-Boundary Arrangement
+// ============================================================================
+
+const FACE_EPS: f64 = 1.0e-9
+const FACE_TOL: f64 = 1.0e-8
+const FACE_NORM_DOT: f64 = 0.9999999999
+const FACE_PLANE_W: f64 = 1.0e-9
+
+function gb_init(b: *GrowBuf, arena: *ScratchArena, init_cap: usize)
+    b.ptr = 0 as *u8
+    b.len = 0
+    b.cap = 0
+    b.arena = arena
+    if init_cap > 0 then
+        local need: usize = align8(init_cap)
+        if need == 0 then need = 8 end
+        local p: *u8 = arena_alloc(arena, need)
+        if (p as usize) ~= 0 then
+            b.ptr = p
+            b.cap = need
+        end
+    end
+end
+
+function gb_reserve(b: *GrowBuf, extra: usize): i64
+    local need: usize = b.len + extra
+    if need < b.len then return REGI_ERR_OOM end
+    if need <= b.cap then return REGI_OK end
+    local newcap: usize = b.cap
+    if newcap < 64 then newcap = 64 end
+    while newcap < need do
+        if newcap > 0x3FFFFFFF then return REGI_ERR_OOM end
+        newcap *= 2
+    end
+    local np: *u8 = arena_alloc(b.arena, newcap)
+    if (np as usize) == 0 then return REGI_ERR_OOM end
+    if b.len > 0 then
+        smem.copy(np, b.ptr as *const u8, b.len)
+    end
+    b.ptr = np
+    b.cap = newcap
+    return REGI_OK
+end
+
+function gb_take(b: *GrowBuf, n: usize): *u8
+    local rc: i64 = gb_reserve(b, n)
+    if rc ~= REGI_OK then return 0 as *u8 end
+    local p: *u8 = ((b.ptr as usize) + b.len) as *u8
+    b.len += n
+    return p
+end
+
+function gb_swap(a: *GrowBuf, b: *GrowBuf)
+    local tp: *u8 = a.ptr
+    local tl: usize = a.len
+    local tc: usize = a.cap
+    a.ptr = b.ptr
+    a.len = b.len
+    a.cap = b.cap
+    b.ptr = tp
+    b.len = tl
+    b.cap = tc
+end
+
+function p3_tri_ok(a: *const P3, b: *const P3, c: *const P3): bool
+    local e1x: f64 = b.x - a.x
+    local e1y: f64 = b.y - a.y
+    local e1z: f64 = b.z - a.z
+    local e2x: f64 = c.x - a.x
+    local e2y: f64 = c.y - a.y
+    local e2z: f64 = c.z - a.z
+    local cx: f64 = e1y * e2z - e1z * e2y
+    local cy: f64 = e1z * e2x - e1x * e2z
+    local cz: f64 = e1x * e2y - e1y * e2x
+    return (cx * cx + cy * cy + cz * cz) > 1.0e-28
+end
+
+function tri_indices_area_ok(nm: *const NormMesh, a: u32, b: u32, c: u32): bool
+    local x0: f64 = nm.vx[a]; local y0: f64 = nm.vy[a]; local z0: f64 = nm.vz[a]
+    local e1x: f64 = nm.vx[b] - x0
+    local e1y: f64 = nm.vy[b] - y0
+    local e1z: f64 = nm.vz[b] - z0
+    local e2x: f64 = nm.vx[c] - x0
+    local e2y: f64 = nm.vy[c] - y0
+    local e2z: f64 = nm.vz[c] - z0
+    local cx: f64 = e1y * e2z - e1z * e2y
+    local cy: f64 = e1z * e2x - e1x * e2z
+    local cz: f64 = e1x * e2y - e1y * e2x
+    return (cx * cx + cy * cy + cz * cz) > 1.0e-28
+end
+
+function weld_index_cached(mout: *RegiEditMesh, wt: *WeldTable, nm: *const NormMesh, vi: u32, vmap: *i32): i64
+    local v0: i64 = vmap[vi] as i64
+    if v0 < 0 then
+        v0 = weld_add_vertex(mout, wt, nm.vx[vi], nm.vy[vi], nm.vz[vi])
+        if v0 < 0 then return v0 end
+        vmap[vi] = v0 as i32
+    end
+    return v0
+end
+
+function emit_tri_pts_es(es: *const EmitState, a: *const P3, b: *const P3, c: *const P3): i64
+    local v0: i64 = weld_add_vertex(es.mout, es.wt, a.x, a.y, a.z)
+    if v0 < 0 then return v0 end
+    local v1: i64 = weld_add_vertex(es.mout, es.wt, b.x, b.y, b.z)
+    if v1 < 0 then return v1 end
+    local v2: i64 = weld_add_vertex(es.mout, es.wt, c.x, c.y, c.z)
+    if v2 < 0 then return v2 end
+    local u0: u32 = v0 as u32
+    local u1: u32 = v1 as u32
+    local u2: u32 = v2 as u32
+    if u0 == u1 or u1 == u2 or u2 == u0 then return REGI_OK end
+    local rc: i64 = 0
+    if es.flip then
+        rc = mesh_add_tri(es.mout, u0, u2, u1, es.tag)
+    else
+        rc = mesh_add_tri(es.mout, u0, u1, u2, es.tag)
+    end
+    if rc < 0 then return rc end
+    return REGI_OK
+end
+
+function tri_idx_push(buf: *GrowBuf, a: u32, b: u32, c: u32): i64
+    local tp: *TriIdx3 = gb_take(buf, sizeof(TriIdx3)) as *TriIdx3
+    if (tp as usize) == 0 then return REGI_ERR_OOM end
+    tp.a = a; tp.b = b; tp.c = c
+    return REGI_OK
+end
+
+function dsu_find(parent: *u32, x: u32): u32
+    local r: u32 = x
+    while parent[r] ~= r do
+        r = parent[r]
+    end
+    local cur: u32 = x
+    while parent[cur] ~= r do
+        local nx: u32 = parent[cur]
+        parent[cur] = r
+        cur = nx
+    end
+    return r
+end
+
+function dsu_union(parent: *u32, sz: *u32, a: u32, b: u32)
+    local ra: u32 = dsu_find(parent, a)
+    local rb: u32 = dsu_find(parent, b)
+    if ra == rb then return end
+    if sz[ra] < sz[rb] then
+        parent[ra] = rb
+        sz[rb] += sz[ra]
+    else
+        parent[rb] = ra
+        sz[ra] += sz[rb]
+    end
+end
+
+function dirig_key(a: u32, b: u32): u64
+    return (((a as u64) << 32) | (b as u64)) + 1
+end
+
+function dir_hash(key: u64, mask: u64): usize
+    return (((key ^ (key >> 30)) * 0xBF58476D1CE4E5B9) & mask) as usize
+end
+
+function merge_slot_for(mc: *FaceMergeCtx, key: u64): usize
+    local mask: u64 = mc.mask
+    local slot: usize = (((key ^ (key >> 30)) * 0xBF58476D1CE4E5B9) & mask) as usize
+    while true do
+        local k: u64 = mc.keys[slot]
+        if k == 0 or k == key then return slot end
+        slot = ((slot as u64 + 1) & mask) as usize
+    end
+end
+
+function merge_find_node(mc: *FaceMergeCtx, key: u64): u32
+    local slot: usize = merge_slot_for(mc, key)
+    if mc.keys[slot] == 0 then return 0xFFFFFFFF end
+    local v: u32 = mc.node[slot]
+    if v == 0 then return 0xFFFFFFFF end
+    return v - 1
+end
+
+function merge_set_node(mc: *FaceMergeCtx, key: u64, node: u32)
+    local slot: usize = merge_slot_for(mc, key)
+    if mc.keys[slot] == key then
+        mc.node[slot] = node + 1
+    end
+end
+
+function merge_delete(mc: *FaceMergeCtx, key: u64)
+    local slot: usize = merge_slot_for(mc, key)
+    if mc.keys[slot] == key then
+        mc.node[slot] = 0
+    end
+end
+
+function merge_try(mc: *FaceMergeCtx, pid: u32, c: u32, d: u32): bool
+    local pb_node: u32 = mc.corner_next[c]
+    local qa_node: u32 = mc.corner_next[d]
+    local q: u32 = mc.corner_poly[d]
+    if q == pid then return false end
+    if mc.poly_active[q] == 0 then return false end
+    local mlen: u32 = mc.poly_size[pid] + mc.poly_size[q] - 2
+    if mlen < 3 then return false end
+    mc.mark_stamp += 1
+    if mc.mark_stamp == 0 then mc.mark_stamp = 1 end
+    local stamp: u32 = mc.mark_stamp
+    local node: u32 = c
+    local i: u32 = 0
+    while i < mlen do
+        local v: u32 = mc.corner_vtx[node]
+        if mc.mark[v] == stamp then return false end
+        mc.mark[v] = stamp
+        if node == c then
+            node = mc.corner_next[d]
+        elseif node == d then
+            node = mc.corner_next[pb_node]
+        else
+            node = mc.corner_next[node]
+        end
+        i += 1
+    end
+    if node ~= c then return false end
+    local pred: u32 = c
+    local guard: u32 = 0
+    while mc.corner_next[pred] ~= c do
+        pred = mc.corner_next[pred]
+        guard += 1
+        if guard > mlen + 2 then return false end
+    end
+    local n_prev: u32 = pred
+    local n_cur: u32 = c
+    i = 0
+    while i < mlen do
+        local n_next: u32 = 0
+        if n_cur == c then
+            n_next = mc.corner_next[d]
+        elseif n_cur == d then
+            n_next = mc.corner_next[pb_node]
+        else
+            n_next = mc.corner_next[n_cur]
+        end
+        local va: u32 = mc.corner_vtx[n_prev]
+        local vb: u32 = mc.corner_vtx[n_cur]
+        local vc: u32 = mc.corner_vtx[n_next]
+        local bax: f64 = mc.vx[vb] - mc.vx[va]
+        local bay: f64 = mc.vy[vb] - mc.vy[va]
+        local baz: f64 = mc.vz[vb] - mc.vz[va]
+        local bcx: f64 = mc.vx[vc] - mc.vx[vb]
+        local bcy: f64 = mc.vy[vc] - mc.vy[vb]
+        local bcz: f64 = mc.vz[vc] - mc.vz[vb]
+        local crx: f64 = bay * bcz - baz * bcy
+        local cry: f64 = baz * bcx - bax * bcz
+        local crz: f64 = bax * bcy - bay * bcx
+        local cr: f64 = crx * mc.nx + cry * mc.ny + crz * mc.nz
+        if cr <= 1.0e-13 then return false end
+        n_prev = n_cur
+        n_cur = n_next
+        i += 1
+    end
+
+    local qd_node: u32 = mc.corner_next[qa_node]
+    local pc_node: u32 = mc.corner_next[pb_node]
+    local a: u32 = mc.corner_vtx[c]
+    local b: u32 = mc.corner_vtx[pb_node]
+    local k_ab: u64 = dirig_key(a, b)
+    local k_ba: u64 = dirig_key(b, a)
+    local k_aqd: u64 = dirig_key(a, mc.corner_vtx[qd_node])
+    local k_bpc: u64 = dirig_key(b, mc.corner_vtx[pc_node])
+
+    local qn: u32 = d
+    local qguard: u32 = 0
+    while true do
+        mc.corner_poly[qn] = pid
+        qn = mc.corner_next[qn]
+        qguard += 1
+        if qn == d then break end
+        if qguard > mlen + 4 then return false end
+    end
+    mc.corner_next[c] = qd_node
+    mc.corner_next[d] = pc_node
+    mc.poly_active[q] = 0
+    mc.poly_size[pid] = mlen
+    mc.poly_head[pid] = c
+    merge_delete(mc, k_ab)
+    merge_delete(mc, k_ba)
+    merge_set_node(mc, k_aqd, c)
+    merge_set_node(mc, k_bpc, d)
+    return true
+end
+
+function extract_planar_faces(nm: *const NormMesh, oth_aabb: *const Aabb3, arena: *ScratchArena, out: *FaceSet): i64
+    smem.zero(out as *u8, sizeof(FaceSet))
+    local tc: u32 = nm.tc
+    local vc: u32 = nm.vc
+    if tc == 0 then return REGI_OK end
+
+    local t0: *const u32 = nm.t0
+    local t1: *const u32 = nm.t1
+    local t2: *const u32 = nm.t2
+    local vnx: *const f64 = nm.nx
+    local vny: *const f64 = nm.ny
+    local vnz: *const f64 = nm.nz
+    local vw: *const f64 = nm.w
+    local val: *const u8 = nm.valid
+    local tmin_x: *const f64 = nm.tmin_x
+    local tmax_x: *const f64 = nm.tmax_x
+    local tmin_y: *const f64 = nm.tmin_y
+    local tmax_y: *const f64 = nm.tmax_y
+    local tmin_z: *const f64 = nm.tmin_z
+    local tmax_z: *const f64 = nm.tmax_z
+
+    local omin_x: f64 = oth_aabb.min_x - AABB_PAD
+    local omin_y: f64 = oth_aabb.min_y - AABB_PAD
+    local omin_z: f64 = oth_aabb.min_z - AABB_PAD
+    local omax_x: f64 = oth_aabb.max_x + AABB_PAD
+    local omax_y: f64 = oth_aabb.max_y + AABB_PAD
+    local omax_z: f64 = oth_aabb.max_z + AABB_PAD
+
+    // Classify overlapping triangles once: strictly-outside triangles cannot cross other
+    // and never need DSU/edge hashing — emit them directly as 3-vert faces in O(1)!
+    local ov_p: *u8 = arena_alloc(arena, tc as usize)
+    if (ov_p as usize) == 0 then return REGI_ERR_OOM end
+    local in_ov: *u8 = ov_p
+    local ov_tc: u32 = 0
+    for ti in 0 ..< tc do
+        if val[ti] ~= 0 and tmax_x[ti] >= omin_x and tmin_x[ti] <= omax_x and tmax_y[ti] >= omin_y and tmin_y[ti] <= omax_y and tmax_z[ti] >= omin_z and tmin_z[ti] <= omax_z then
+            in_ov[ti] = 1
+            ov_tc += 1
+        else
+            in_ov[ti] = 0
+        end
+    end
+
+    local fv_cap64: u64 = (tc as u64) * 3
+    if fv_cap64 > 0x3FFFFFFF then return REGI_ERR_OOM end
+    local fverts_p: *u8 = arena_alloc(arena, (fv_cap64 as usize) * 4)
+    if (fverts_p as usize) == 0 then return REGI_ERR_OOM end
+    local fverts: *u32 = fverts_p as *u32
+    local faces_p: *u8 = arena_alloc(arena, (tc as usize) * sizeof(PlanarFace))
+    if (faces_p as usize) == 0 then return REGI_ERR_OOM end
+    local faces: *PlanarFace = faces_p as *PlanarFace
+    local face_count: u32 = 0
+    local fverts_count: u32 = 0
+    local max_vcnt: u32 = 0
+
+    // Fast emit all strictly-outside valid triangles as 3-vert faces (zero hashing/DSU)
+    for ti in 0 ..< tc do
+        if val[ti] ~= 0 and in_ov[ti] == 0 then
+            local f: *PlanarFace = &faces[face_count]
+            f.nx = vnx[ti]; f.ny = vny[ti]; f.nz = vnz[ti]; f.d = vw[ti]
+            f.v_off = fverts_count
+            f.v_cnt = 3
+            f.tag = nm.tags[ti]
+            f.min_x = tmin_x[ti]; f.max_x = tmax_x[ti]
+            f.min_y = tmin_y[ti]; f.max_y = tmax_y[ti]
+            f.min_z = tmin_z[ti]; f.max_z = tmax_z[ti]
+            fverts[fverts_count] = t0[ti]
+            fverts[fverts_count + 1] = t1[ti]
+            fverts[fverts_count + 2] = t2[ti]
+            fverts_count += 3
+            face_count += 1
+            if 3 > max_vcnt then max_vcnt = 3 end
+        end
+    end
+
+    if ov_tc == 0 then
+        out.faces = faces
+        out.fverts = fverts
+        out.count = face_count
+        out.vert_count = fverts_count
+        out.max_vcnt = max_vcnt
+        return REGI_OK
+    end
+
+    local ht_cap: u64 = next_pow2_u64((ov_tc as u64) * 8 + 16)
+    if ht_cap < 64 then ht_cap = 64 end
+    if ht_cap > 0xFFFFFFFF then return REGI_ERR_OOM end
+
+    local parent_p: *u8 = arena_alloc(arena, (tc as usize) * 4)
+    if (parent_p as usize) == 0 then return REGI_ERR_OOM end
+    local parent: *u32 = parent_p as *u32
+    local sz_p: *u8 = arena_alloc(arena, (tc as usize) * 4)
+    if (sz_p as usize) == 0 then return REGI_ERR_OOM end
+    local dsu_sz: *u32 = sz_p as *u32
+    for i in 0 ..< tc do
+        parent[i] = i
+        dsu_sz[i] = 1
+    end
+
+    local ht_raw: *u8 = arena_alloc_zero(arena, (ht_cap as usize) * sizeof(DirEdgeSlot))
+    if (ht_raw as usize) == 0 then return REGI_ERR_OOM end
+    local ht: *DirEdgeSlot = ht_raw as *DirEdgeSlot
+    local ht_mask: u64 = ht_cap - 1
+
+    for ti in 0 ..< tc do
+        if in_ov[ti] == 0 then continue end
+        local i0: u32 = t0[ti]
+        local i1: u32 = t1[ti]
+        local i2: u32 = t2[ti]
+        local nxi: f64 = vnx[ti]
+        local nyi: f64 = vny[ti]
+        local nzi: f64 = vnz[ti]
+        local wi: f64 = vw[ti]
+
+        for ek in 0 ..< 3 do
+            local va: u32 = i0
+            local vb: u32 = i1
+            if ek == 1 then
+                va = i1; vb = i2
+            elseif ek == 2 then
+                va = i2; vb = i0
+            end
+            if va == vb then continue end
+
+            local revk: u64 = dirig_key(vb, va)
+            local rslot: usize = dir_hash(revk, ht_mask)
+            while true do
+                local curk: u64 = ht[rslot].key
+                if curk == 0 then break end
+                if curk == revk then
+                    local tj: u32 = ht[rslot].tri
+                    if tj ~= ti and in_ov[tj] ~= 0 then
+                        local dotn: f64 = nxi * vnx[tj] + nyi * vny[tj] + nzi * vnz[tj]
+                        if dotn >= FACE_NORM_DOT then
+                            if f64_abs(wi - vw[tj]) <= FACE_PLANE_W then
+                                dsu_union(parent, dsu_sz, ti, tj)
+                            end
+                        end
+                    end
+                    break
+                end
+                rslot = ((rslot as u64 + 1) & ht_mask) as usize
+            end
+
+            local key: u64 = dirig_key(va, vb)
+            local islot: usize = dir_hash(key, ht_mask)
+            while true do
+                local curk2: u64 = ht[islot].key
+                if curk2 == 0 then
+                    ht[islot].key = key
+                    ht[islot].tri = ti
+                    ht[islot].ek = ek as u32
+                    break
+                elseif curk2 == key then
+                    break
+                end
+                islot = ((islot as u64 + 1) & ht_mask) as usize
+            end
+        end
+    end
+
+    local root_p: *u8 = arena_alloc(arena, (tc as usize) * 4)
+    if (root_p as usize) == 0 then return REGI_ERR_OOM end
+    local root_of: *u32 = root_p as *u32
+    local head_p: *u8 = arena_alloc(arena, (tc as usize) * 4)
+    if (head_p as usize) == 0 then return REGI_ERR_OOM end
+    local ghead: *u32 = head_p as *u32
+    local nxt_p: *u8 = arena_alloc(arena, (tc as usize) * 4)
+    if (nxt_p as usize) == 0 then return REGI_ERR_OOM end
+    local tnext: *u32 = nxt_p as *u32
+    local gcnt_p: *u8 = arena_alloc_zero(arena, (tc as usize) * 4)
+    if (gcnt_p as usize) == 0 then return REGI_ERR_OOM end
+    local gcount: *u32 = gcnt_p as *u32
+    for i in 0 ..< tc do
+        ghead[i] = 0xFFFFFFFF
+    end
+    local max_gcount: u32 = 0
+    for ti in 0 ..< tc do
+        if in_ov[ti] == 0 then
+            root_of[ti] = 0xFFFFFFFF
+            tnext[ti] = 0xFFFFFFFF
+            continue
+        end
+        local r: u32 = dsu_find(parent, ti)
+        root_of[ti] = r
+        tnext[ti] = ghead[r]
+        ghead[r] = ti
+        local gc: u32 = gcount[r] + 1
+        gcount[r] = gc
+        if gc > max_gcount then max_gcount = gc end
+    end
+
+    // Only allocate multi-tri boundary & greedy-merge buffers when max_gcount > 1!
+    local v_stamp_arr: *u32 = 0 as *u32
+    local vnext: *u32 = 0 as *u32
+    local vindeg: *u32 = 0 as *u32
+    local tmp_a: *u32 = 0 as *u32
+    local tmp_b: *u32 = 0 as *u32
+    local edge_cap: u32 = 0
+    if max_gcount > 1 then
+        local vst_p: *u8 = arena_alloc_zero(arena, (vc as usize) * 4)
+        if (vst_p as usize) == 0 then return REGI_ERR_OOM end
+        v_stamp_arr = vst_p as *u32
+        local vn_p: *u8 = arena_alloc(arena, (vc as usize) * 4)
+        if (vn_p as usize) == 0 then return REGI_ERR_OOM end
+        vnext = vn_p as *u32
+        local vi_p: *u8 = arena_alloc(arena, (vc as usize) * 4)
+        if (vi_p as usize) == 0 then return REGI_ERR_OOM end
+        vindeg = vi_p as *u32
+        local edge_cap64: u64 = (max_gcount as u64) * 3 + 4
+        if edge_cap64 > 0x3FFFFFFF then return REGI_ERR_OOM end
+        edge_cap = edge_cap64 as u32
+        local tmpa_p: *u8 = arena_alloc(arena, (edge_cap64 as usize) * 4)
+        if (tmpa_p as usize) == 0 then return REGI_ERR_OOM end
+        tmp_a = tmpa_p as *u32
+        local tmpb_p: *u8 = arena_alloc(arena, (edge_cap64 as usize) * 4)
+        if (tmpb_p as usize) == 0 then return REGI_ERR_OOM end
+        tmp_b = tmpb_p as *u32
+    end
+
+    // Lazy greedy-merge buffers (zero cost when all coplanar groups are convex single loops!)
+    local mc_ready: bool = false
+    local c3: usize = 0
+    local corner_vtx: *u32 = 0 as *u32
+    local corner_next: *u32 = 0 as *u32
+    local corner_poly: *u32 = 0 as *u32
+    local poly_head: *u32 = 0 as *u32
+    local poly_size: *u32 = 0 as *u32
+    local poly_active: *u8 = 0 as *u8
+    local gtris: *u32 = 0 as *u32
+    local mark: *u32 = 0 as *u32
+    local mkeys: *u64 = 0 as *u64
+    local mnode: *u32 = 0 as *u32
+    local used_slot: *u32 = 0 as *u32
+    local mc: FaceMergeCtx
+    smem.zero(&mc as *u8, sizeof(FaceMergeCtx))
+
+    local vstamp: u32 = 0
+    local grp: u32 = 0
+    while grp < tc do
+        if ghead[grp] == 0xFFFFFFFF then
+            grp += 1
+            continue
+        end
+        local rep: u32 = ghead[grp]
+        local ng: u32 = gcount[grp]
+
+        // Direct O(1) fast path for single-triangle groups (curved surfaces: spheres, cones, etc.)
+        if ng == 1 then
+            local f1: *PlanarFace = &faces[face_count]
+            f1.nx = vnx[rep]; f1.ny = vny[rep]; f1.nz = vnz[rep]; f1.d = vw[rep]
+            f1.v_off = fverts_count
+            f1.v_cnt = 3
+            f1.tag = nm.tags[rep]
+            f1.min_x = tmin_x[rep]; f1.max_x = tmax_x[rep]
+            f1.min_y = tmin_y[rep]; f1.max_y = tmax_y[rep]
+            f1.min_z = tmin_z[rep]; f1.max_z = tmax_z[rep]
+            fverts[fverts_count] = t0[rep]
+            fverts[fverts_count + 1] = t1[rep]
+            fverts[fverts_count + 2] = t2[rep]
+            fverts_count += 3
+            face_count += 1
+            if 3 > max_vcnt then max_vcnt = 3 end
+            grp += 1
+            continue
+        end
+
+        vstamp += 1
+        if vstamp == 0 then
+            smem.zero(v_stamp_arr as *u8, (vc as usize) * 4)
+            vstamp = 1
+        end
+        local stamp: u32 = vstamp
+        local nbe: u32 = 0
+        local ok: bool = true
+        local ti_cur: u32 = ghead[grp]
+        while ti_cur ~= 0xFFFFFFFF do
+            local i0: u32 = t0[ti_cur]
+            local i1: u32 = t1[ti_cur]
+            local i2: u32 = t2[ti_cur]
+            for ek in 0 ..< 3 do
+                local va: u32 = i0
+                local vb: u32 = i1
+                if ek == 1 then
+                    va = i1; vb = i2
+                elseif ek == 2 then
+                    va = i2; vb = i0
+                end
+                if va == vb then continue end
+                local revk: u64 = dirig_key(vb, va)
+                local rslot: usize = dir_hash(revk, ht_mask)
+                local internal: bool = false
+                while true do
+                    local curk: u64 = ht[rslot].key
+                    if curk == 0 then break end
+                    if curk == revk then
+                        local twin: u32 = ht[rslot].tri
+                        if root_of[twin] == grp then internal = true end
+                        break
+                    end
+                    rslot = ((rslot as u64 + 1) & ht_mask) as usize
+                end
+                if not internal then
+                    if nbe >= edge_cap then
+                        ok = false
+                    else
+                        tmp_a[nbe] = va
+                        tmp_b[nbe] = vb
+                        nbe += 1
+                    end
+                end
+            end
+            ti_cur = tnext[ti_cur]
+        end
+
+        if ok and nbe >= 3 then
+            local bi: u32 = 0
+            while bi < nbe do
+                local a: u32 = tmp_a[bi]
+                local b: u32 = tmp_b[bi]
+                if a == b then ok = false end
+                if v_stamp_arr[a] ~= stamp then
+                    v_stamp_arr[a] = stamp
+                    vnext[a] = 0xFFFFFFFF
+                    vindeg[a] = 0
+                end
+                if v_stamp_arr[b] ~= stamp then
+                    v_stamp_arr[b] = stamp
+                    vnext[b] = 0xFFFFFFFF
+                    vindeg[b] = 0
+                end
+                if vnext[a] ~= 0xFFFFFFFF then
+                    ok = false
+                else
+                    vnext[a] = b
+                end
+                if vindeg[b] ~= 0 then
+                    ok = false
+                else
+                    vindeg[b] = 1
+                end
+                bi += 1
+            end
+            if ok then
+                bi = 0
+                while bi < nbe do
+                    local a: u32 = tmp_a[bi]
+                    local b: u32 = tmp_b[bi]
+                    if v_stamp_arr[a] ~= stamp or vnext[a] == 0xFFFFFFFF or vindeg[a] ~= 1 then ok = false end
+                    if v_stamp_arr[b] ~= stamp or vnext[b] == 0xFFFFFFFF or vindeg[b] ~= 1 then ok = false end
+                    bi += 1
+                end
+            end
+            if ok then
+                local startv: u32 = tmp_a[0]
+                local curv: u32 = startv
+                local n: u32 = 0
+                while n < nbe do
+                    tmp_a[n] = curv
+                    n += 1
+                    curv = vnext[curv]
+                    if curv == startv then break end
+                end
+                if curv ~= startv or n ~= nbe then ok = false end
+                if ok and n >= 3 then
+                    local nx: f64 = vnx[rep]
+                    local ny: f64 = vny[rep]
+                    local nz: f64 = vnz[rep]
+                    local conv: bool = true
+                    local ci: u32 = 0
+                    while ci < n do
+                        local ip: u32 = (ci + n - 1) % n
+                        local inx: u32 = (ci + 1) % n
+                        local ia: u32 = tmp_a[ip]
+                        local ib: u32 = tmp_a[ci]
+                        local ic: u32 = tmp_a[inx]
+                        local bax: f64 = nm.vx[ib] - nm.vx[ia]
+                        local bay: f64 = nm.vy[ib] - nm.vy[ia]
+                        local baz: f64 = nm.vz[ib] - nm.vz[ia]
+                        local bcx: f64 = nm.vx[ic] - nm.vx[ib]
+                        local bcy: f64 = nm.vy[ic] - nm.vy[ib]
+                        local bcz: f64 = nm.vz[ic] - nm.vz[ib]
+                        local crx: f64 = bay * bcz - baz * bcy
+                        local cry: f64 = baz * bcx - bax * bcz
+                        local crz: f64 = bax * bcy - bay * bcx
+                        local cr: f64 = crx * nx + cry * ny + crz * nz
+                        if cr < -1.0e-12 then
+                            conv = false
+                            break
+                        end
+                        ci += 1
+                    end
+                    if conv then
+                        local f: *PlanarFace = &faces[face_count]
+                        f.v_off = fverts_count
+                        f.v_cnt = n
+                        f.tag = nm.tags[rep]
+                        f.nx = nx; f.ny = ny; f.nz = nz
+                        local v0i: u32 = tmp_a[0]
+                        local x0: f64 = nm.vx[v0i]
+                        local y0: f64 = nm.vy[v0i]
+                        local z0: f64 = nm.vz[v0i]
+                        f.d = nx * x0 + ny * y0 + nz * z0
+                        local minx: f64 = x0; local maxx: f64 = x0
+                        local miny: f64 = y0; local maxy: f64 = y0
+                        local minz: f64 = z0; local maxz: f64 = z0
+                        local ei: u32 = 0
+                        while ei < n do
+                            local vi: u32 = tmp_a[ei]
+                            fverts[fverts_count + ei] = vi
+                            local x: f64 = nm.vx[vi]
+                            local y: f64 = nm.vy[vi]
+                            local z: f64 = nm.vz[vi]
+                            if x < minx then minx = x end
+                            if x > maxx then maxx = x end
+                            if y < miny then miny = y end
+                            if y > maxy then maxy = y end
+                            if z < minz then minz = z end
+                            if z > maxz then maxz = z end
+                            ei += 1
+                        end
+                        f.min_x = minx; f.max_x = maxx
+                        f.min_y = miny; f.max_y = maxy
+                        f.min_z = minz; f.max_z = maxz
+                        fverts_count += n
+                        face_count += 1
+                        if n > max_vcnt then max_vcnt = n end
+                        grp += 1
+                        continue
+                    end
+                end
+            end
+        end
+
+        // General path: lazily allocate merge scratch on first non-convex/holed coplanar group
+        if not mc_ready then
+            local c3_64: u64 = (max_gcount as u64) * 3 + 4
+            if c3_64 > 0x3FFFFFFF then return REGI_ERR_OOM end
+            c3 = c3_64 as usize
+            local cv_p: *u8 = arena_alloc(arena, c3 * 4)
+            if (cv_p as usize) == 0 then return REGI_ERR_OOM end
+            corner_vtx = cv_p as *u32
+            local cn_p: *u8 = arena_alloc(arena, c3 * 4)
+            if (cn_p as usize) == 0 then return REGI_ERR_OOM end
+            corner_next = cn_p as *u32
+            local co_p: *u8 = arena_alloc(arena, c3 * 4)
+            if (co_p as usize) == 0 then return REGI_ERR_OOM end
+            corner_poly = co_p as *u32
+            local ng_64: u64 = (max_gcount as u64) + 4
+            if ng_64 > 0x3FFFFFFF then return REGI_ERR_OOM end
+            local ngcap: usize = ng_64 as usize
+            local ph_p: *u8 = arena_alloc(arena, ngcap * 4)
+            if (ph_p as usize) == 0 then return REGI_ERR_OOM end
+            poly_head = ph_p as *u32
+            local ps_p: *u8 = arena_alloc(arena, ngcap * 4)
+            if (ps_p as usize) == 0 then return REGI_ERR_OOM end
+            poly_size = ps_p as *u32
+            local pa_p: *u8 = arena_alloc(arena, ngcap)
+            if (pa_p as usize) == 0 then return REGI_ERR_OOM end
+            poly_active = pa_p as *u8
+            local gt_p: *u8 = arena_alloc(arena, ngcap * 4)
+            if (gt_p as usize) == 0 then return REGI_ERR_OOM end
+            gtris = gt_p as *u32
+            local mark_p: *u8 = arena_alloc_zero(arena, (vc as usize) * 4)
+            if (mark_p as usize) == 0 then return REGI_ERR_OOM end
+            mark = mark_p as *u32
+            local mht_cap: u64 = next_pow2_u64((max_gcount as u64) * 8 + 16)
+            if mht_cap < 64 then mht_cap = 64 end
+            if mht_cap > 0xFFFFFFFF then return REGI_ERR_OOM end
+            local mkeys_p: *u8 = arena_alloc_zero(arena, (mht_cap as usize) * 8)
+            if (mkeys_p as usize) == 0 then return REGI_ERR_OOM end
+            mkeys = mkeys_p as *u64
+            local mnode_p: *u8 = arena_alloc_zero(arena, (mht_cap as usize) * 4)
+            if (mnode_p as usize) == 0 then return REGI_ERR_OOM end
+            mnode = mnode_p as *u32
+            local used_p: *u8 = arena_alloc(arena, c3 * 4)
+            if (used_p as usize) == 0 then return REGI_ERR_OOM end
+            used_slot = used_p as *u32
+            mc.vx = nm.vx; mc.vy = nm.vy; mc.vz = nm.vz
+            mc.corner_vtx = corner_vtx; mc.corner_next = corner_next; mc.corner_poly = corner_poly
+            mc.poly_head = poly_head; mc.poly_size = poly_size; mc.poly_active = poly_active
+            mc.mark = mark; mc.mark_stamp = 0
+            mc.keys = mkeys; mc.node = mnode; mc.mask = mht_cap - 1
+            mc.used = used_slot; mc.used_n = 0
+            mc_ready = true
+        end
+        local ngt: u32 = 0
+        local gt_cur: u32 = ghead[grp]
+        while gt_cur ~= 0xFFFFFFFF do
+            gtris[ngt] = gt_cur
+            ngt += 1
+            gt_cur = tnext[gt_cur]
+        end
+        mc.nx = vnx[rep]
+        mc.ny = vny[rep]
+        mc.nz = vnz[rep]
+        mc.used_n = 0
+
+        local gj: u32 = 0
+        while gj < ngt do
+            local tj: u32 = gtris[gj]
+            local a: u32 = t0[tj]
+            local b: u32 = t1[tj]
+            local c: u32 = t2[tj]
+            local c0: u32 = gj * 3
+            local c1: u32 = c0 + 1
+            local c2: u32 = c0 + 2
+            corner_vtx[c0] = a; corner_next[c0] = c1; corner_poly[c0] = gj
+            corner_vtx[c1] = b; corner_next[c1] = c2; corner_poly[c1] = gj
+            corner_vtx[c2] = c; corner_next[c2] = c0; corner_poly[c2] = gj
+            poly_head[gj] = c0
+            poly_size[gj] = 3
+            poly_active[gj] = 1
+            local ek2: u32 = 0
+            while ek2 < 3 do
+                local node: u32 = c0 + ek2
+                local va: u32 = corner_vtx[node]
+                local vb: u32 = corner_vtx[corner_next[node]]
+                local key: u64 = dirig_key(va, vb)
+                local slot: usize = merge_slot_for(&mc, key)
+                if mkeys[slot] == 0 then
+                    mkeys[slot] = key
+                    used_slot[mc.used_n] = slot as u32
+                    mc.used_n += 1
+                end
+                mnode[slot] = node + 1
+                ek2 += 1
+            end
+            gj += 1
+        end
+
+        local changed: bool = true
+        while changed do
+            changed = false
+            local pid: u32 = 0
+            while pid < ngt do
+                if poly_active[pid] ~= 0 then
+                    local progress: bool = true
+                    while progress do
+                        progress = false
+                        if poly_active[pid] == 0 then break end
+                        local headn: u32 = poly_head[pid]
+                        local cur: u32 = headn
+                        while true do
+                            if poly_active[pid] == 0 then break end
+                            local va: u32 = corner_vtx[cur]
+                            local vb: u32 = corner_vtx[corner_next[cur]]
+                            local revkey: u64 = dirig_key(vb, va)
+                            local dn: u32 = merge_find_node(&mc, revkey)
+                            if dn ~= 0xFFFFFFFF then
+                                local qid: u32 = corner_poly[dn]
+                                if qid ~= pid and poly_active[qid] ~= 0 then
+                                    if merge_try(&mc, pid, cur, dn) then
+                                        changed = true
+                                        progress = true
+                                        break
+                                    end
+                                end
+                            end
+                            cur = corner_next[cur]
+                            if cur == headn then break end
+                        end
+                    end
+                end
+                pid += 1
+            end
+        end
+
+        local epid: u32 = 0
+        while epid < ngt do
+            if poly_active[epid] ~= 0 then
+                local foff: u32 = fverts_count
+                local node: u32 = poly_head[epid]
+                local vcnt: u32 = 0
+                local minx: f64 = 1.0e30; local maxx: f64 = -1.0e30
+                local miny: f64 = 1.0e30; local maxy: f64 = -1.0e30
+                local minz: f64 = 1.0e30; local maxz: f64 = -1.0e30
+                local first_x: f64 = 0.0
+                local first_y: f64 = 0.0
+                local first_z: f64 = 0.0
+                local safe: u32 = 0
+                while true do
+                    local vi: u32 = corner_vtx[node]
+                    if vcnt == 0 then
+                        first_x = nm.vx[vi]; first_y = nm.vy[vi]; first_z = nm.vz[vi]
+                    end
+                    fverts[fverts_count] = vi
+                    fverts_count += 1
+                    local x: f64 = nm.vx[vi]
+                    local y: f64 = nm.vy[vi]
+                    local z: f64 = nm.vz[vi]
+                    if x < minx then minx = x end
+                    if x > maxx then maxx = x end
+                    if y < miny then miny = y end
+                    if y > maxy then maxy = y end
+                    if z < minz then minz = z end
+                    if z > maxz then maxz = z end
+                    vcnt += 1
+                    node = corner_next[node]
+                    safe += 1
+                    if node == poly_head[epid] then break end
+                    if safe > (c3 as u32) + 4 then break end
+                end
+                if vcnt >= 3 then
+                    local f: *PlanarFace = &faces[face_count]
+                    f.v_off = foff
+                    f.v_cnt = vcnt
+                    f.tag = nm.tags[rep]
+                    f.nx = mc.nx; f.ny = mc.ny; f.nz = mc.nz
+                    f.d = mc.nx * first_x + mc.ny * first_y + mc.nz * first_z
+                    f.min_x = minx; f.max_x = maxx
+                    f.min_y = miny; f.max_y = maxy
+                    f.min_z = minz; f.max_z = maxz
+                    face_count += 1
+                    if vcnt > max_vcnt then max_vcnt = vcnt end
+                else
+                    fverts_count = foff
+                end
+            end
+            epid += 1
+        end
+
+        local clr: u32 = 0
+        while clr < mc.used_n do
+            local s: usize = used_slot[clr] as usize
+            mkeys[s] = 0
+            mnode[s] = 0
+            clr += 1
+        end
+        mc.used_n = 0
+        grp += 1
+    end
+
+    out.faces = faces
+    out.fverts = fverts
+    out.count = face_count
+    out.vert_count = fverts_count
+    out.max_vcnt = max_vcnt
+    return REGI_OK
+end
+
+function face_grid_build(g: *FaceGrid, arena: *ScratchArena, fs: *const FaceSet, nm: *const NormMesh, oth_aabb: *const Aabb3): i64
+    smem.zero(g as *u8, sizeof(FaceGrid))
+    local fc: u32 = fs.count
+    if fc == 0 then return REGI_OK end
+
+    local pad: f64 = 1.0e-5
+    g.min_x = nm.aabb.min_x - pad
+    g.min_y = nm.aabb.min_y - pad
+    g.min_z = nm.aabb.min_z - pad
+    local dx: f64 = (nm.aabb.max_x + pad) - g.min_x
+    local dy: f64 = (nm.aabb.max_y + pad) - g.min_y
+    local dz: f64 = (nm.aabb.max_z + pad) - g.min_z
+
+    local omin_x: f64 = oth_aabb.min_x - 1.0e-4
+    local omax_x: f64 = oth_aabb.max_x + 1.0e-4
+    local omin_y: f64 = oth_aabb.min_y - 1.0e-4
+    local omax_y: f64 = oth_aabb.max_y + 1.0e-4
+    local omin_z: f64 = oth_aabb.min_z - 1.0e-4
+    local omax_z: f64 = oth_aabb.max_z + 1.0e-4
+
+    local base_g: f64 = icbrt_clamped(((fc as u64) * 3) / 4, 4, 24) as f64
+    local mean_d: f64 = (dx + dy + dz) / 3.0
+    if mean_d < 1.0e-12 then mean_d = 1.0e-12 end
+    local gx: i32 = clamp_i32(((base_g * dx / mean_d) + 0.5) as i32, 2, 24)
+    local gy: i32 = clamp_i32(((base_g * dy / mean_d) + 0.5) as i32, 2, 24)
+    local gz: i32 = clamp_i32(((base_g * dz / mean_d) + 0.5) as i32, 2, 24)
+    g.gx = gx
+    g.gy = gy
+    g.gz = gz
+    g.inv_x = (gx as f64) / f64_max(dx, 1.0e-12)
+    g.inv_y = (gy as f64) / f64_max(dy, 1.0e-12)
+    g.inv_z = (gz as f64) / f64_max(dz, 1.0e-12)
+
+    local n_cells: usize = (gx as usize) * (gy as usize) * (gz as usize)
+    local entry_cap: usize = (fc as usize) * 6
+    if entry_cap < 32 then entry_cap = 32 end
+    if entry_cap > 0x3FFFFFFF then return REGI_ERR_OOM end
+
+    local cell_head_p: *u8 = arena_alloc_zero(arena, n_cells * 4)
+    if (cell_head_p as usize) == 0 then return REGI_ERR_OOM end
+    local seen_raw: *u8 = arena_alloc_zero(arena, (fc as usize) * 4)
+    if (seen_raw as usize) == 0 then return REGI_ERR_OOM end
+    local entry_buf: *u8 = arena_alloc(arena, entry_cap * 8)
+    if (entry_buf as usize) == 0 then return REGI_ERR_OOM end
+
+    local cell_head: *u32 = cell_head_p as *u32
+    local entry_face: *u32 = entry_buf as *u32
+    local entry_next: *u32 = ((entry_buf as usize) + entry_cap * 4) as *u32
+    local seen_p: *u32 = seen_raw as *u32
+    g.cell_head = cell_head
+    g.entry_face = entry_face
+    g.entry_next = entry_next
+    g.seen = seen_p
+    g.stamp = 0
+
+    local gxy: i32 = gx * gy
+    local eidx: usize = 0
+    local fi: u32 = 0
+    while fi < fc do
+        local f: *const PlanarFace = &fs.faces[fi]
+        local t0x: f64 = f.min_x; local t1x: f64 = f.max_x
+        local t0y: f64 = f.min_y; local t1y: f64 = f.max_y
+        local t0z: f64 = f.min_z; local t1z: f64 = f.max_z
+        local ox: bool = t1x >= omin_x and t0x <= omax_x
+        local oy: bool = t1y >= omin_y and t0y <= omax_y
+        local oz: bool = t1z >= omin_z and t0z <= omax_z
+        if not ((oy and oz and t1x >= omin_x) or (ox and oz and t1y >= omin_y) or (ox and oy and t1z >= omin_z)) then
+            fi += 1
+            continue
+        end
+        local fx0: f64 = (t0x - AABB_PAD - g.min_x) * g.inv_x
+        local cx0: i32 = fx0 as i32; if (cx0 as f64) > fx0 then cx0 -= 1 end
+        if cx0 < 0 then cx0 = 0 elseif cx0 >= gx then cx0 = gx - 1 end
+        local fx1: f64 = (t1x + AABB_PAD - g.min_x) * g.inv_x
+        local cx1: i32 = fx1 as i32; if (cx1 as f64) > fx1 then cx1 -= 1 end
+        if cx1 < 0 then cx1 = 0 elseif cx1 >= gx then cx1 = gx - 1 end
+        local fy0: f64 = (t0y - AABB_PAD - g.min_y) * g.inv_y
+        local cy0: i32 = fy0 as i32; if (cy0 as f64) > fy0 then cy0 -= 1 end
+        if cy0 < 0 then cy0 = 0 elseif cy0 >= gy then cy0 = gy - 1 end
+        local fy1: f64 = (t1y + AABB_PAD - g.min_y) * g.inv_y
+        local cy1: i32 = fy1 as i32; if (cy1 as f64) > fy1 then cy1 -= 1 end
+        if cy1 < 0 then cy1 = 0 elseif cy1 >= gy then cy1 = gy - 1 end
+        local fz0: f64 = (t0z - AABB_PAD - g.min_z) * g.inv_z
+        local cz0: i32 = fz0 as i32; if (cz0 as f64) > fz0 then cz0 -= 1 end
+        if cz0 < 0 then cz0 = 0 elseif cz0 >= gz then cz0 = gz - 1 end
+        local fz1: f64 = (t1z + AABB_PAD - g.min_z) * g.inv_z
+        local cz1: i32 = fz1 as i32; if (cz1 as f64) > fz1 then cz1 -= 1 end
+        if cz1 < 0 then cz1 = 0 elseif cz1 >= gz then cz1 = gz - 1 end
+        local nx_c: i32 = cx1 - cx0 + 1
+        local ny_c: i32 = cy1 - cy0 + 1
+        local nz_c: i32 = cz1 - cz0 + 1
+        local need: usize = (nx_c as usize) * (ny_c as usize) * (nz_c as usize)
+        if eidx + need > 0x7FFFFFFE then return REGI_ERR_OOM end
+        if eidx + need > entry_cap then
+            local new_cap: usize = entry_cap * 2
+            while new_cap < eidx + need do
+                if new_cap > 0x3FFFFFFF then return REGI_ERR_OOM end
+                new_cap *= 2
+            end
+            if new_cap > 0x3FFFFFFF then return REGI_ERR_OOM end
+            local nb: *u8 = arena_alloc(arena, new_cap * 8)
+            if (nb as usize) == 0 then return REGI_ERR_OOM end
+            local nef: *u32 = nb as *u32
+            local nen: *u32 = ((nb as usize) + new_cap * 4) as *u32
+            if eidx > 0 then
+                smem.copy(nef as *u8, entry_face as *const u8, eidx * 4)
+                smem.copy(nen as *u8, entry_next as *const u8, eidx * 4)
+            end
+            entry_cap = new_cap
+            entry_face = nef; entry_next = nen
+            g.entry_face = entry_face
+            g.entry_next = entry_next
+        end
+        local cid_cur: usize = (cz0 * gxy + cy0 * gx + cx0) as usize
+        local iz_i: i32 = 0
+        while iz_i < nz_c do
+            local iy_i: i32 = 0
+            while iy_i < ny_c do
+                local ix_i: i32 = 0
+                while ix_i < nx_c do
+                    entry_face[eidx] = fi
+                    entry_next[eidx] = cell_head[cid_cur]
+                    cell_head[cid_cur] = (eidx + 1) as u32
+                    eidx += 1
+                    cid_cur += 1
+                    ix_i += 1
+                end
+                cid_cur += (gx - nx_c) as usize
+                iy_i += 1
+            end
+            cid_cur += (gxy - ny_c * gx) as usize
+            iz_i += 1
+        end
+        fi += 1
+    end
+    return REGI_OK
+end
+
+function face_grid_next_stamp(g: *FaceGrid, fc: u32): u32
+    g.stamp += 1
+    if g.stamp == 0 then
+        smem.zero(g.seen as *u8, (fc as usize) * 4)
+        g.stamp = 1
+    end
+    return g.stamp
+end
+
+function may_cross_faces(p: *const PlanarFace, pv: *const FaceMeshView, q: *const PlanarFace, qv: *const FaceMeshView, eps: f64): bool
+    if p.max_x + FACE_TOL < q.min_x or q.max_x + FACE_TOL < p.min_x then return false end
+    if p.max_y + FACE_TOL < q.min_y or q.max_y + FACE_TOL < p.min_y then return false end
+    if p.max_z + FACE_TOL < q.min_z or q.max_z + FACE_TOL < p.min_z then return false end
+
+    local pnm: *const NormMesh = pv.nm
+    local pfs: *const FaceSet = pv.fs
+    local qnm: *const NormMesh = qv.nm
+    local qfs: *const FaceSet = qv.fs
+
+    local f1: bool = false
+    local b1: bool = false
+    local pi: u32 = 0
+    while pi < p.v_cnt do
+        local vi: u32 = pfs.fverts[p.v_off + pi]
+        local d: f64 = q.nx * pnm.vx[vi] + q.ny * pnm.vy[vi] + q.nz * pnm.vz[vi] - q.d
+        if d > eps then
+            f1 = true
+        elseif d < -eps then
+            b1 = true
+        end
+        pi += 1
+    end
+    if (f1 and not b1) or (b1 and not f1) then return false end
+
+    local f2: bool = false
+    local b2: bool = false
+    local on2: u32 = 0
+    local qi: u32 = 0
+    while qi < q.v_cnt do
+        local vi: u32 = qfs.fverts[q.v_off + qi]
+        local d: f64 = p.nx * qnm.vx[vi] + p.ny * qnm.vy[vi] + p.nz * qnm.vz[vi] - p.d
+        if d > eps then
+            f2 = true
+        elseif d < -eps then
+            b2 = true
+        else
+            on2 += 1
+        end
+        qi += 1
+    end
+    if on2 < 2 and ((f2 and not b2) or (b2 and not f2)) then return false end
+    return true
+end
+
+function gb_push_u32(b: *GrowBuf, v: u32): i64
+    local pp: *u32 = gb_take(b, 4) as *u32
+    if (pp as usize) == 0 then return REGI_ERR_OOM end
+    pp[0] = v
+    return REGI_OK
+end
+
+function gb_push_seg3(b: *GrowBuf, s: *const Seg3): i64
+    local sp: *Seg3 = gb_take(b, sizeof(Seg3)) as *Seg3
+    if (sp as usize) == 0 then return REGI_ERR_OOM end
+    sp.ax = s.ax; sp.ay = s.ay; sp.az = s.az
+    sp.bx = s.bx; sp.by = s.by; sp.bz = s.bz
+    return REGI_OK
+end
+
+function proj2_uv(x: f64, y: f64, z: f64, nx: f64, ny: f64, nz: f64): (f64, f64)
+    local ax: f64 = f64_abs(nx)
+    local ay: f64 = f64_abs(ny)
+    local az: f64 = f64_abs(nz)
+    if az >= ax and az >= ay then
+        if nz > 0.0 then return x, y else return y, x end
+    elseif ax >= ay then
+        if nx > 0.0 then return y, z else return z, y end
+    elseif ny > 0.0 then
+        return z, x
+    else
+        return x, z
+    end
+end
+
+function cross2_xy(ox: f64, oy: f64, ax: f64, ay: f64, bx: f64, by: f64): f64
+    return (ax - ox) * (by - oy) - (ay - oy) * (bx - ox)
+end
+
+function l2_area2(l: *const Loop2): f64
+    local s: f64 = 0.0
+    local cnt: u32 = l.cnt
+    local i: u32 = 0
+    while i < cnt do
+        local ia: u32 = l.pids[i]
+        local ib: u32 = l.pids[(i + 1) % cnt]
+        local ax: f64 = l.pu[ia]
+        local ay: f64 = l.pv[ia]
+        local bx: f64 = l.pu[ib]
+        local by: f64 = l.pv[ib]
+        s += ax * by - bx * ay
+        i += 1
+    end
+    return s * 0.5
+end
+
+function l2_pt_in(l: *const Loop2, px: f64, py: f64): bool
+    local c: bool = false
+    local cnt: u32 = l.cnt
+    local i: u32 = 0
+    while i < cnt do
+        local ia: u32 = l.pids[i]
+        local ib: u32 = l.pids[(i + 1) % cnt]
+        local au: f64 = l.pu[ia]
+        local av: f64 = l.pv[ia]
+        local bu: f64 = l.pu[ib]
+        local bv: f64 = l.pv[ib]
+        if (av > py) ~= (bv > py) then
+            local x: f64 = au + (py - av) / (bv - av) * (bu - au)
+            if x > px then c = not c end
+        end
+        i += 1
+    end
+    return c
+end
+
+function l2_cross_idx(l: *const Loop2, ia: u32, ib: u32, ic: u32): f64
+    local a: u32 = l.pids[ia]
+    local b: u32 = l.pids[ib]
+    local c: u32 = l.pids[ic]
+    return cross2_xy(l.pu[a], l.pv[a], l.pu[b], l.pv[b], l.pu[c], l.pv[c])
+end
+
+function u64_sorted_has(arr: *const u64, n: usize, key: u64): bool
+    local lo: usize = 0
+    local hi: usize = n
+    while lo < hi do
+        local mid: usize = lo + ((hi - lo) >> 1)
+        local v: u64 = arr[mid]
+        if v == key then return true end
+        if v < key then lo = mid + 1 else hi = mid end
+    end
+    return false
+end
+
+function cell_hash3(cx: i64, cy: i64, cz: i64, mask: u64): u64
+    local h: u64 = (cx as u64) * 0x9E3779B185EBCA87
+    h ^= (cy as u64) * 0xC2B2AE3D27D4EB4F
+    h ^= (cz as u64) * 0x165667B19E3779F9
+    h ^= h >> 29
+    h *= 0xBF58476D1CE4E5B9
+    h ^= h >> 32
+    return h & mask
+end
+
+function ptweld_get(w: *PtWeld, x: f64, y: f64, z: f64): u32
+    local cx0: i64 = f64_floor_i64(x / w.cell)
+    local cy0: i64 = f64_floor_i64(y / w.cell)
+    local cz0: i64 = f64_floor_i64(z / w.cell)
+    local dx: i64 = -1
+    while dx <= 1 do
+        local cx: i64 = cx0 + dx
+        local dy: i64 = -1
+        while dy <= 1 do
+            local cy: i64 = cy0 + dy
+            local dz: i64 = -1
+            while dz <= 1 do
+                local bb: usize = cell_hash3(cx, cy, cz0 + dz, w.mask) as usize
+                local cur: u32 = w.head[bb]
+                while cur ~= 0 do
+                    local id: u32 = cur - 1
+                    local p: *P3 = &w.ls.pts[id]
+                    local ex: f64 = p.x - x
+                    local ey: f64 = p.y - y
+                    local ez: f64 = p.z - z
+                    if ex * ex + ey * ey + ez * ez <= w.tol2 then
+                        return id
+                    end
+                    cur = w.p_next[id]
+                end
+                dz += 1
+            end
+            dy += 1
+        end
+        dx += 1
+    end
+
+    local id2: u32 = w.ls.npts
+    if id2 >= w.ls.pt_cap then return 0xFFFFFFFF end
+    local pp: *P3 = &w.ls.pts[id2]
+    pp.x = x; pp.y = y; pp.z = z
+    local b0: usize = cell_hash3(cx0, cy0, cz0, w.mask) as usize
+    w.p_next[id2] = w.head[b0]
+    w.head[b0] = id2 + 1
+    w.ls.npts = id2 + 1
+    return id2
+end
+
+function chain_loops_2d(arena: *ScratchArena, edges: *const Seg3, ne: usize, tol: f64, out: *LoopSet): i64
+    smem.zero(out as *u8, sizeof(LoopSet))
+    if ne == 0 then return REGI_OK end
+    local maxp64: u64 = (ne as u64) * 2 + 4
+    if maxp64 > 0x3FFFFFFF then return REGI_ERR_OOM end
+    local maxp: usize = maxp64 as usize
+    local pts_p: *u8 = arena_alloc(arena, maxp * sizeof(P3))
+    if (pts_p as usize) == 0 then return REGI_ERR_OOM end
+    local pnext_p: *u8 = arena_alloc(arena, maxp * 4)
+    if (pnext_p as usize) == 0 then return REGI_ERR_OOM end
+    local pids_p: *u8 = arena_alloc(arena, maxp * 4)
+    if (pids_p as usize) == 0 then return REGI_ERR_OOM end
+    local offs_p: *u8 = arena_alloc(arena, (ne + 4) * 4)
+    if (offs_p as usize) == 0 then return REGI_ERR_OOM end
+    local cnts_p: *u8 = arena_alloc(arena, (ne + 4) * 4)
+    if (cnts_p as usize) == 0 then return REGI_ERR_OOM end
+    local nb64: u64 = next_pow2_u64(maxp64 * 2 + 16)
+    if nb64 < 16 then nb64 = 16 end
+    if nb64 > 0xFFFFFFFF then return REGI_ERR_OOM end
+    local head_p: *u8 = arena_alloc_zero(arena, (nb64 as usize) * 4)
+    if (head_p as usize) == 0 then return REGI_ERR_OOM end
+
+    out.pts = pts_p as *P3
+    out.npts = 0
+    out.pt_cap = maxp as u32
+    out.p_next = pnext_p as *u32
+    out.pids = pids_p as *u32
+    out.npid = 0
+    out.pid_cap = maxp as u32
+    out.offs = offs_p as *u32
+    out.cnts = cnts_p as *u32
+    out.nloops = 0
+    out.loop_cap = (ne + 4) as u32
+
+    local w: PtWeld
+    w.head = head_p as *u32
+    w.p_next = out.p_next
+    w.mask = nb64 - 1
+    w.cell = tol * 4.0
+    if w.cell <= 1.0e-12 then w.cell = 1.0e-12 end
+    w.tol2 = tol * tol
+    w.ls = out
+
+    local raw_p: *u8 = arena_alloc(arena, ne * 8)
+    if (raw_p as usize) == 0 then return REGI_ERR_OOM end
+    local raw: *u64 = raw_p as *u64
+    local nraw: usize = 0
+    local ei: usize = 0
+    while ei < ne do
+        local s: *const Seg3 = &edges[ei]
+        local ia: u32 = ptweld_get(&w, s.ax, s.ay, s.az)
+        local ib: u32 = ptweld_get(&w, s.bx, s.by, s.bz)
+        if ia == 0xFFFFFFFF or ib == 0xFFFFFFFF then return REGI_ERR_OOM end
+        if ia ~= ib then
+            raw[nraw] = ((ia as u64) << 32) | (ib as u64)
+            nraw += 1
+        end
+        ei += 1
+    end
+    if nraw == 0 then return REGI_OK end
+    heapsort_u64(raw, nraw)
+    local nu: usize = 0
+    local si: usize = 0
+    while si < nraw do
+        local k: u64 = raw[si]
+        if nu == 0 or raw[nu - 1] ~= k then
+            raw[nu] = k
+            nu += 1
+        end
+        si += 1
+    end
+    local filt_p: *u8 = arena_alloc(arena, nu * 8)
+    if (filt_p as usize) == 0 then return REGI_ERR_OOM end
+    local filt: *u64 = filt_p as *u64
+    local nf: usize = 0
+    local fi: usize = 0
+    while fi < nu do
+        local k2: u64 = raw[fi]
+        local a: u32 = (k2 >> 32) as u32
+        local b: u32 = (k2 & 0xFFFFFFFF) as u32
+        local rev: u64 = ((b as u64) << 32) | (a as u64)
+        if not u64_sorted_has(raw, nu, rev) then
+            filt[nf] = k2
+            nf += 1
+        end
+        fi += 1
+    end
+
+    local npts: u32 = out.npts
+    local vn_p: *u8 = arena_alloc(arena, (npts as usize) * 4)
+    if (vn_p as usize) == 0 then return REGI_ERR_OOM end
+    local vnext: *u32 = vn_p as *u32
+    local vi_p: *u8 = arena_alloc(arena, (npts as usize) * 4)
+    if (vi_p as usize) == 0 then return REGI_ERR_OOM end
+    local vindeg: *u32 = vi_p as *u32
+    local z: u32 = 0
+    while z < npts do
+        vnext[z] = 0xFFFFFFFF
+        vindeg[z] = 0
+        z += 1
+    end
+    local ok: bool = true
+    local fj: usize = 0
+    while fj < nf do
+        local kk: u64 = filt[fj]
+        local a: u32 = (kk >> 32) as u32
+        local b: u32 = (kk & 0xFFFFFFFF) as u32
+        if a >= npts or b >= npts or a == b then
+            ok = false
+        else
+            if vnext[a] ~= 0xFFFFFFFF then ok = false else vnext[a] = b end
+            if vindeg[b] ~= 0 then ok = false else vindeg[b] = 1 end
+        end
+        fj += 1
+    end
+    if not ok then return REGI_FALLBACK end
+    local di: u32 = 0
+    while di < npts do
+        local hasout: bool = vnext[di] ~= 0xFFFFFFFF
+        local hasin: bool = vindeg[di] ~= 0
+        if hasout ~= hasin then return REGI_FALLBACK end
+        if hasout and vindeg[di] ~= 1 then return REGI_FALLBACK end
+        di += 1
+    end
+    local used_p: *u8 = arena_alloc_zero(arena, npts as usize)
+    if (used_p as usize) == 0 then return REGI_ERR_OOM end
+    local used: *u8 = used_p as *u8
+    local st: u32 = 0
+    while st < npts do
+        if vnext[st] ~= 0xFFFFFFFF and used[st] == 0 then
+            local base: u32 = out.npid
+            local startv: u32 = st
+            local curv: u32 = st
+            local cnt: u32 = 0
+            local good: bool = true
+            while true do
+                if curv >= npts or used[curv] ~= 0 then
+                    good = false
+                    break
+                end
+                used[curv] = 1
+                out.pids[out.npid] = curv
+                out.npid += 1
+                cnt += 1
+                curv = vnext[curv]
+                if curv == startv then break end
+                if cnt > npts then
+                    good = false
+                    break
+                end
+            end
+            if not good then return REGI_FALLBACK end
+            if cnt >= 3 then
+                local li: u32 = out.nloops
+                if li >= out.loop_cap then return REGI_ERR_OOM end
+                out.offs[li] = base
+                out.cnts[li] = cnt
+                out.nloops = li + 1
+            else
+                out.npid = base
+            end
+        end
+        st += 1
+    end
+    return REGI_OK
+end
+
+function fr_add_hit(fr: *FaceRegion, e: u32, t: f64, x: f64, y: f64, z: f64): i64
+    local idx: u32 = (fr.hits.len / sizeof(InsHit)) as u32
+    local hp: *InsHit = gb_take(&fr.hits, sizeof(InsHit)) as *InsHit
+    if (hp as usize) == 0 then return REGI_ERR_OOM end
+    hp.t = t
+    hp.x = x; hp.y = y; hp.z = z
+    hp.next = fr.ins_head[e]
+    fr.ins_head[e] = idx
+    return REGI_OK
+end
+
+function pt_in_convex_face(px: f64, py: f64, pz: f64, q: *const PlanarFace, qv: *const FaceMeshView, tol: f64): bool
+    local qnm: *const NormMesh = qv.nm
+    local qfs: *const FaceSet = qv.fs
+    local k: u32 = q.v_cnt
+    local i: u32 = 0
+    while i < k do
+        local ia: u32 = qfs.fverts[q.v_off + i]
+        local ib: u32 = qfs.fverts[q.v_off + ((i + 1) % k)]
+        local ax: f64 = qnm.vx[ia]; local ay: f64 = qnm.vy[ia]; local az: f64 = qnm.vz[ia]
+        local tx: f64 = qnm.vx[ib] - ax
+        local ty: f64 = qnm.vy[ib] - ay
+        local tz: f64 = qnm.vz[ib] - az
+        local ex: f64 = ty * q.nz - tz * q.ny
+        local ey: f64 = tz * q.nx - tx * q.nz
+        local ez: f64 = tx * q.ny - ty * q.nx
+        local l: f64 = f64_sqrt(ex * ex + ey * ey + ez * ez)
+        if l > 0.0 then
+            local dd: f64 = (ex * (px - ax) + ey * (py - ay) + ez * (pz - az)) / l
+            if dd > tol then return false end
+        end
+        i += 1
+    end
+    return true
+end
+
+function triangulate_loopset(fr: *FaceRegion, ls: *LoopSet, outtris: *GrowBuf): i64
+    local npts: u32 = ls.npts
+    if npts == 0 or ls.nloops == 0 then return REGI_OK end
+    if ls.nloops == 1 then
+        local lo: u32 = ls.offs[0]
+        local lc: u32 = ls.cnts[0]
+        if lc >= 3 then
+            local sa: f64 = 0.0
+            local si: u32 = 0
+            while si < lc do
+                local pida0: u32 = ls.pids[lo + si]
+                local pidb0: u32 = ls.pids[lo + ((si + 1) % lc)]
+                local pa0: *const P3 = &ls.pts[pida0]
+                local pb0: *const P3 = &ls.pts[pidb0]
+                local ua0, va0 = proj2_uv(pa0.x, pa0.y, pa0.z, fr.pnx, fr.pny, fr.pnz)
+                local ub0, vb0 = proj2_uv(pb0.x, pb0.y, pb0.z, fr.pnx, fr.pny, fr.pnz)
+                sa += ua0 * vb0 - ub0 * va0
+                si += 1
+            end
+            if sa > 0.0 then
+                local conv0: bool = true
+                si = 0
+                while si < lc do
+                    local ip0: u32 = ls.pids[lo + ((si + lc - 1) % lc)]
+                    local ic0: u32 = ls.pids[lo + si]
+                    local in0: u32 = ls.pids[lo + ((si + 1) % lc)]
+                    local pap: *const P3 = &ls.pts[ip0]
+                    local pac: *const P3 = &ls.pts[ic0]
+                    local pan: *const P3 = &ls.pts[in0]
+                    local uap, vap = proj2_uv(pap.x, pap.y, pap.z, fr.pnx, fr.pny, fr.pnz)
+                    local uac, vac = proj2_uv(pac.x, pac.y, pac.z, fr.pnx, fr.pny, fr.pnz)
+                    local uan, van = proj2_uv(pan.x, pan.y, pan.z, fr.pnx, fr.pny, fr.pnz)
+                    local cr0: f64 = cross2_xy(uap, vap, uac, vac, uan, van)
+                    if cr0 < -1.0e-12 then
+                        conv0 = false
+                        break
+                    end
+                    si += 1
+                end
+                if conv0 then
+                    local pid_first: u32 = ls.pids[lo]
+                    local pfirst: *const P3 = &ls.pts[pid_first]
+                    local ft0: u32 = 1
+                    while ft0 + 1 < lc do
+                        local pidx_b: u32 = ls.pids[lo + ft0]
+                        local pidx_c: u32 = ls.pids[lo + ft0 + 1]
+                        local pbb0: *const P3 = &ls.pts[pidx_b]
+                        local pcc0: *const P3 = &ls.pts[pidx_c]
+                        if p3_tri_ok(pfirst, pbb0, pcc0) then
+                            local trc0: i64 = tri_idx_push(outtris, pid_first, pidx_b, pidx_c)
+                            if trc0 ~= REGI_OK then return trc0 end
+                        end
+                        ft0 += 1
+                    end
+                    return REGI_OK
+                end
+            end
+        end
+    end
+    local pu_p: *u8 = arena_alloc(fr.arena, (npts as usize) * 8)
+    if (pu_p as usize) == 0 then return REGI_ERR_OOM end
+    local pv_p: *u8 = arena_alloc(fr.arena, (npts as usize) * 8)
+    if (pv_p as usize) == 0 then return REGI_ERR_OOM end
+    local pu: *f64 = pu_p as *f64
+    local pv: *f64 = pv_p as *f64
+    local pi: u32 = 0
+    while pi < npts do
+        local pt: *P3 = &ls.pts[pi]
+        local u, v = proj2_uv(pt.x, pt.y, pt.z, fr.pnx, fr.pny, fr.pnz)
+        pu[pi] = u
+        pv[pi] = v
+        pi += 1
+    end
+
+    local nl: u32 = ls.nloops
+    local fpids_p: *u8 = arena_alloc(fr.arena, ((ls.npid as usize) + 4) * 4)
+    if (fpids_p as usize) == 0 then return REGI_ERR_OOM end
+    local fpids: *u32 = fpids_p as *u32
+    local foffs_p: *u8 = arena_alloc(fr.arena, ((nl as usize) + 4) * 4)
+    if (foffs_p as usize) == 0 then return REGI_ERR_OOM end
+    local foffs: *u32 = foffs_p as *u32
+    local fcnts_p: *u8 = arena_alloc(fr.arena, ((nl as usize) + 4) * 4)
+    if (fcnts_p as usize) == 0 then return REGI_ERR_OOM end
+    local fcnts: *u32 = fcnts_p as *u32
+    local wpos: u32 = 0
+    local fnloops: u32 = 0
+    local li: u32 = 0
+    while li < nl do
+        local off: u32 = ls.offs[li]
+        local cnt: u32 = ls.cnts[li]
+        if cnt < 3 then
+            li += 1
+            continue
+        end
+        local base: u32 = wpos
+        local kept: u32 = 0
+        local j: u32 = 0
+        while j < cnt do
+            local ip: u32 = ls.pids[off + ((j + cnt - 1) % cnt)]
+            local ic: u32 = ls.pids[off + j]
+            local inx: u32 = ls.pids[off + ((j + 1) % cnt)]
+            local au: f64 = pu[ip]; local av: f64 = pv[ip]
+            local bu: f64 = pu[ic]; local bv: f64 = pv[ic]
+            local cu: f64 = pu[inx]; local cv: f64 = pv[inx]
+            local cr: f64 = cross2_xy(au, av, bu, bv, cu, cv)
+            local l1sq: f64 = (bu - au) * (bu - au) + (bv - av) * (bv - av)
+            local l2sq: f64 = (cu - bu) * (cu - bu) + (cv - bv) * (cv - bv)
+            if cr * cr > 1.0e-24 * l1sq * l2sq then
+                fpids[wpos] = ic
+                wpos += 1
+                kept += 1
+            end
+            j += 1
+        end
+        if kept >= 3 then
+            foffs[fnloops] = base
+            fcnts[fnloops] = kept
+            fnloops += 1
+        else
+            wpos = base
+        end
+        li += 1
+    end
+    if fnloops == 0 then return REGI_OK end
+
+    local outers_p: *u8 = arena_alloc(fr.arena, ((fnloops as usize) + 4) * 4)
+    if (outers_p as usize) == 0 then return REGI_ERR_OOM end
+    local outers: *u32 = outers_p as *u32
+    local holes_p: *u8 = arena_alloc(fr.arena, ((fnloops as usize) + 4) * 4)
+    if (holes_p as usize) == 0 then return REGI_ERR_OOM end
+    local holes: *u32 = holes_p as *u32
+    local nout: u32 = 0
+    local nh: u32 = 0
+    li = 0
+    while li < fnloops do
+        local l2: Loop2
+        l2.pids = &fpids[foffs[li]]
+        l2.pu = pu
+        l2.pv = pv
+        l2.cnt = fcnts[li]
+        local ar: f64 = l2_area2(&l2)
+        if ar > 0.0 then
+            outers[nout] = li
+            nout += 1
+        else
+            holes[nh] = li
+            nh += 1
+        end
+        li += 1
+    end
+    if nout == 0 then return REGI_FALLBACK end
+
+    local has_p: *u8 = arena_alloc(fr.arena, ((nh as usize) + 4) * 4)
+    if (has_p as usize) == 0 then return REGI_ERR_OOM end
+    local hassign: *u32 = has_p as *u32
+    local hi: u32 = 0
+    while hi < nh do
+        local hid: u32 = holes[hi]
+        local hloop: Loop2
+        hloop.pids = &fpids[foffs[hid]]
+        hloop.pu = pu
+        hloop.pv = pv
+        hloop.cnt = fcnts[hid]
+        local p0: u32 = hloop.pids[0]
+        local hx: f64 = pu[p0]
+        local hy: f64 = pv[p0]
+        local best: u32 = 0xFFFFFFFF
+        local best_area: f64 = 0.0
+        local oi: u32 = 0
+        while oi < nout do
+            local oid: u32 = outers[oi]
+            local oloop: Loop2
+            oloop.pids = &fpids[foffs[oid]]
+            oloop.pu = pu
+            oloop.pv = pv
+            oloop.cnt = fcnts[oid]
+            if l2_pt_in(&oloop, hx, hy) then
+                local ar2: f64 = l2_area2(&oloop)
+                if best == 0xFFFFFFFF or ar2 < best_area then
+                    best = oid
+                    best_area = ar2
+                end
+            end
+            oi += 1
+        end
+        if best == 0xFFFFFFFF then return REGI_FALLBACK end
+        hassign[hi] = best
+        hi += 1
+    end
+
+    local max_ring: u32 = ls.npid + ls.nloops * 2 + 8
+    local myholes_p: *u8 = arena_alloc(fr.arena, ((nh as usize) + 4) * 4)
+    if (myholes_p as usize) == 0 then return REGI_ERR_OOM end
+    local myholes: *u32 = myholes_p as *u32
+    local hmaxu_p: *u8 = arena_alloc(fr.arena, ((nh as usize) + 4) * 8)
+    if (hmaxu_p as usize) == 0 then return REGI_ERR_OOM end
+    local hmaxu: *f64 = hmaxu_p as *f64
+    local ord_idx_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 4)
+    if (ord_idx_p as usize) == 0 then return REGI_ERR_OOM end
+    local ord_idx: *u32 = ord_idx_p as *u32
+    local ord_d_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 8)
+    if (ord_d_p as usize) == 0 then return REGI_ERR_OOM end
+    local ord_d: *f64 = ord_d_p as *f64
+    local idxlist_p: *u8 = arena_alloc(fr.arena, ((max_ring as usize) + 4) * 4)
+    if (idxlist_p as usize) == 0 then return REGI_ERR_OOM end
+    local idxlist: *u32 = idxlist_p as *u32
+
+    local ring: GrowBuf
+    local ring2: GrowBuf
+    gb_init(&ring, fr.arena, (max_ring as usize) * 4)
+    gb_init(&ring2, fr.arena, (max_ring as usize) * 4)
+
+    local oi2: u32 = 0
+    while oi2 < nout do
+        local lid: u32 = outers[oi2]
+        local nmy: u32 = 0
+        hi = 0
+        while hi < nh do
+            if hassign[hi] == lid then
+                local hid2: u32 = holes[hi]
+                local off3: u32 = foffs[hid2]
+                local cnt3: u32 = fcnts[hid2]
+                local mx: f64 = -1.0e30
+                local jj: u32 = 0
+                while jj < cnt3 do
+                    local pid3: u32 = fpids[off3 + jj]
+                    local uu: f64 = pu[pid3]
+                    if uu > mx then mx = uu end
+                    jj += 1
+                end
+                myholes[nmy] = hid2
+                hmaxu[nmy] = mx
+                nmy += 1
+            end
+            hi += 1
+        end
+        local sa: u32 = 0
+        while sa < nmy do
+            local sb: u32 = sa + 1
+            while sb < nmy do
+                if hmaxu[sb] > hmaxu[sa] then
+                    local th: u32 = myholes[sa]
+                    myholes[sa] = myholes[sb]
+                    myholes[sb] = th
+                    local td: f64 = hmaxu[sa]
+                    hmaxu[sa] = hmaxu[sb]
+                    hmaxu[sb] = td
+                end
+                sb += 1
+            end
+            sa += 1
+        end
+
+        ring.len = 0
+        local ooff: u32 = foffs[lid]
+        local ocnt: u32 = fcnts[lid]
+        local ri: u32 = 0
+        while ri < ocnt do
+            local prc: i64 = gb_push_u32(&ring, fpids[ooff + ri])
+            if prc ~= REGI_OK then return prc end
+            ri += 1
+        end
+
+        if nmy == 0 then
+            local ring_len0: u32 = (ring.len / 4) as u32
+            local rp0: *const u32 = ring.ptr as *const u32
+            local is_conv: bool = true
+            local ci: u32 = 0
+            while ci < ring_len0 do
+                local ip: u32 = rp0[(ci + ring_len0 - 1) % ring_len0]
+                local ic: u32 = rp0[ci]
+                local inx: u32 = rp0[(ci + 1) % ring_len0]
+                local cr: f64 = cross2_xy(pu[ip], pv[ip], pu[ic], pv[ic], pu[inx], pv[inx])
+                if cr < -1.0e-12 then
+                    is_conv = false
+                    break
+                end
+                ci += 1
+            end
+            if is_conv then
+                local ft: u32 = 1
+                while ft + 1 < ring_len0 do
+                    local pid_a: u32 = rp0[0]
+                    local pid_b: u32 = rp0[ft]
+                    local pid_c: u32 = rp0[ft + 1]
+                    local pa: *const P3 = &ls.pts[pid_a]
+                    local pb: *const P3 = &ls.pts[pid_b]
+                    local pc: *const P3 = &ls.pts[pid_c]
+                    if p3_tri_ok(pa, pb, pc) then
+                        local trc: i64 = tri_idx_push(outtris, pid_a, pid_b, pid_c)
+                        if trc ~= REGI_OK then return trc end
+                    end
+                    ft += 1
+                end
+                oi2 += 1
+                continue
+            end
+        end
+
+        local bh: u32 = 0
+        while bh < nmy do
+            local hidp: u32 = myholes[bh]
+            local hoff: u32 = foffs[hidp]
+            local hm: u32 = fcnts[hidp]
+            local hv: u32 = 0
+            local hmax: f64 = -1.0e30
+            local hj: u32 = 0
+            while hj < hm do
+                local hp_pid: u32 = fpids[hoff + hj]
+                local hu: f64 = pu[hp_pid]
+                if hu > hmax then
+                    hmax = hu
+                    hv = hj
+                end
+                hj += 1
+            end
+            local hp_pid2: u32 = fpids[hoff + hv]
+            local hpu: f64 = pu[hp_pid2]
+            local hpv: f64 = pv[hp_pid2]
+            local ring_len: u32 = (ring.len / 4) as u32
+            local rp: *const u32 = ring.ptr as *const u32
+
+            local oi3: u32 = 0
+            while oi3 < ring_len do
+                local rpid: u32 = rp[oi3]
+                local du: f64 = pu[rpid] - hpu
+                local dv: f64 = pv[rpid] - hpv
+                ord_idx[oi3] = oi3
+                ord_d[oi3] = du * du + dv * dv
+                oi3 += 1
+            end
+            local sp: u32 = 1
+            while sp < ring_len do
+                local kidx: u32 = ord_idx[sp]
+                local kd: f64 = ord_d[sp]
+                local jp: i32 = (sp as i32) - 1
+                while jp >= 0 do
+                    local ju: u32 = jp as u32
+                    if ord_d[ju] <= kd then break end
+                    ord_idx[ju + 1] = ord_idx[ju]
+                    ord_d[ju + 1] = ord_d[ju]
+                    jp -= 1
+                end
+                local dst: u32 = (jp + 1) as u32
+                ord_idx[dst] = kidx
+                ord_d[dst] = kd
+                sp += 1
+            end
+
+            local pick: u32 = 0xFFFFFFFF
+            local oi4: u32 = 0
+            while oi4 < ring_len do
+                local jj2: u32 = ord_idx[oi4]
+                local jp2: u32 = rp[(jj2 + ring_len - 1) % ring_len]
+                local jq2: u32 = rp[jj2]
+                local jn2: u32 = rp[(jj2 + 1) % ring_len]
+                local pvx: f64 = pu[jp2]; local pvy: f64 = pv[jp2]
+                local qx: f64 = pu[jq2]; local qy: f64 = pv[jq2]
+                local nxx: f64 = pu[jn2]; local nxy: f64 = pv[jn2]
+                local convex_q: bool = cross2_xy(pvx, pvy, qx, qy, nxx, nxy) > 0.0
+                local c1: f64 = cross2_xy(pvx, pvy, qx, qy, hpu, hpv)
+                local c2: f64 = cross2_xy(qx, qy, nxx, nxy, hpu, hpv)
+                local inside_cone: bool = false
+                if convex_q then
+                    inside_cone = c1 > 0.0 and c2 > 0.0
+                else
+                    inside_cone = not (c1 <= 0.0 and c2 <= 0.0)
+                end
+                if inside_cone then
+                    local blocked: bool = false
+                    local bdx: f64 = qx - hpu
+                    local bdy: f64 = qy - hpv
+                    local bl2: f64 = bdx * bdx + bdy * bdy
+                    local ctol: f64 = 1.0e-12 * f64_max(bl2, 1.0e-18)
+                    local e: u32 = 0
+                    while e < ring_len and not blocked do
+                        local ea: u32 = rp[e]
+                        local eb: u32 = rp[(e + 1) % ring_len]
+                        local d1: f64 = cross2_xy(hpu, hpv, qx, qy, pu[ea], pv[ea])
+                        local d2: f64 = cross2_xy(hpu, hpv, qx, qy, pu[eb], pv[eb])
+                        local d3: f64 = cross2_xy(pu[ea], pv[ea], pu[eb], pv[eb], hpu, hpv)
+                        local d4: f64 = cross2_xy(pu[ea], pv[ea], pu[eb], pv[eb], qx, qy)
+                        if ((d1 > 0.0 and d2 < 0.0) or (d1 < 0.0 and d2 > 0.0)) and ((d3 > 0.0 and d4 < 0.0) or (d3 < 0.0 and d4 > 0.0)) then
+                            blocked = true
+                        elseif ea ~= jq2 and ea ~= hp_pid2 and f64_abs(d1) <= ctol then
+                            local dt: f64 = (pu[ea] - hpu) * bdx + (pv[ea] - hpv) * bdy
+                            if dt > 1.0e-15 and dt < bl2 - 1.0e-15 then
+                                blocked = true
+                            end
+                        end
+                        e += 1
+                    end
+                    if not blocked then
+                        local rh: u32 = bh
+                        while rh < nmy and not blocked do
+                            local hh: u32 = myholes[rh]
+                            local hoff2: u32 = foffs[hh]
+                            local hm2: u32 = fcnts[hh]
+                            local e2: u32 = 0
+                            while e2 < hm2 and not blocked do
+                                local ea2: u32 = fpids[hoff2 + e2]
+                                local eb2: u32 = fpids[hoff2 + ((e2 + 1) % hm2)]
+                                local d1b: f64 = cross2_xy(hpu, hpv, qx, qy, pu[ea2], pv[ea2])
+                                local d2b: f64 = cross2_xy(hpu, hpv, qx, qy, pu[eb2], pv[eb2])
+                                local d3b: f64 = cross2_xy(pu[ea2], pv[ea2], pu[eb2], pv[eb2], hpu, hpv)
+                                local d4b: f64 = cross2_xy(pu[ea2], pv[ea2], pu[eb2], pv[eb2], qx, qy)
+                                if ((d1b > 0.0 and d2b < 0.0) or (d1b < 0.0 and d2b > 0.0)) and ((d3b > 0.0 and d4b < 0.0) or (d3b < 0.0 and d4b > 0.0)) then
+                                    blocked = true
+                                elseif ea2 ~= jq2 and ea2 ~= hp_pid2 and f64_abs(d1b) <= ctol then
+                                    local dt2: f64 = (pu[ea2] - hpu) * bdx + (pv[ea2] - hpv) * bdy
+                                    if dt2 > 1.0e-15 and dt2 < bl2 - 1.0e-15 then
+                                        blocked = true
+                                    end
+                                end
+                                e2 += 1
+                            end
+                            rh += 1
+                        end
+                    end
+                    if not blocked then
+                        pick = jj2
+                        break
+                    end
+                end
+                oi4 += 1
+            end
+            if pick == 0xFFFFFFFF then return REGI_FALLBACK end
+
+            ring2.len = 0
+            local wi: u32 = 0
+            while wi <= pick do
+                local prc2: i64 = gb_push_u32(&ring2, rp[wi])
+                if prc2 ~= REGI_OK then return prc2 end
+                wi += 1
+            end
+            local ht2: u32 = 0
+            while ht2 <= hm do
+                local pid4: u32 = fpids[hoff + ((hv + ht2) % hm)]
+                local prc3: i64 = gb_push_u32(&ring2, pid4)
+                if prc3 ~= REGI_OK then return prc3 end
+                ht2 += 1
+            end
+            wi = pick
+            while wi < ring_len do
+                local prc4: i64 = gb_push_u32(&ring2, rp[wi])
+                if prc4 ~= REGI_OK then return prc4 end
+                wi += 1
+            end
+            gb_swap(&ring, &ring2)
+            ring2.len = 0
+            bh += 1
+        end
+
+        local rlen: u32 = (ring.len / 4) as u32
+        local rpf: *const u32 = ring.ptr as *const u32
+        local ii3: u32 = 0
+        while ii3 < rlen do
+            idxlist[ii3] = ii3
+            ii3 += 1
+        end
+        local idx_n: u32 = rlen
+        local guard: u32 = 0
+        while idx_n > 3 do
+            guard += 1
+            if guard > 200000 then return REGI_FALLBACK end
+            local found: bool = false
+            local pos: u32 = 0
+            while pos < idx_n do
+                local ia: u32 = idxlist[(pos + idx_n - 1) % idx_n]
+                local ib: u32 = idxlist[pos]
+                local ic: u32 = idxlist[(pos + 1) % idx_n]
+                local pida: u32 = rpf[ia]
+                local pidb: u32 = rpf[ib]
+                local pidc: u32 = rpf[ic]
+                local au: f64 = pu[pida]; local av: f64 = pv[pida]
+                local bu: f64 = pu[pidb]; local bv: f64 = pv[pidb]
+                local cu: f64 = pu[pidc]; local cv: f64 = pv[pidc]
+                if cross2_xy(au, av, bu, bv, cu, cv) > 0.0 then
+                    local inside: bool = false
+                    local jj3: u32 = 0
+                    while jj3 < idx_n do
+                        local qpid: u32 = rpf[idxlist[jj3]]
+                        if qpid ~= pida and qpid ~= pidb and qpid ~= pidc then
+                            local qu: f64 = pu[qpid]
+                            local qv2: f64 = pv[qpid]
+                            if cross2_xy(au, av, bu, bv, qu, qv2) >= 0.0 and cross2_xy(bu, bv, cu, cv, qu, qv2) >= 0.0 and cross2_xy(cu, cv, au, av, qu, qv2) >= 0.0 then
+                                inside = true
+                                break
+                            end
+                        end
+                        jj3 += 1
+                    end
+                    if not inside then
+                        local pa2: *const P3 = &ls.pts[pida]
+                        local pb2: *const P3 = &ls.pts[pidb]
+                        local pc2: *const P3 = &ls.pts[pidc]
+                        if p3_tri_ok(pa2, pb2, pc2) then
+                            local trc2: i64 = tri_idx_push(outtris, pida, pidb, pidc)
+                            if trc2 ~= REGI_OK then return trc2 end
+                        end
+                        local kk2: u32 = pos
+                        while kk2 + 1 < idx_n do
+                            idxlist[kk2] = idxlist[kk2 + 1]
+                            kk2 += 1
+                        end
+                        idx_n -= 1
+                        found = true
+                        break
+                    end
+                end
+                pos += 1
+            end
+            if not found then return REGI_FALLBACK end
+        end
+        if idx_n == 3 then
+            local pida3: u32 = rpf[idxlist[0]]
+            local pidb3: u32 = rpf[idxlist[1]]
+            local pidc3: u32 = rpf[idxlist[2]]
+            local ar3: f64 = cross2_xy(pu[pida3], pv[pida3], pu[pidb3], pv[pidb3], pu[pidc3], pv[pidc3])
+            if ar3 > 0.0 then
+                local pa3: *const P3 = &ls.pts[pida3]
+                local pb3: *const P3 = &ls.pts[pidb3]
+                local pc3: *const P3 = &ls.pts[pidc3]
+                if p3_tri_ok(pa3, pb3, pc3) then
+                    local trc3: i64 = tri_idx_push(outtris, pida3, pidb3, pidc3)
+                    if trc3 ~= REGI_OK then return trc3 end
+                end
+            end
+        end
+        oi2 += 1
+    end
+    return REGI_OK
+end
+
+function face_centroid_pt(f: *const PlanarFace, fs: *const FaceSet, nm: *const NormMesh, out: *P3)
+    local k: u32 = f.v_cnt
+    local i0: u32 = fs.fverts[f.v_off]
+    local ax: f64 = nm.vx[i0]; local ay: f64 = nm.vy[i0]; local az: f64 = nm.vz[i0]
+    local aw: f64 = 0.0
+    local cxs: f64 = 0.0; local cys: f64 = 0.0; local czs: f64 = 0.0
+    local i: u32 = 1
+    while i + 1 < k do
+        local ib: u32 = fs.fverts[f.v_off + i]
+        local ic: u32 = fs.fverts[f.v_off + i + 1]
+        local bx: f64 = nm.vx[ib]; local by: f64 = nm.vy[ib]; local bz: f64 = nm.vz[ib]
+        local cx: f64 = nm.vx[ic]; local cy: f64 = nm.vy[ic]; local cz: f64 = nm.vz[ic]
+        local e1x: f64 = bx - ax; local e1y: f64 = by - ay; local e1z: f64 = bz - az
+        local e2x: f64 = cx - ax; local e2y: f64 = cy - ay; local e2z: f64 = cz - az
+        local crx: f64 = e1y * e2z - e1z * e2y
+        local cry: f64 = e1z * e2x - e1x * e2z
+        local crz: f64 = e1x * e2y - e1y * e2x
+        local ar: f64 = f64_sqrt(crx * crx + cry * cry + crz * crz)
+        local w: f64 = ar / 3.0
+        aw += ar
+        cxs += (ax + bx + cx) * w
+        cys += (ay + by + cy) * w
+        czs += (az + bz + cz) * w
+        i += 1
+    end
+    if aw > 0.0 then
+        local inv: f64 = 1.0 / aw
+        out.x = cxs * inv; out.y = cys * inv; out.z = czs * inv
+        return
+    end
+    local sx: f64 = 0.0; local sy: f64 = 0.0; local sz: f64 = 0.0
+    local j: u32 = 0
+    while j < k do
+        local vi: u32 = fs.fverts[f.v_off + j]
+        sx += nm.vx[vi]; sy += nm.vy[vi]; sz += nm.vz[vi]
+        j += 1
+    end
+    local invk: f64 = 1.0 / (k as f64)
+    out.x = sx * invk; out.y = sy * invk; out.z = sz * invk
+end
+
+function face_region_2d(fr: *FaceRegion, cross_buf: *const u32, n_cross: u32): i64
+    local p: *const PlanarFace = fr.p
+    local k: u32 = p.v_cnt
+    if k < 3 then return REGI_FALLBACK end
+    fr.k = k
+    fr.pnx = p.nx; fr.pny = p.ny; fr.pnz = p.nz; fr.pd = p.d
+
+    local pv_p: *u8 = arena_alloc(fr.arena, (k as usize) * sizeof(P3))
+    if (pv_p as usize) == 0 then return REGI_ERR_OOM end
+    local pverts: *P3 = pv_p as *P3
+    local enx_p: *u8 = arena_alloc(fr.arena, (k as usize) * 8)
+    if (enx_p as usize) == 0 then return REGI_ERR_OOM end
+    local enx: *f64 = enx_p as *f64
+    local eny_p: *u8 = arena_alloc(fr.arena, (k as usize) * 8)
+    if (eny_p as usize) == 0 then return REGI_ERR_OOM end
+    local eny: *f64 = eny_p as *f64
+    local enz_p: *u8 = arena_alloc(fr.arena, (k as usize) * 8)
+    if (enz_p as usize) == 0 then return REGI_ERR_OOM end
+    local enz: *f64 = enz_p as *f64
+    local ew_p: *u8 = arena_alloc(fr.arena, (k as usize) * 8)
+    if (ew_p as usize) == 0 then return REGI_ERR_OOM end
+    local ew: *f64 = ew_p as *f64
+    local ih_p: *u8 = arena_alloc_zero(fr.arena, (k as usize) * 4)
+    if (ih_p as usize) == 0 then return REGI_ERR_OOM end
+    local ins_head: *u32 = ih_p as *u32
+    fr.pverts = pverts
+    fr.enx = enx; fr.eny = eny; fr.enz = enz; fr.ew = ew
+    fr.ins_head = ins_head
+
+    local i: u32 = 0
+    while i < k do
+        local vi: u32 = fr.sfs.fverts[p.v_off + i]
+        pverts[i].x = fr.snm.vx[vi]
+        pverts[i].y = fr.snm.vy[vi]
+        pverts[i].z = fr.snm.vz[vi]
+        ins_head[i] = 0xFFFFFFFF
+        i += 1
+    end
+    local pnx: f64 = fr.pnx; local pny: f64 = fr.pny; local pnz: f64 = fr.pnz
+    i = 0
+    while i < k do
+        local ine: u32 = (i + 1) % k
+        local a: *P3 = &pverts[i]
+        local b: *P3 = &pverts[ine]
+        local tx: f64 = b.x - a.x
+        local ty: f64 = b.y - a.y
+        local tz: f64 = b.z - a.z
+        local ex: f64 = ty * pnz - tz * pny
+        local ey: f64 = tz * pnx - tx * pnz
+        local ez: f64 = tx * pny - ty * pnx
+        local l2: f64 = ex * ex + ey * ey + ez * ez
+        local invl: f64 = 1.0 / f64_max(f64_sqrt(l2), 1.0e-15)
+        ex *= invl; ey *= invl; ez *= invl
+        enx[i] = ex; eny[i] = ey; enz[i] = ez
+        ew[i] = ex * a.x + ey * a.y + ez * a.z
+        i += 1
+    end
+
+    local a0: *P3 = &pverts[0]
+    local ax0: f64 = a0.x; local ay0: f64 = a0.y; local az0: f64 = a0.z
+    local aw: f64 = 0.0
+    local cxs: f64 = 0.0; local cys: f64 = 0.0; local czs: f64 = 0.0
+    i = 1
+    while i + 1 < k do
+        local b: *P3 = &pverts[i]
+        local c: *P3 = &pverts[i + 1]
+        local e1x: f64 = b.x - ax0; local e1y: f64 = b.y - ay0; local e1z: f64 = b.z - az0
+        local e2x: f64 = c.x - ax0; local e2y: f64 = c.y - ay0; local e2z: f64 = c.z - az0
+        local crx: f64 = e1y * e2z - e1z * e2y
+        local cry: f64 = e1z * e2x - e1x * e2z
+        local crz: f64 = e1x * e2y - e1y * e2x
+        local ar: f64 = f64_sqrt(crx * crx + cry * cry + crz * crz)
+        local w: f64 = ar / 3.0
+        aw += ar
+        cxs += (ax0 + b.x + c.x) * w
+        cys += (ay0 + b.y + c.y) * w
+        czs += (az0 + b.z + c.z) * w
+        i += 1
+    end
+    if aw > 0.0 then
+        local inv: f64 = 1.0 / aw
+        fr.cx = cxs * inv; fr.cy = cys * inv; fr.cz = czs * inv
+    else
+        local sx: f64 = 0.0; local sy: f64 = 0.0; local sz: f64 = 0.0
+        i = 0
+        while i < k do
+            local pt: *P3 = &pverts[i]
+            sx += pt.x; sy += pt.y; sz += pt.z
+            i += 1
+        end
+        local invk: f64 = 1.0 / (k as f64)
+        fr.cx = sx * invk; fr.cy = sy * invk; fr.cz = sz * invk
+    end
+
+    fr.has_cover = false
+    fr.cover_keep = false
+    gb_init(&fr.cand, fr.arena, 512)
+    gb_init(&fr.segs, fr.arena, 512)
+    gb_init(&fr.hits, fr.arena, 512)
+
+    local max_m: u32 = 4
+    local ci: u32 = 0
+    while ci < n_cross do
+        local qi: u32 = cross_buf[ci]
+        local q: *const PlanarFace = &fr.qfs.faces[qi]
+        if q.v_cnt > max_m then max_m = q.v_cnt end
+        ci += 1
+    end
+    local ds_p: *u8 = arena_alloc(fr.arena, (max_m as usize) * 8)
+    if (ds_p as usize) == 0 then return REGI_ERR_OOM end
+    local ds: *f64 = ds_p as *f64
+
+    local qmv: FaceMeshView
+    qmv.fs = fr.qfs
+    qmv.nm = fr.qnm
+
+    ci = 0
+    while ci < n_cross do
+        local qi: u32 = cross_buf[ci]
+        local q: *const PlanarFace = &fr.qfs.faces[qi]
+        local m: u32 = q.v_cnt
+        local qoff: u32 = q.v_off
+        local any_off: bool = false
+        local j: u32 = 0
+        while j < m do
+            local vi: u32 = fr.qfs.fverts[qoff + j]
+            local d: f64 = pnx * fr.qnm.vx[vi] + pny * fr.qnm.vy[vi] + pnz * fr.qnm.vz[vi] - fr.pd
+            ds[j] = d
+            if f64_abs(d) > fr.eps then any_off = true end
+            j += 1
+        end
+        if not any_off then
+            local same: bool = (q.nx * pnx + q.ny * pny + q.nz * pnz) > 0.0
+            local keep: bool = fr.keep_opp
+            if same then keep = fr.keep_same end
+            if pt_in_convex_face(fr.cx, fr.cy, fr.cz, q, &qmv, fr.tol) then
+                fr.has_cover = true
+                fr.cover_keep = keep
+            end
+            // Only emit coplanar boundary edges when q's fate differs from p's outer region
+            // (avoids emitting duplicate CCW loops when p already covers q).
+            if keep ~= fr.keep_outside then
+                local fwd: bool = (same and keep) or ((not same) and (not keep))
+                j = 0
+                while j < m do
+                    local ija: u32 = fr.qfs.fverts[qoff + j]
+                    local ijb: u32 = fr.qfs.fverts[qoff + ((j + 1) % m)]
+                    local sg: Seg3
+                    if fwd then
+                        sg.ax = fr.qnm.vx[ija]; sg.ay = fr.qnm.vy[ija]; sg.az = fr.qnm.vz[ija]
+                        sg.bx = fr.qnm.vx[ijb]; sg.by = fr.qnm.vy[ijb]; sg.bz = fr.qnm.vz[ijb]
+                    else
+                        sg.ax = fr.qnm.vx[ijb]; sg.ay = fr.qnm.vy[ijb]; sg.az = fr.qnm.vz[ijb]
+                        sg.bx = fr.qnm.vx[ija]; sg.by = fr.qnm.vy[ija]; sg.bz = fr.qnm.vz[ija]
+                    end
+                    local prc: i64 = gb_push_seg3(&fr.cand, &sg)
+                    if prc ~= REGI_OK then return prc end
+                    j += 1
+                end
+            end
+            ci += 1
+            continue
+        end
+
+        local npts: u32 = 0
+        local s0x: f64 = 0.0; local s0y: f64 = 0.0; local s0z: f64 = 0.0
+        local s1x: f64 = 0.0; local s1y: f64 = 0.0; local s1z: f64 = 0.0
+        j = 0
+        while j < m do
+            local jn: u32 = (j + 1) % m
+            local da: f64 = ds[j]
+            local db: f64 = ds[jn]
+            local a_up: bool = da > fr.eps
+            local b_up: bool = db > fr.eps
+            if a_up ~= b_up then
+                local below: u32 = j
+                if a_up then below = jn end
+                local px: f64 = 0.0; local py: f64 = 0.0; local pz: f64 = 0.0
+                if f64_abs(ds[below]) <= fr.eps then
+                    local vi: u32 = fr.qfs.fverts[qoff + below]
+                    px = fr.qnm.vx[vi]; py = fr.qnm.vy[vi]; pz = fr.qnm.vz[vi]
+                else
+                    local t: f64 = da / (da - db)
+                    local via: u32 = fr.qfs.fverts[qoff + j]
+                    local vib: u32 = fr.qfs.fverts[qoff + jn]
+                    local qax: f64 = fr.qnm.vx[via]; local qay: f64 = fr.qnm.vy[via]; local qaz: f64 = fr.qnm.vz[via]
+                    local qbx: f64 = fr.qnm.vx[vib]; local qby: f64 = fr.qnm.vy[vib]; local qbz: f64 = fr.qnm.vz[vib]
+                    px = qax + t * (qbx - qax)
+                    py = qay + t * (qby - qay)
+                    pz = qaz + t * (qbz - qaz)
+                end
+                if npts == 0 then
+                    s0x = px; s0y = py; s0z = pz
+                    npts = 1
+                elseif npts == 1 then
+                    s1x = px; s1y = py; s1z = pz
+                    npts = 2
+                else
+                    npts += 1
+                end
+            end
+            j += 1
+        end
+        if npts ~= 2 then
+            ci += 1
+            continue
+        end
+        local ddx: f64 = q.ny * pnz - q.nz * pny
+        local ddy: f64 = q.nz * pnx - q.nx * pnz
+        local ddz: f64 = q.nx * pny - q.ny * pnx
+        if not fr.keep_outside then
+            ddx = -ddx; ddy = -ddy; ddz = -ddz
+        end
+        local dp: f64 = (s1x - s0x) * ddx + (s1y - s0y) * ddy + (s1z - s0z) * ddz
+        if dp < 0.0 then
+            local tx: f64 = s0x; s0x = s1x; s1x = tx
+            local ty: f64 = s0y; s0y = s1y; s1y = ty
+            local tz: f64 = s0z; s0z = s1z; s1z = tz
+        end
+        local sg2: Seg3
+        sg2.ax = s0x; sg2.ay = s0y; sg2.az = s0z
+        sg2.bx = s1x; sg2.by = s1y; sg2.bz = s1z
+        local prc2: i64 = gb_push_seg3(&fr.cand, &sg2)
+        if prc2 ~= REGI_OK then return prc2 end
+        ci += 1
+    end
+
+    local ncand: usize = fr.cand.len / sizeof(Seg3)
+    local cand_ptr: *const Seg3 = fr.cand.ptr as *const Seg3
+    local cdi: usize = 0
+    while cdi < ncand do
+        local s: *const Seg3 = &cand_ptr[cdi]
+        local s0x: f64 = s.ax; local s0y: f64 = s.ay; local s0z: f64 = s.az
+        local dvx: f64 = s.bx - s0x
+        local dvy: f64 = s.by - s0y
+        local dvz: f64 = s.bz - s0z
+        local t0: f64 = 0.0
+        local t1: f64 = 1.0
+        local empty: bool = false
+        local e: u32 = 0
+        while e < k do
+            local ex: f64 = enx[e]; local ey: f64 = eny[e]; local ez: f64 = enz[e]
+            local f0: f64 = ex * s0x + ey * s0y + ez * s0z - ew[e]
+            local fd: f64 = ex * dvx + ey * dvy + ez * dvz
+            if f64_abs(fd) < 1.0e-300 then
+                if f0 > fr.tol then
+                    empty = true
+                    break
+                end
+            else
+                local t: f64 = -f0 / fd
+                if fd > 0.0 then
+                    if t < t1 then t1 = t end
+                else
+                    if t > t0 then t0 = t end
+                end
+            end
+            e += 1
+        end
+        if empty or (t1 - t0) <= 0.0 then
+            cdi += 1
+            continue
+        end
+        local ax: f64 = s0x + dvx * t0
+        local ay: f64 = s0y + dvy * t0
+        local az: f64 = s0z + dvz * t0
+        local bx: f64 = s0x + dvx * t1
+        local by: f64 = s0y + dvy * t1
+        local bz: f64 = s0z + dvz * t1
+        local ldx: f64 = bx - ax
+        local ldy: f64 = by - ay
+        local ldz: f64 = bz - az
+        if ldx * ldx + ldy * ldy + ldz * ldz <= fr.tol * fr.tol then
+            cdi += 1
+            continue
+        end
+        local on_a: u32 = 0xFFFFFFFF
+        local on_b: u32 = 0xFFFFFFFF
+        local same_edge: bool = false
+        e = 0
+        while e < k do
+            local e1: u32 = (e + 1) % k
+            local ea: *P3 = &pverts[e]
+            local eb: *P3 = &pverts[e1]
+            local eex: f64 = eb.x - ea.x
+            local eey: f64 = eb.y - ea.y
+            local eez: f64 = eb.z - ea.z
+            local el2: f64 = eex * eex + eey * eey + eez * eez
+            local t_tol: f64 = fr.tol / f64_max(f64_sqrt(el2), 1.0e-15)
+            local da_edge: f64 = enx[e] * ax + eny[e] * ay + enz[e] * az - ew[e]
+            if f64_abs(da_edge) <= fr.tol then
+                local tp: f64 = 0.0
+                if el2 > 1.0e-30 then
+                    tp = ((ax - ea.x) * eex + (ay - ea.y) * eey + (az - ea.z) * eez) / el2
+                end
+                if tp >= -t_tol and tp <= 1.0 + t_tol then
+                    on_a = e
+                    local hrc: i64 = fr_add_hit(fr, e, tp, ax, ay, az)
+                    if hrc ~= REGI_OK then return hrc end
+                end
+            end
+            local db_edge: f64 = enx[e] * bx + eny[e] * by + enz[e] * bz - ew[e]
+            if f64_abs(db_edge) <= fr.tol then
+                local tp2: f64 = 0.0
+                if el2 > 1.0e-30 then
+                    tp2 = ((bx - ea.x) * eex + (by - ea.y) * eey + (bz - ea.z) * eez) / el2
+                end
+                if tp2 >= -t_tol and tp2 <= 1.0 + t_tol then
+                    on_b = e
+                    local hrc2: i64 = fr_add_hit(fr, e, tp2, bx, by, bz)
+                    if hrc2 ~= REGI_OK then return hrc2 end
+                end
+            end
+            if on_a == e and on_b == e then
+                same_edge = true
+                break
+            end
+            e += 1
+        end
+        if same_edge then return REGI_FALLBACK end
+        local sg3: Seg3
+        sg3.ax = ax; sg3.ay = ay; sg3.az = az
+        sg3.bx = bx; sg3.by = by; sg3.bz = bz
+        local prc3: i64 = gb_push_seg3(&fr.segs, &sg3)
+        if prc3 ~= REGI_OK then return prc3 end
+        cdi += 1
+    end
+
+    if fr.segs.len == 0 then
+        local keep2: bool = false
+        if fr.has_cover then
+            keep2 = fr.cover_keep
+        else
+            local ins: bool = point_in_mesh_grid(fr.cx, fr.cy, fr.cz, fr.qnm, fr.grid_o)
+            keep2 = ins ~= fr.keep_outside
+        end
+        if keep2 then
+            local es0: EmitState
+            es0.mout = fr.mout
+            es0.wt = fr.wt
+            es0.tag = fr.tag
+            es0.flip = fr.flip
+            local fi0: u32 = 1
+            while fi0 + 1 < k do
+                local pa0: *P3 = &pverts[0]
+                local pb0: *P3 = &pverts[fi0]
+                local pc0: *P3 = &pverts[fi0 + 1]
+                if p3_tri_ok(pa0, pb0, pc0) then
+                    local erc0: i64 = emit_tri_pts_es(&es0, pa0, pb0, pc0)
+                    if erc0 < 0 then return erc0 end
+                end
+                fi0 += 1
+            end
+        end
+        return REGI_OK
+    end
+
+    local htotal: usize = fr.hits.len / sizeof(InsHit)
+    local ht_t: *f64 = 0 as *f64
+    local ht_x: *f64 = 0 as *f64
+    local ht_y: *f64 = 0 as *f64
+    local ht_z: *f64 = 0 as *f64
+    if htotal > 0 then
+        local p1: *u8 = arena_alloc(fr.arena, htotal * 8)
+        if (p1 as usize) == 0 then return REGI_ERR_OOM end
+        local p2: *u8 = arena_alloc(fr.arena, htotal * 8)
+        if (p2 as usize) == 0 then return REGI_ERR_OOM end
+        local p3: *u8 = arena_alloc(fr.arena, htotal * 8)
+        if (p3 as usize) == 0 then return REGI_ERR_OOM end
+        local p4: *u8 = arena_alloc(fr.arena, htotal * 8)
+        if (p4 as usize) == 0 then return REGI_ERR_OOM end
+        ht_t = p1 as *f64; ht_x = p2 as *f64; ht_y = p3 as *f64; ht_z = p4 as *f64
+    end
+    local hbase: *const InsHit = fr.hits.ptr as *const InsHit
+
+    local eidx: u32 = 0
+    while eidx < k do
+        local e1d: u32 = (eidx + 1) % k
+        local pa: *P3 = &pverts[eidx]
+        local pb: *P3 = &pverts[e1d]
+        local hc: u32 = 0
+        local node: u32 = fr.ins_head[eidx]
+        while node ~= 0xFFFFFFFF do
+            if node >= (htotal as u32) then break end
+            local hp: *const InsHit = &hbase[node]
+            if hc >= (htotal as u32) then break end
+            ht_t[hc] = hp.t
+            ht_x[hc] = hp.x; ht_y[hc] = hp.y; ht_z[hc] = hp.z
+            hc += 1
+            node = hp.next
+        end
+        local sj: u32 = 1
+        while sj < hc do
+            local kt: f64 = ht_t[sj]
+            local kx: f64 = ht_x[sj]; local ky: f64 = ht_y[sj]; local kz: f64 = ht_z[sj]
+            local jj: i32 = (sj as i32) - 1
+            while jj >= 0 do
+                local ju: u32 = jj as u32
+                if ht_t[ju] <= kt then break end
+                ht_t[ju + 1] = ht_t[ju]
+                ht_x[ju + 1] = ht_x[ju]
+                ht_y[ju + 1] = ht_y[ju]
+                ht_z[ju + 1] = ht_z[ju]
+                jj -= 1
+            end
+            local dst: u32 = (jj + 1) as u32
+            ht_t[dst] = kt; ht_x[dst] = kx; ht_y[dst] = ky; ht_z[dst] = kz
+            sj += 1
+        end
+        local prevx: f64 = pa.x; local prevy: f64 = pa.y; local prevz: f64 = pa.z
+        local hi: u32 = 0
+        while hi < hc do
+            local nx2: f64 = ht_x[hi]; local ny2: f64 = ht_y[hi]; local nz2: f64 = ht_z[hi]
+            local ddx2: f64 = nx2 - prevx
+            local ddy2: f64 = ny2 - prevy
+            local ddz2: f64 = nz2 - prevz
+            if ddx2 * ddx2 + ddy2 * ddy2 + ddz2 * ddz2 <= fr.tol * fr.tol then
+                hi += 1
+                continue
+            end
+            local mx: f64 = 0.5 * (prevx + nx2)
+            local my: f64 = 0.5 * (prevy + ny2)
+            local mz: f64 = 0.5 * (prevz + nz2)
+            if point_in_mesh_grid(mx, my, mz, fr.qnm, fr.grid_o) ~= fr.keep_outside then
+                local sg4: Seg3
+                sg4.ax = prevx; sg4.ay = prevy; sg4.az = prevz
+                sg4.bx = nx2; sg4.by = ny2; sg4.bz = nz2
+                local prc4: i64 = gb_push_seg3(&fr.segs, &sg4)
+                if prc4 ~= REGI_OK then return prc4 end
+            end
+            prevx = nx2; prevy = ny2; prevz = nz2
+            hi += 1
+        end
+        local ddx3: f64 = pb.x - prevx
+        local ddy3: f64 = pb.y - prevy
+        local ddz3: f64 = pb.z - prevz
+        if ddx3 * ddx3 + ddy3 * ddy3 + ddz3 * ddz3 > fr.tol * fr.tol then
+            local mx2: f64 = 0.5 * (prevx + pb.x)
+            local my2: f64 = 0.5 * (prevy + pb.y)
+            local mz2: f64 = 0.5 * (prevz + pb.z)
+            if point_in_mesh_grid(mx2, my2, mz2, fr.qnm, fr.grid_o) ~= fr.keep_outside then
+                local sg5: Seg3
+                sg5.ax = prevx; sg5.ay = prevy; sg5.az = prevz
+                sg5.bx = pb.x; sg5.by = pb.y; sg5.bz = pb.z
+                local prc5: i64 = gb_push_seg3(&fr.segs, &sg5)
+                if prc5 ~= REGI_OK then return prc5 end
+            end
+        end
+        eidx += 1
+    end
+
+    local ne: usize = fr.segs.len / sizeof(Seg3)
+    local ls: LoopSet
+    local crc: i64 = chain_loops_2d(fr.arena, fr.segs.ptr as *const Seg3, ne, fr.tol, &ls)
+    if crc ~= REGI_OK then
+        if crc == REGI_ERR_OOM then return crc end
+        return REGI_FALLBACK
+    end
+    if ls.nloops == 0 then return REGI_OK end
+    local outtris: GrowBuf
+    gb_init(&outtris, fr.arena, 0)
+    local trc: i64 = triangulate_loopset(fr, &ls, &outtris)
+    if trc ~= REGI_OK then
+        if trc == REGI_ERR_OOM then return trc end
+        return REGI_FALLBACK
+    end
+
+    // Pre-weld each unique loop vertex once instead of 3x per output triangle!
+    local ntri: usize = outtris.len / sizeof(TriIdx3)
+    if ntri == 0 then return REGI_OK end
+    local vmap_p: *u8 = arena_alloc(fr.arena, (ls.npts as usize) * 4)
+    if (vmap_p as usize) == 0 then return REGI_ERR_OOM end
+    local vmap: *i32 = vmap_p as *i32
+    for pi2 in 0 ..< ls.npts do vmap[pi2] = -1 end
+
+    local mout: *RegiEditMesh = fr.mout
+    local wt: *WeldTable = fr.wt
+    local tag: u16 = fr.tag
+    local flip: bool = fr.flip
+    local tptr: *const TriIdx3 = outtris.ptr as *const TriIdx3
+    local ti: usize = 0
+    while ti < ntri do
+        local tp: *const TriIdx3 = &tptr[ti]
+        local ia: u32 = tp.a
+        local ib: u32 = tp.b
+        local ic: u32 = tp.c
+        local va: i64 = vmap[ia] as i64
+        if va < 0 then
+            local pa: *const P3 = &ls.pts[ia]
+            va = weld_add_vertex(mout, wt, pa.x, pa.y, pa.z)
+            if va < 0 then return va end
+            vmap[ia] = va as i32
+        end
+        local vb: i64 = vmap[ib] as i64
+        if vb < 0 then
+            local pb: *const P3 = &ls.pts[ib]
+            vb = weld_add_vertex(mout, wt, pb.x, pb.y, pb.z)
+            if vb < 0 then return vb end
+            vmap[ib] = vb as i32
+        end
+        local vc: i64 = vmap[ic] as i64
+        if vc < 0 then
+            local pc: *const P3 = &ls.pts[ic]
+            vc = weld_add_vertex(mout, wt, pc.x, pc.y, pc.z)
+            if vc < 0 then return vc end
+            vmap[ic] = vc as i32
+        end
+        local u0: u32 = va as u32
+        local u1: u32 = vb as u32
+        local u2: u32 = vc as u32
+        if u0 ~= u1 and u1 ~= u2 and u2 ~= u0 then
+            local erc: i64 = 0
+            if flip then
+                erc = mesh_add_tri(mout, u0, u2, u1, tag)
+            else
+                erc = mesh_add_tri(mout, u0, u1, u2, tag)
+            end
+            if erc < 0 then return erc end
+        end
+        ti += 1
+    end
+    return REGI_OK
+end
+
+function emit_face_fan_cached(ctx: *PassCtx, f: *const PlanarFace, fs: *const FaceSet): i64
+    local k: u32 = f.v_cnt
+    if k < 3 then return REGI_OK end
+    local nm: *const NormMesh = ctx.src
+    local mout: *RegiEditMesh = ctx.mout
+    local wt: *WeldTable = ctx.wt
+    local vmap: *i32 = ctx.vmap
+    local flip: bool = (ctx.is_b ~= 0) and (ctx.op == 1)
+    local vi0: u32 = fs.fverts[f.v_off]
+    local v0i: i64 = weld_index_cached(mout, wt, nm, vi0, vmap)
+    if v0i < 0 then return v0i end
+    local vi_prev: u32 = fs.fverts[f.v_off + 1]
+    local vpi: i64 = weld_index_cached(mout, wt, nm, vi_prev, vmap)
+    if vpi < 0 then return vpi end
+    local i: u32 = 2
+    while i < k do
+        local vi_cur: u32 = fs.fverts[f.v_off + i]
+        local vci: i64 = weld_index_cached(mout, wt, nm, vi_cur, vmap)
+        if vci < 0 then return vci end
+        if tri_indices_area_ok(nm, vi0, vi_prev, vi_cur) then
+            local u0: u32 = v0i as u32
+            local up: u32 = vpi as u32
+            local uc: u32 = vci as u32
+            if u0 ~= up and u0 ~= uc and up ~= uc then
+                local rc: i64 = 0
+                if flip then
+                    rc = mesh_add_tri(mout, u0, uc, up, f.tag)
+                else
+                    rc = mesh_add_tri(mout, u0, up, uc, f.tag)
+                end
+                if rc < 0 then return rc end
+            end
+        end
+        vpi = vci
+        vi_prev = vi_cur
+        i += 1
+    end
+    return REGI_OK
+end
+
+function fallback_face_legacy(ctx: *PassCtx, fb: *FallbackMesh, sfs: *const FaceSet, p: *const PlanarFace): i64
+    local k: u32 = p.v_cnt
+    if k < 3 then return REGI_OK end
+    // Lazily allocate legacy split_poly_dnc scratch on first fallback face
+    if ctx.pool.cap == 0 then
+        local prc: i64 = poly_pool_init(ctx.pool, ctx.arena, 64)
+        if prc ~= REGI_OK then return prc end
+    end
+    if (ctx.cop_cand as usize) == 0 or (ctx.cand as usize) == 0 then
+        local otc: u32 = ctx.other.tc
+        if ctx.src.tc > otc then otc = ctx.src.tc end
+        if otc < 16 then otc = 16 end
+        if (ctx.cop_cand as usize) == 0 then
+            local cb: *u8 = arena_alloc(ctx.arena, (otc as usize) * 4)
+            if (cb as usize) == 0 then return REGI_ERR_OOM end
+            ctx.cop_cand = cb as *u32
+        end
+        if (ctx.cand as usize) == 0 then
+            local cdb: *u8 = arena_alloc(ctx.arena, (otc as usize) * sizeof(CandPlane))
+            if (cdb as usize) == 0 then return REGI_ERR_OOM end
+            ctx.cand = cdb as *CandPlane
+        end
+    end
+    if not fb.ready or fb.cap < k then
+        local cap: u32 = k + 2
+        local csz: usize = cap as usize
+        local a0: *u8 = arena_alloc(ctx.arena, csz * 4)
+        local a1: *u8 = arena_alloc(ctx.arena, csz * 4)
+        local a2: *u8 = arena_alloc(ctx.arena, csz * 4)
+        local a3: *u8 = arena_alloc(ctx.arena, csz * 2)
+        local a4: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a5: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a6: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a7: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a8: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a9: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a10: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a11: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a12: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a13: *u8 = arena_alloc(ctx.arena, csz * 8)
+        local a14: *u8 = arena_alloc(ctx.arena, csz)
+        if (a0 as usize) == 0 or (a1 as usize) == 0 or (a2 as usize) == 0 or (a3 as usize) == 0 or (a4 as usize) == 0 or (a5 as usize) == 0 or (a6 as usize) == 0 or (a7 as usize) == 0 or (a8 as usize) == 0 or (a9 as usize) == 0 or (a10 as usize) == 0 or (a11 as usize) == 0 or (a12 as usize) == 0 or (a13 as usize) == 0 or (a14 as usize) == 0 then
+            return REGI_ERR_OOM
+        end
+        fb.t0 = a0 as *u32; fb.t1 = a1 as *u32; fb.t2 = a2 as *u32
+        fb.tags = a3 as *u16
+        fb.nx = a4 as *f64; fb.ny = a5 as *f64; fb.nz = a6 as *f64; fb.w = a7 as *f64
+        fb.tmin_x = a8 as *f64; fb.tmax_x = a9 as *f64
+        fb.tmin_y = a10 as *f64; fb.tmax_y = a11 as *f64
+        fb.tmin_z = a12 as *f64; fb.tmax_z = a13 as *f64
+        fb.valid = a14 as *u8
+        fb.ready = true
+        fb.cap = cap
+    end
+    local nm: *const NormMesh = ctx.src
+    local vi0: u32 = sfs.fverts[p.v_off]
+    local nft: u32 = 0
+    local i: u32 = 1
+    while i + 1 < k do
+        local vib: u32 = sfs.fverts[p.v_off + i]
+        local vic: u32 = sfs.fverts[p.v_off + i + 1]
+        if tri_indices_area_ok(nm, vi0, vib, vic) then
+            fb.t0[nft] = vi0; fb.t1[nft] = vib; fb.t2[nft] = vic
+            fb.tags[nft] = p.tag
+            fb.nx[nft] = p.nx; fb.ny[nft] = p.ny; fb.nz[nft] = p.nz; fb.w[nft] = p.d
+            local x0: f64 = nm.vx[vi0]; local y0: f64 = nm.vy[vi0]; local z0: f64 = nm.vz[vi0]
+            local x1: f64 = nm.vx[vib]; local y1: f64 = nm.vy[vib]; local z1: f64 = nm.vz[vib]
+            local x2: f64 = nm.vx[vic]; local y2: f64 = nm.vy[vic]; local z2: f64 = nm.vz[vic]
+            local bx0: f64 = x0; local bx1: f64 = x0
+            if x1 < bx0 then bx0 = x1 elseif x1 > bx1 then bx1 = x1 end
+            if x2 < bx0 then bx0 = x2 elseif x2 > bx1 then bx1 = x2 end
+            local by0: f64 = y0; local by1: f64 = y0
+            if y1 < by0 then by0 = y1 elseif y1 > by1 then by1 = y1 end
+            if y2 < by0 then by0 = y2 elseif y2 > by1 then by1 = y2 end
+            local bz0: f64 = z0; local bz1: f64 = z0
+            if z1 < bz0 then bz0 = z1 elseif z1 > bz1 then bz1 = z1 end
+            if z2 < bz0 then bz0 = z2 elseif z2 > bz1 then bz1 = z2 end
+            fb.tmin_x[nft] = bx0; fb.tmax_x[nft] = bx1
+            fb.tmin_y[nft] = by0; fb.tmax_y[nft] = by1
+            fb.tmin_z[nft] = bz0; fb.tmax_z[nft] = bz1
+            fb.valid[nft] = 1
+            nft += 1
+        end
+        i += 1
+    end
+    if nft == 0 then return REGI_OK end
+    smem.zero(&fb.nm as *u8, sizeof(NormMesh))
+    fb.nm.vx = nm.vx; fb.nm.vy = nm.vy; fb.nm.vz = nm.vz
+    fb.nm.t0 = fb.t0; fb.nm.t1 = fb.t1; fb.nm.t2 = fb.t2
+    fb.nm.tags = fb.tags
+    fb.nm.nx = fb.nx; fb.nm.ny = fb.ny; fb.nm.nz = fb.nz; fb.nm.w = fb.w
+    fb.nm.tmin_x = fb.tmin_x; fb.nm.tmin_y = fb.tmin_y; fb.nm.tmin_z = fb.tmin_z
+    fb.nm.tmax_x = fb.tmax_x; fb.nm.tmax_y = fb.tmax_y; fb.nm.tmax_z = fb.tmax_z
+    fb.nm.valid = fb.valid
+    fb.nm.vc = nm.vc
+    fb.nm.tc = nft
+    local old_src: *const NormMesh = ctx.src
+    ctx.src = &fb.nm
+    local rc: i64 = run_clip_pass(ctx)
+    ctx.src = old_src
+    return rc
+end
+
+function run_clip_pass_faces(ctx: *PassCtx, fs_src: *const FaceSet, g_faces: *FaceGrid, fs_oth: *const FaceSet): i64
+    local fc: u32 = fs_src.count
+    if fc == 0 then return REGI_OK end
+    local cbuf_cap: u64 = (fs_oth.count as u64) + 4
+    if cbuf_cap > 0x3FFFFFFF then return REGI_ERR_OOM end
+    local cbuf_p: *u8 = arena_alloc(ctx.arena, (cbuf_cap as usize) * 4)
+    if (cbuf_p as usize) == 0 then return REGI_ERR_OOM end
+    local cross_buf: *u32 = cbuf_p as *u32
+
+    local pview: FaceMeshView
+    pview.fs = fs_src
+    pview.nm = ctx.src
+    local qview: FaceMeshView
+    qview.fs = fs_oth
+    qview.nm = ctx.other
+
+    local fb: FallbackMesh
+    smem.zero(&fb as *u8, sizeof(FallbackMesh))
+
+    local op: u32 = ctx.op
+    local is_b: bool = ctx.is_b ~= 0
+    local keep_out_box: bool = false
+    if not is_b then
+        keep_out_box = (op == 0 or op == 1)
+    else
+        keep_out_box = (op == 0)
+    end
+    local keep_outside: bool = false
+    if not is_b then
+        keep_outside = (op ~= 2)
+    else
+        keep_outside = (op == 0)
+    end
+    local keep_same: bool = false
+    local keep_opp: bool = false
+    if not is_b then
+        keep_same = (op ~= 1)
+        keep_opp = (op == 1)
+    end
+    local flip_out: bool = is_b and (op == 1)
+
+    local o_min_x: f64 = ctx.other.aabb.min_x - AABB_PAD
+    local o_min_y: f64 = ctx.other.aabb.min_y - AABB_PAD
+    local o_min_z: f64 = ctx.other.aabb.min_z - AABB_PAD
+    local o_max_x: f64 = ctx.other.aabb.max_x + AABB_PAD
+    local o_max_y: f64 = ctx.other.aabb.max_y + AABB_PAD
+    local o_max_z: f64 = ctx.other.aabb.max_z + AABB_PAD
+
+    local gx: i32 = g_faces.gx
+    local gy: i32 = g_faces.gy
+    local gz: i32 = g_faces.gz
+    local gxy: i32 = gx * gy
+    local cell_head: *const u32 = g_faces.cell_head
+    local entry_face: *const u32 = g_faces.entry_face
+    local entry_next: *const u32 = g_faces.entry_next
+    local seen: *u32 = g_faces.seen
+    local have_grid: bool = gx > 0 and gy > 0 and gz > 0 and fs_oth.count > 0
+
+    local pi: u32 = 0
+    while pi < fc do
+        local p: *const PlanarFace = &fs_src.faces[pi]
+        if p.v_cnt < 3 then
+            pi += 1
+            continue
+        end
+        if p.max_x < o_min_x or p.min_x > o_max_x or p.max_y < o_min_y or p.min_y > o_max_y or p.max_z < o_min_z or p.min_z > o_max_z then
+            if keep_out_box then
+                local rc0: i64 = emit_face_fan_cached(ctx, p, fs_src)
+                if rc0 ~= REGI_OK then return rc0 end
+            end
+            pi += 1
+            continue
+        end
+
+        local n_cross: u32 = 0
+        if have_grid then
+            local fx0: f64 = (p.min_x - AABB_PAD - g_faces.min_x) * g_faces.inv_x
+            local cx0: i32 = fx0 as i32; if (cx0 as f64) > fx0 then cx0 -= 1 end
+            if cx0 < 0 then cx0 = 0 elseif cx0 >= gx then cx0 = gx - 1 end
+            local fx1: f64 = (p.max_x + AABB_PAD - g_faces.min_x) * g_faces.inv_x
+            local cx1: i32 = fx1 as i32; if (cx1 as f64) > fx1 then cx1 -= 1 end
+            if cx1 < 0 then cx1 = 0 elseif cx1 >= gx then cx1 = gx - 1 end
+            local fy0: f64 = (p.min_y - AABB_PAD - g_faces.min_y) * g_faces.inv_y
+            local cy0: i32 = fy0 as i32; if (cy0 as f64) > fy0 then cy0 -= 1 end
+            if cy0 < 0 then cy0 = 0 elseif cy0 >= gy then cy0 = gy - 1 end
+            local fy1: f64 = (p.max_y + AABB_PAD - g_faces.min_y) * g_faces.inv_y
+            local cy1: i32 = fy1 as i32; if (cy1 as f64) > fy1 then cy1 -= 1 end
+            if cy1 < 0 then cy1 = 0 elseif cy1 >= gy then cy1 = gy - 1 end
+            local fz0: f64 = (p.min_z - AABB_PAD - g_faces.min_z) * g_faces.inv_z
+            local cz0: i32 = fz0 as i32; if (cz0 as f64) > fz0 then cz0 -= 1 end
+            if cz0 < 0 then cz0 = 0 elseif cz0 >= gz then cz0 = gz - 1 end
+            local fz1: f64 = (p.max_z + AABB_PAD - g_faces.min_z) * g_faces.inv_z
+            local cz1: i32 = fz1 as i32; if (cz1 as f64) > fz1 then cz1 -= 1 end
+            if cz1 < 0 then cz1 = 0 elseif cz1 >= gz then cz1 = gz - 1 end
+            local stamp: u32 = face_grid_next_stamp(g_faces, fs_oth.count)
+            local cz: i32 = cz0
+            while cz <= cz1 do
+                local cy: i32 = cy0
+                while cy <= cy1 do
+                    local row: i32 = cz * gxy + cy * gx
+                    local cx: i32 = cx0
+                    while cx <= cx1 do
+                        local cur: u32 = cell_head[(row + cx) as usize]
+                        while cur ~= 0 do
+                            local ei_g: usize = (cur - 1) as usize
+                            local qf: u32 = entry_face[ei_g]
+                            cur = entry_next[ei_g]
+                            if seen[qf] == stamp then continue end
+                            seen[qf] = stamp
+                            local q: *const PlanarFace = &fs_oth.faces[qf]
+                            if may_cross_faces(p, &pview, q, &qview, FACE_EPS) then
+                                if n_cross < (cbuf_cap as u32) then
+                                    cross_buf[n_cross] = qf
+                                    n_cross += 1
+                                end
+                            end
+                        end
+                        cx += 1
+                    end
+                    cy += 1
+                end
+                cz += 1
+            end
+        end
+
+        if n_cross == 0 then
+            local cent: P3
+            face_centroid_pt(p, fs_src, ctx.src, &cent)
+            local ins: bool = point_in_mesh_grid(cent.x, cent.y, cent.z, ctx.other, ctx.grid_o)
+            local keep: bool = ins ~= keep_outside
+            if keep then
+                local rc1: i64 = emit_face_fan_cached(ctx, p, fs_src)
+                if rc1 ~= REGI_OK then return rc1 end
+            end
+            pi += 1
+            continue
+        end
+
+        arena_reset(ctx.farena)
+        local fr: FaceRegion
+        smem.zero(&fr as *u8, sizeof(FaceRegion))
+        fr.arena = ctx.farena
+        fr.p = p
+        fr.sfs = fs_src
+        fr.snm = ctx.src
+        fr.qfs = fs_oth
+        fr.qnm = ctx.other
+        fr.grid_o = ctx.grid_o
+        fr.keep_outside = keep_outside
+        fr.keep_same = keep_same
+        fr.keep_opp = keep_opp
+        fr.has_cover = false
+        fr.cover_keep = false
+        fr.flip = flip_out
+        fr.tag = p.tag
+        fr.eps = FACE_EPS
+        fr.tol = FACE_TOL
+        fr.mout = ctx.mout
+        fr.wt = ctx.wt
+        local frc: i64 = face_region_2d(&fr, cross_buf, n_cross)
+        if frc == REGI_OK then
+            pi += 1
+            continue
+        end
+        if frc < 0 then return frc end
+        arena_reset(ctx.farena)
+        local lrc: i64 = fallback_face_legacy(ctx, &fb, fs_src, p)
+        if lrc ~= REGI_OK then return lrc end
+        pi += 1
+    end
+    return REGI_OK
+end
+
+// ============================================================================
 // 4. Exported Lightning Spatial-Grid CSG Boolean
 //    op: 0 = UNION, 1 = CUT, 2 = INTERSECT
 //    Returns: 0 (REGI_OK) if strictly watertight, 1 (REGI_FALLBACK) to fall back
@@ -3624,12 +6739,19 @@ export function fast_boolean(ma: *const u8, mb: *const u8, op: u32, mout: *u8): 
     local max_vc: u32 = a.vert_count
     if b.vert_count > max_vc then max_vc = b.vert_count end
 
-    local arena_est: usize = 262144 + (est_v64 as usize) * 80 + (est_t64 as usize) * 448
+    local arena_est: usize = 262144 + (est_v64 as usize) * 80 + (est_t64 as usize) * 768
     local arena: ScratchArena
     local rc: i64 = arena_init(&arena, arena_est)
     if rc ~= REGI_OK then return rc end
     defer do
         arena_free(&arena)
+    end
+    local farena: ScratchArena
+    local farena_est: usize = 131072 + (est_t64 as usize) * 48
+    rc = arena_init(&farena, farena_est)
+    if rc ~= REGI_OK then return rc end
+    defer do
+        arena_free(&farena)
     end
 
     // Normalize A and B into [-0.5, 0.5]^3 + precompute planes & triangle AABBs
@@ -3672,10 +6794,25 @@ export function fast_boolean(ma: *const u8, mb: *const u8, op: u32, mout: *u8): 
     rc = tri_grid_build(&grid_b, &arena, &nm_b, &nm_a.aabb)
     if rc ~= REGI_OK then return rc end
 
-    // Dynamic polygon pool (dnc_pool & dnc_idx are lazily allocated only if n_cand > 24)
-    local pool: PolyPool
-    rc = poly_pool_init(&pool, &arena, 64)
+    // Coplanar triangle coalescing -> convex planar faces + face grids
+    local fs_a: FaceSet
+    rc = extract_planar_faces(&nm_a, &nm_b.aabb, &arena, &fs_a)
     if rc ~= REGI_OK then return rc end
+    local fs_b: FaceSet
+    rc = extract_planar_faces(&nm_b, &nm_a.aabb, &arena, &fs_b)
+    if rc ~= REGI_OK then return rc end
+    local fg_a: FaceGrid
+    rc = face_grid_build(&fg_a, &arena, &fs_a, &nm_a, &nm_b.aabb)
+    if rc ~= REGI_OK then return rc end
+    local fg_b: FaceGrid
+    rc = face_grid_build(&fg_b, &arena, &fs_b, &nm_b, &nm_a.aabb)
+    if rc ~= REGI_OK then return rc end
+
+    // Legacy fallback polygon pools/buffers are lazily allocated inside fallback_face_legacy
+    // (0 allocations on the common O(K) face_region_2d path!)
+    local pool: PolyPool
+    smem.zero(&pool as *u8, sizeof(PolyPool))
+    pool.arena = &arena
 
     local dnc_pool: PolyPool
     smem.zero(&dnc_pool as *u8, sizeof(PolyPool))
@@ -3684,21 +6821,14 @@ export function fast_boolean(ma: *const u8, mb: *const u8, op: u32, mout: *u8): 
     local dnc_cap: u32 = max_tc * 16
     if dnc_cap < 4096 then dnc_cap = 4096 end
     local vmap_bytes: usize = (max_vc as usize) * 4
-    local cop_bytes: usize = (max_tc as usize) * 4
-    local cand_bytes: usize = (max_tc as usize) * sizeof(CandPlane)
     local ch_cap: u32 = next_pow2_u64((max_tc as u64) * 2) as u32
     if ch_cap < 16 then ch_cap = 16 end
 
     local vmap_buf: *u8 = arena_alloc(&arena, vmap_bytes)
     if (vmap_buf as usize) == 0 then return REGI_ERR_OOM end
-    local cop_buf: *u8 = arena_alloc(&arena, cop_bytes)
-    if (cop_buf as usize) == 0 then return REGI_ERR_OOM end
-    local cand_buf: *u8 = arena_alloc(&arena, cand_bytes)
-    if (cand_buf as usize) == 0 then return REGI_ERR_OOM end
-
     local vmap_ptr: *i32 = vmap_buf as *i32
-    local cop_ptr: *u32 = cop_buf as *u32
-    local cand_ptr: *CandPlane = cand_buf as *CandPlane
+    local cop_ptr: *u32 = 0 as *u32
+    local cand_ptr: *CandPlane = 0 as *CandPlane
 
     // Initialize output mesh + spatial-hash vertex weld table
     local est_v: u32 = est_v64 as u32
@@ -3720,6 +6850,7 @@ export function fast_boolean(ma: *const u8, mb: *const u8, op: u32, mout: *u8): 
     for vi in 0 ..< a.vert_count do vmap_ptr[vi] = -1 end
     local pctx: PassCtx
     pctx.arena = &arena
+    pctx.farena = &farena
     pctx.src = &nm_a
     pctx.other = &nm_b
     pctx.grid_o = &grid_b
@@ -3742,50 +6873,60 @@ export function fast_boolean(ma: *const u8, mb: *const u8, op: u32, mout: *u8): 
     pctx.ch_mask = (ch_cap as u64) - 1
     pctx.ch_cap = ch_cap
 
-    rc = run_clip_pass(&pctx)
+    rc = run_clip_pass_faces(&pctx, &fs_a, &fg_b, &fs_b)
     if rc ~= REGI_OK then
         mesh_free(out)
         return rc
     end
 
-    // Pass 2: Triangles of B against A
+    // Pass 2: Faces of B against A
     for vi in 0 ..< b.vert_count do vmap_ptr[vi] = -1 end
     pctx.src = &nm_b
     pctx.other = &nm_a
     pctx.grid_o = &grid_a
     pctx.is_b = 1
 
-    rc = run_clip_pass(&pctx)
+    rc = run_clip_pass_faces(&pctx, &fs_b, &fg_a, &fs_a)
     if rc ~= REGI_OK then
         mesh_free(out)
         return rc
     end
 
-    // Step 4: Fast O(T+V) T-Junction Repair + Watertightness Check (+ on-demand split_nonmanifold)
-    // Reset arena to reuse the already-faulted hot slab pages with zero extra syscalls!
+    // Step 4: Fast O(T) Watertightness Check FIRST -> skip T-junction repair when already 100% watertight!
+    // (face_region_2d emits exact seam vertices on clean booleans; falls back to O(T+V) T-junction
+    //  repair + on-demand split_nonmanifold + BSP fallback whenever any boundary/NM edge exists.)
     if out.tri_count > 0 then
         arena_reset(&arena)
-        local tj_rc, is_wt = repair_tjunctions_arena(mout, &arena)
-        if tj_rc < 0 then
+        local wt_fast: i64 = verify_watertight_manifold(out as *const RegiEditMesh, &arena)
+        if wt_fast < 0 then
             mesh_free(out)
-            return tj_rc
+            return wt_fast
         end
 
-        if is_wt == 0 then
-            local nm_rc: i64 = cad_ops.split_nonmanifold(mout)
-            if nm_rc < 0 then
-                mesh_free(out)
-                return nm_rc
-            end
+        if wt_fast == 0 then
             arena_reset(&arena)
-            local wt_ok: i64 = verify_watertight_manifold(out as *const RegiEditMesh, &arena)
-            if wt_ok < 0 then
+            local tj_rc, is_wt = repair_tjunctions_arena(mout, &arena)
+            if tj_rc < 0 then
                 mesh_free(out)
-                return wt_ok
+                return tj_rc
             end
-            if wt_ok == 0 then
-                mesh_free(out)
-                return REGI_FALLBACK
+
+            if is_wt == 0 then
+                local nm_rc: i64 = cad_ops.split_nonmanifold(mout)
+                if nm_rc < 0 then
+                    mesh_free(out)
+                    return nm_rc
+                end
+                arena_reset(&arena)
+                local wt_ok: i64 = verify_watertight_manifold(out as *const RegiEditMesh, &arena)
+                if wt_ok < 0 then
+                    mesh_free(out)
+                    return wt_ok
+                end
+                if wt_ok == 0 then
+                    mesh_free(out)
+                    return REGI_FALLBACK
+                end
             end
         end
 

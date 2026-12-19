@@ -75,6 +75,29 @@ F_16_01  = 0x4030028F5C28F5C3 // 16.01
 F_18_0   = 0x4032000000000000 // 18.0
 F_22_0   = 0x4036000000000000 // 22.0
 F_QNAN   = 0x7FF8000000000000 // quiet NaN
+F_0_2    = 0x3FC999999999999A // 0.2
+F_0_08   = 0x3FB47AE147AE147B // 0.08
+F_0_25   = 0x3FD0000000000000 // 0.25
+F_0_6    = 0x3FE3333333333333 // 0.6
+F_0_64   = 0x3FE47AE147AE147B // 0.64
+F_0_7    = 0x3FE6666666666666 // 0.7
+F_0_70   = 0x3FE6666666666666 // 0.70
+F_0_8    = 0x3FE999999999999A // 0.8
+F_1_13   = 0x3FF2147AE147AE14 // 1.13
+F_1_16   = 0x3FF28F5C28F5C28F // 1.16
+F_1_2    = 0x3FF3333333333333 // 1.2
+F_1_25   = 0x3FF4000000000000 // 1.25
+F_1_32   = 0x3FF51EB851EB851F // 1.32
+F_1_4    = 0x3FF6666666666666 // 1.4
+F_2_50   = 0x4004000000000000 // 2.50
+F_2_65   = 0x4005333333333333 // 2.65
+F_NEG_1_0 = 0xBFF0000000000000 // -1.0
+F_NEG_0_4 = 0xBFD999999999999A // -0.4
+F_NEG_0_7 = 0xBFE6666666666666 // -0.7
+F_NEG_0_5 = 0xBFE0000000000000 // -0.5
+F_NEG_0_8 = 0xBFE999999999999A // -0.8
+F_NEG_1_2 = 0xBFF3333333333333 // -1.2
+F_NEG_1_4 = 0xBFF6666666666666 // -1.4
 
 contract _print_z
 	inputs    abi.arg0
@@ -165,6 +188,46 @@ contract test_edge_cases
 end
 
 contract test_guards
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+contract test_bench_J1
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+contract test_bench_J2
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+contract test_bench_J3
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+contract test_bench_J4
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+contract test_bench_J5
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -1527,6 +1590,565 @@ test_guards:
 	end
 
 // ============================================================================
+// Benchmarks matching bench_arena.py J1..J5 (seg:48 / exact dimensions)
+// ============================================================================
+align 4
+test_bench_J1:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			let cur @ abi.s0, tool @ abi.s1, nxt @ abi.s2, t_start @ abi.s3, batch @ abi.s4
+			addr @cur, g_mesh_a
+			addr @tool, g_mesh_b
+			addr @nxt, g_mesh_c
+			addr @batch, g_mesh_d
+
+			invoke epl.clock_monotonic_ns
+			t_start = r0
+
+			a0 = cur
+			movi @a1, F_4_0
+			movi @a2, F_2_0
+			movi @a3, F_0_4
+			invoke em.make_box
+
+			a0 = tool
+			movi @a1, F_0_5
+			movi @a2, F_0_6
+			a3 = 48
+			invoke em.make_cylinder
+			a0 = cur
+			a1 = tool
+			a2 = 1
+			a3 = nxt
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				addr @a0, g_mesh_a
+				invoke em.free
+				addr @a0, g_mesh_b
+				invoke em.free
+				r0 = 100
+				goto bj1_done
+			end
+			addr @a0, g_mesh_a
+			invoke em.free
+			addr @a0, g_mesh_b
+			invoke em.free
+			t0 = cur
+			cur = nxt
+			nxt = t0
+
+			a0 = tool
+			movi @a1, F_0_25
+			movi @a2, F_0_6
+			a3 = 32
+			invoke em.make_cylinder
+			a0 = tool
+			addr @a1, c_b1_bolt_offs
+			a2 = 4
+			a3 = batch
+			invoke csgf.merge_disjoint_instances
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = tool
+				invoke em.free
+				r0 = 101
+				goto bj1_done
+			end
+			a0 = tool
+			invoke em.free
+			a0 = cur
+			a1 = batch
+			a2 = 1
+			a3 = nxt
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = batch
+				invoke em.free
+				r0 = 102
+				goto bj1_done
+			end
+			a0 = cur
+			invoke em.free
+			a0 = batch
+			invoke em.free
+			t0 = cur
+			cur = nxt
+			nxt = t0
+
+			invoke epl.clock_monotonic_ns
+			r0 -= t_start
+			a1 = r0
+			addr @a0, s_bj1
+			a2 = mem32[cur + abi0.EditMesh.tri_count]
+			invoke _print_bench
+
+			a0 = cur
+			movi @a1, F_2_50
+			movi @a2, F_2_65
+			invoke check_wt_vol_range
+			if r0 == 0 then
+				a0 = cur
+				invoke em.free
+				r0 = 103
+				goto bj1_done
+			end
+			a0 = cur
+			invoke em.free
+			r0 = 0
+		bj1_done:
+		end
+		ret
+	end
+
+align 4
+test_bench_J2:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let cur @ abi.s0, tool @ abi.s1, nxt @ abi.s2, t_start @ abi.s3
+			addr @cur, g_mesh_a
+			addr @tool, g_mesh_b
+			addr @nxt, g_mesh_c
+
+			invoke epl.clock_monotonic_ns
+			t_start = r0
+
+			a0 = cur
+			movi @a1, F_2_0
+			movi @a2, F_1_0
+			movi @a3, F_0_4
+			invoke em.make_box
+			a0 = cur
+			movi @a1, F_0_0
+			movi @a2, F_0_0
+			movi @a3, F_NEG_0_8
+			invoke em.move
+
+			a0 = tool
+			movi @a1, F_0_4
+			movi @a2, F_1_0
+			movi @a3, F_2_0
+			invoke em.make_box
+			a0 = tool
+			movi @a1, F_NEG_0_8
+			movi @a2, F_0_0
+			movi @a3, F_0_0
+			invoke em.move
+
+			a0 = cur
+			a1 = tool
+			a2 = 0
+			a3 = nxt
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = tool
+				invoke em.free
+				r0 = 110
+				goto bj2_done
+			end
+			a0 = cur
+			invoke em.free
+			a0 = tool
+			invoke em.free
+			t0 = cur
+			cur = nxt
+			nxt = t0
+
+			a0 = tool
+			movi @a1, F_0_25
+			movi @a2, F_0_6
+			a3 = 48
+			invoke em.make_cylinder
+			a0 = tool
+			movi @a1, F_0_4
+			movi @a2, F_0_0
+			movi @a3, F_NEG_0_8
+			invoke em.move
+			a0 = cur
+			a1 = tool
+			a2 = 1
+			a3 = nxt
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = tool
+				invoke em.free
+				r0 = 111
+				goto bj2_done
+			end
+			a0 = cur
+			invoke em.free
+			a0 = tool
+			invoke em.free
+			t0 = cur
+			cur = nxt
+			nxt = t0
+
+			a0 = tool
+			movi @a1, F_0_25
+			movi @a2, F_0_6
+			a3 = 48
+			invoke em.make_cylinder
+			a0 = tool
+			movi @a1, F_0_0
+			movi @a2, F_90_0
+			movi @a3, F_0_0
+			invoke em.rotate_xyz
+			a0 = tool
+			movi @a1, F_NEG_0_8
+			movi @a2, F_0_0
+			movi @a3, F_0_4
+			invoke em.move
+			a0 = cur
+			a1 = tool
+			a2 = 1
+			a3 = nxt
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = tool
+				invoke em.free
+				r0 = 112
+				goto bj2_done
+			end
+			a0 = cur
+			invoke em.free
+			a0 = tool
+			invoke em.free
+			t0 = cur
+			cur = nxt
+			nxt = t0
+
+			invoke epl.clock_monotonic_ns
+			r0 -= t_start
+			a1 = r0
+			addr @a0, s_bj2
+			a2 = mem32[cur + abi0.EditMesh.tri_count]
+			invoke _print_bench
+
+			a0 = cur
+			movi @a1, F_1_25
+			movi @a2, F_1_32
+			invoke check_wt_vol_range
+			if r0 == 0 then
+				a0 = cur
+				invoke em.free
+				r0 = 113
+				goto bj2_done
+			end
+			a0 = cur
+			invoke em.free
+			r0 = 0
+		bj2_done:
+		end
+		ret
+	end
+
+align 4
+test_bench_J3:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let ma @ abi.s0, mb @ abi.s1, mout @ abi.s2, t_start @ abi.s3
+			addr @ma, g_mesh_a
+			addr @mb, g_mesh_b
+			addr @mout, g_mesh_c
+
+			invoke epl.clock_monotonic_ns
+			t_start = r0
+
+			a0 = ma
+			movi @a1, F_0_5
+			movi @a2, F_2_0
+			a3 = 48
+			invoke em.make_cylinder
+			a0 = ma
+			movi @a1, F_0_0
+			movi @a2, F_90_0
+			movi @a3, F_0_0
+			invoke em.rotate_xyz
+
+			a0 = mb
+			movi @a1, F_0_5
+			movi @a2, F_2_0
+			a3 = 48
+			invoke em.make_cylinder
+			a0 = mb
+			movi @a1, F_90_0
+			movi @a2, F_0_0
+			movi @a3, F_0_0
+			invoke em.rotate_xyz
+
+			a0 = ma
+			a1 = mb
+			a2 = 2
+			a3 = mout
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = ma
+				invoke em.free
+				a0 = mb
+				invoke em.free
+				r0 = 120
+				goto bj3_done
+			end
+
+			invoke epl.clock_monotonic_ns
+			r0 -= t_start
+			a1 = r0
+			addr @a0, s_bj3
+			a2 = mem32[mout + abi0.EditMesh.tri_count]
+			invoke _print_bench
+
+			a0 = ma
+			invoke em.free
+			a0 = mb
+			invoke em.free
+
+			a0 = mout
+			movi @a1, F_0_64
+			movi @a2, F_0_70
+			invoke check_wt_vol_range
+			if r0 == 0 then
+				a0 = mout
+				invoke em.free
+				r0 = 121
+				goto bj3_done
+			end
+			a0 = mout
+			invoke em.free
+			r0 = 0
+		bj3_done:
+		end
+		ret
+	end
+
+align 4
+test_bench_J4:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let cur @ abi.s0, tool @ abi.s1, nxt @ abi.s2, t_start @ abi.s3
+			addr @cur, g_mesh_a
+			addr @tool, g_mesh_b
+			addr @nxt, g_mesh_c
+
+			invoke epl.clock_monotonic_ns
+			t_start = r0
+
+			a0 = cur
+			movi @a1, F_0_5
+			movi @a2, F_2_0
+			a3 = 48
+			invoke em.make_cylinder
+			a0 = cur
+			movi @a1, F_0_0
+			movi @a2, F_90_0
+			movi @a3, F_0_0
+			invoke em.rotate_xyz
+			a0 = cur
+			movi @a1, F_NEG_1_0
+			movi @a2, F_0_0
+			movi @a3, F_0_0
+			invoke em.move
+
+			a0 = tool
+			movi @a1, F_0_5
+			movi @a2, F_2_0
+			a3 = 48
+			invoke em.make_cylinder
+			a0 = tool
+			movi @a1, F_90_0
+			movi @a2, F_0_0
+			movi @a3, F_0_0
+			invoke em.rotate_xyz
+			a0 = tool
+			movi @a1, F_0_0
+			movi @a2, F_1_0
+			movi @a3, F_0_0
+			invoke em.move
+
+			a0 = cur
+			a1 = tool
+			a2 = 0
+			a3 = nxt
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = tool
+				invoke em.free
+				r0 = 130
+				goto bj4_done
+			end
+			a0 = cur
+			invoke em.free
+			a0 = tool
+			invoke em.free
+			t0 = cur
+			cur = nxt
+			nxt = t0
+
+			a0 = tool
+			movi @a1, F_0_5
+			a2 = 48
+			a3 = 24
+			invoke em.make_sphere
+			a0 = cur
+			a1 = tool
+			a2 = 0
+			a3 = nxt
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = tool
+				invoke em.free
+				r0 = 131
+				goto bj4_done
+			end
+			a0 = cur
+			invoke em.free
+			a0 = tool
+			invoke em.free
+			t0 = cur
+			cur = nxt
+			nxt = t0
+
+			invoke epl.clock_monotonic_ns
+			r0 -= t_start
+			a1 = r0
+			addr @a0, s_bj4
+			a2 = mem32[cur + abi0.EditMesh.tri_count]
+			invoke _print_bench
+
+			a0 = cur
+			movi @a1, F_3_0
+			movi @a2, F_3_2
+			invoke check_wt_vol_range
+			if r0 == 0 then
+				a0 = cur
+				invoke em.free
+				r0 = 132
+				goto bj4_done
+			end
+			a0 = cur
+			invoke em.free
+			r0 = 0
+		bj4_done:
+		end
+		ret
+	end
+
+align 4
+test_bench_J5:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			let plate @ abi.s0, peg @ abi.s1, batch @ abi.s2, out @ abi.s3, t_start @ abi.s4
+			addr @plate, g_mesh_a
+			addr @peg, g_mesh_b
+			addr @batch, g_mesh_c
+			addr @out, g_mesh_d
+
+			invoke epl.clock_monotonic_ns
+			t_start = r0
+			a0 = plate
+			movi @a1, F_3_0
+			movi @a2, F_2_0
+			movi @a3, F_0_2
+			invoke em.make_box
+
+			a0 = peg
+			movi @a1, F_0_08
+			movi @a2, F_0_4
+			a3 = 16
+			invoke em.make_cylinder
+
+			a0 = peg
+			addr @a1, c_b5_peg_offs
+			a2 = 14
+			a3 = batch
+			invoke csgf.merge_disjoint_instances
+			if r0 ~= 0 then
+				a0 = plate
+				invoke em.free
+				a0 = peg
+				invoke em.free
+				r0 = 140
+				goto bj5_done
+			end
+
+			a0 = plate
+			a1 = batch
+			a2 = 1
+			a3 = out
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = plate
+				invoke em.free
+				a0 = peg
+				invoke em.free
+				a0 = batch
+				invoke em.free
+				r0 = 141
+				goto bj5_done
+			end
+
+			invoke epl.clock_monotonic_ns
+			r0 -= t_start
+			a1 = r0
+			addr @a0, s_bj5
+			a2 = mem32[out + abi0.EditMesh.tri_count]
+			invoke _print_bench
+
+			a0 = plate
+			invoke em.free
+			a0 = peg
+			invoke em.free
+			a0 = batch
+			invoke em.free
+
+			a0 = out
+			movi @a1, F_1_13
+			movi @a2, F_1_16
+			invoke check_wt_vol_range
+			if r0 == 0 then
+				a0 = out
+				invoke em.free
+				r0 = 142
+				goto bj5_done
+			end
+			a0 = out
+			invoke em.free
+			r0 = 0
+		bj5_done:
+		end
+		ret
+	end
+
+// ============================================================================
 // Main Runner
 // ============================================================================
 align 4
@@ -1572,6 +2194,31 @@ run_tests:
 			end
 
 			invoke test_guards
+			if r0 ~= 0 then
+				goto fail
+			end
+
+			invoke test_bench_J1
+			if r0 ~= 0 then
+				goto fail
+			end
+
+			invoke test_bench_J2
+			if r0 ~= 0 then
+				goto fail
+			end
+
+			invoke test_bench_J3
+			if r0 ~= 0 then
+				goto fail
+			end
+
+			invoke test_bench_J4
+			if r0 ~= 0 then
+				goto fail
+			end
+
+			invoke test_bench_J5
 			if r0 ~= 0 then
 				goto fail
 			end
@@ -1673,11 +2320,40 @@ c_nan_offs:
 	qword F_QNAN, F_0_0, F_0_0
 	qword F_0_0, F_0_0, F_0_0
 
+// J1 bench (box 4x2x0.4) 4 bolt-hole offsets
+c_b1_bolt_offs:
+	qword F_1_4,     F_0_5,     F_0_0
+	qword F_NEG_1_4, F_0_5,     F_0_0
+	qword F_1_4,     F_NEG_0_5, F_0_0
+	qword F_NEG_1_4, F_NEG_0_5, F_0_0
+
+// J5 bench (box 3x2x0.2) 14 pegboard offsets (7x2 grid)
+c_b5_peg_offs:
+	qword F_NEG_1_2, F_NEG_0_7, F_0_0
+	qword F_NEG_0_8, F_NEG_0_7, F_0_0
+	qword F_NEG_0_4, F_NEG_0_7, F_0_0
+	qword F_0_0,     F_NEG_0_7, F_0_0
+	qword F_0_4,     F_NEG_0_7, F_0_0
+	qword F_0_8,     F_NEG_0_7, F_0_0
+	qword F_1_2,     F_NEG_0_7, F_0_0
+	qword F_NEG_1_2, F_0_7,     F_0_0
+	qword F_NEG_0_8, F_0_7,     F_0_0
+	qword F_NEG_0_4, F_0_7,     F_0_0
+	qword F_0_0,     F_0_7,     F_0_0
+	qword F_0_4,     F_0_7,     F_0_0
+	qword F_0_8,     F_0_7,     F_0_0
+	qword F_1_2,     F_0_7,     F_0_0
+
 s_j1:      byte "J1_flange_plate:     ", 0
 s_j2:      byte "J2_l_bracket:        ", 0
 s_j3:      byte "J3_steinmetz_cyls:   ", 0
 s_j4:      byte "J4_pipe_elbow:       ", 0
 s_j5:      byte "J5_pegboard_14holes: ", 0
+s_bj1:     byte "J1_48_flange_plate:  ", 0
+s_bj2:     byte "J2_48_l_bracket:     ", 0
+s_bj3:     byte "J3_48_steinmetz:     ", 0
+s_bj4:     byte "J4_48_pipe_elbow:    ", 0
+s_bj5:     byte "J5_16_pegboard_14h:  ", 0
 s_dot:     byte ".", 0
 s_zero:    byte "0", 0
 s_ms_tris: byte " ms (tris=", 0
