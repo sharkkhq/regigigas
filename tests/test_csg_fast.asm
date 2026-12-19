@@ -477,53 +477,56 @@ test_J1_flange_plate:
 			cur = nxt
 			nxt = t0
 
-			// Cuts 1..4: 4 bolt holes r=0.5, h=2.0, seg=32 at (+-3.2, 0), (0, +-3.2)
-			i = 0
-			while i <u 4 do
-				a0 = tool
-				movi @a1, F_0_5
-				movi @a2, F_2_0
-				a3 = 32
-				invoke em.make_cylinder
-				a0 = tool
-				if i == 0 then
-					movi @a1, F_3_2
-					movi @a2, F_0_0
-				elseif i == 1 then
-					movi @a1, F_NEG_3_2
-					movi @a2, F_0_0
-				elseif i == 2 then
-					movi @a1, F_0_0
-					movi @a2, F_3_2
-				else
-					movi @a1, F_0_0
-					movi @a2, F_NEG_3_2
-				end
-				movi @a3, F_0_0
-				invoke em.move
-
-				a0 = cur
-				a1 = tool
-				a2 = 1 // CUT
-				a3 = nxt
-				invoke csgf.fast_boolean
-				if r0 ~= 0 then
-					a0 = cur
-					invoke em.free
-					a0 = tool
-					invoke em.free
-					r0 = 22
-					goto j1_done
-				end
+			// Cuts 1..4: batch 4 disjoint bolt holes r=0.5, h=2.0, seg=32 at (+-3.2, 0), (0, +-3.2)
+			a0 = tool
+			movi @a1, F_0_5
+			movi @a2, F_2_0
+			a3 = 32
+			invoke em.make_cylinder
+			if r0 ~= 0 then
 				a0 = cur
 				invoke em.free
-				a0 = tool
-				invoke em.free
-				t0 = cur
-				cur = nxt
-				nxt = t0
-				i += 1
+				r0 = 22
+				goto j1_done
 			end
+
+			addr @i, g_mesh_d
+			a0 = tool
+			addr @a1, c_j1_bolt_offs
+			a2 = 4
+			a3 = i
+			invoke csgf.merge_disjoint_instances
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = tool
+				invoke em.free
+				r0 = 22
+				goto j1_done
+			end
+			a0 = tool
+			invoke em.free
+
+			a0 = cur
+			a1 = i
+			a2 = 1 // CUT
+			a3 = nxt
+			invoke csgf.fast_boolean
+			if r0 ~= 0 then
+				a0 = cur
+				invoke em.free
+				a0 = i
+				invoke em.free
+				r0 = 22
+				goto j1_done
+			end
+			a0 = cur
+			invoke em.free
+			a0 = i
+			invoke em.free
+			t0 = cur
+			cur = nxt
+			nxt = t0
 
 			invoke epl.clock_monotonic_ns
 			r0 -= t_start
@@ -1635,6 +1638,13 @@ c_tj_tris:
 	// Right (x=1): outward +X
 	dword 1, 2, 6
 	dword 1, 6, 5
+
+// 4 disjoint bolt-circle offsets for J1_flange_plate
+c_j1_bolt_offs:
+	qword F_3_2,     F_0_0,     F_0_0
+	qword F_NEG_3_2, F_0_0,     F_0_0
+	qword F_0_0,     F_3_2,     F_0_0
+	qword F_0_0,     F_NEG_3_2, F_0_0
 
 // 14 disjoint pegboard offsets (7x2 grid)
 c_peg_offs:
