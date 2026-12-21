@@ -1367,13 +1367,13 @@ f64_sqrt:
 		ret
 	end
 
-// @hydro-local f64_ln x f64 glb_scene.hydro 314 1 4 0 8 7
-// @hydro-local f64_ln bits u64 glb_scene.hydro 316 1 0 0 8 6
-// @hydro-local f64_ln e i64 glb_scene.hydro 317 0 0 0 8 2
-// @hydro-local f64_ln mbits u64 glb_scene.hydro 318 1 0 0 8 6
-// @hydro-local f64_ln m f64 glb_scene.hydro 319 1 1 0 8 6
-// @hydro-local f64_ln t f64 glb_scene.hydro 324 1 3 0 8 6
-// @hydro-local f64_ln t2 f64 glb_scene.hydro 325 1 2 0 8 6
+// @hydro-local f64_ln x f64 glb_scene.hydro 314 0 0 0 8 3
+// @hydro-local f64_ln bits u64 glb_scene.hydro 316 1 1 0 8 6
+// @hydro-local f64_ln e i64 glb_scene.hydro 317 1 0 0 8 6
+// @hydro-local f64_ln mbits u64 glb_scene.hydro 318 1 1 0 8 6
+// @hydro-local f64_ln m f64 glb_scene.hydro 319 1 2 0 8 6
+// @hydro-local f64_ln t f64 glb_scene.hydro 324 1 4 0 8 6
+// @hydro-local f64_ln t2 f64 glb_scene.hydro 325 1 3 0 8 6
 // @hydro-local f64_ln poly f64 glb_scene.hydro 326 0 0 8 8 2
 // @loc glb_scene.hydro:314
 align 4
@@ -1383,14 +1383,14 @@ f64_ln:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l7: u64), align 16
-			r_s4 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l7: u64), align 16
+			mem64[stack + frame.l0] = a0
 			// @loc glb_scene.hydro:315
-			t0 := r_s4
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			if_arch aarch64
 				fmov d1, xzr
@@ -1412,30 +1412,30 @@ f64_ln:
 			goto .L18
 			.L19:
 			// @loc glb_scene.hydro:316
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			invoke f64_to_bits
 			t0 := r0
-			r_s0 := t0
+			r_s1 := t0
 			// @loc glb_scene.hydro:317
-			t0 := r_s0
+			t0 := r_s1
 			t0 >>= 52
 			t0 &= 2047
 			t0 -= 1023
-			mem64[stack + frame.l2] = t0
+			r_s0 := t0
 			// @loc glb_scene.hydro:318
-			t0 := r_s0
+			t0 := r_s1
 			movi @t1, 4503599627370495
 			t0 &= t1
 			movi @t1, 4607182418800017408
 			t0 |= t1
-			r_s0 := t0
+			r_s1 := t0
 			// @loc glb_scene.hydro:319
-			a0 := r_s0
+			a0 := r_s1
 			invoke bits_to_f64
 			t0 := r0
-			r_s1 := t0
+			r_s2 := t0
 			// @loc glb_scene.hydro:320
-			t0 := r_s1
+			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1455,7 +1455,7 @@ f64_ln:
 				jbe .L20
 			end
 			// @loc glb_scene.hydro:321
-			t0 := r_s1
+			t0 := r_s2
 			movi @t1, 4602678819172646912
 			if_arch aarch64
 				fmov d0, @t0
@@ -1468,14 +1468,12 @@ f64_ln:
 				mulsd xmm0, xmm1
 				movq @t0, xmm0
 			end
-			r_s1 := t0
+			r_s2 := t0
 			// @loc glb_scene.hydro:322
-			t0 = mem64[stack + frame.l2]
-			t0 += 1
-			mem64[stack + frame.l2] = t0
+			r_s0 += 1
 			.L20:
 			// @loc glb_scene.hydro:324
-			t0 := r_s1
+			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1497,7 +1495,7 @@ f64_ln:
 			elseif_arch x86
 				movsd xmm2, xmm0
 			end
-			t0 := r_s1
+			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1534,15 +1532,15 @@ f64_ln:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			r_s3 := t0
+			r_s4 := t0
 			// @loc glb_scene.hydro:325
-			t0 := r_s3
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 := r_s3
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1558,9 +1556,9 @@ f64_ln:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			r_s2 := t0
+			r_s3 := t0
 			// @loc glb_scene.hydro:326
-			t0 := r_s2
+			t0 := r_s3
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1588,7 +1586,7 @@ f64_ln:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 := r_s2
+			t0 := r_s3
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1610,7 +1608,7 @@ f64_ln:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 := r_s2
+			t0 := r_s3
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1632,7 +1630,7 @@ f64_ln:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 := r_s2
+			t0 := r_s3
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1654,7 +1652,7 @@ f64_ln:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 := r_s2
+			t0 := r_s3
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1689,7 +1687,7 @@ f64_ln:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 := r_s3
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1716,7 +1714,7 @@ f64_ln:
 			elseif_arch x86
 				movsd xmm2, xmm0
 			end
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s0
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -1760,9 +1758,9 @@ f64_ln:
 // @hydro-local f64_exp inv_ln2 f64 glb_scene.hydro 333 1 4 0 8 6
 // @hydro-local f64_exp ln2 f64 glb_scene.hydro 334 0 0 8 8 2
 // @hydro-local f64_exp kd f64 glb_scene.hydro 335 1 3 0 8 6
-// @hydro-local f64_exp k i64 glb_scene.hydro 336 0 0 16 8 2
+// @hydro-local f64_exp k i64 glb_scene.hydro 336 1 0 0 8 6
 // @hydro-local f64_exp r f64 glb_scene.hydro 342 1 1 0 8 6
-// @hydro-local f64_exp p f64 glb_scene.hydro 343 0 0 24 8 2
+// @hydro-local f64_exp p f64 glb_scene.hydro 343 0 0 16 8 2
 // @hydro-local f64_exp scale_bits u64 glb_scene.hydro 344 1 0 0 8 6
 // @loc glb_scene.hydro:330
 align 4
@@ -1772,7 +1770,7 @@ f64_exp:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l4: u64, l6: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l6: u64), align 16
 			r_s2 := a0
 			// @loc glb_scene.hydro:331
 			t0 := r_s2
@@ -1886,8 +1884,7 @@ f64_exp:
 			end
 			r_s3 := t0
 			// @loc glb_scene.hydro:336
-			t0 = 0
-			mem64[stack + frame.l4] = t0
+			r_s0 = 0
 			// @loc glb_scene.hydro:337
 			t0 := r_s3
 			if_arch aarch64
@@ -1937,7 +1934,7 @@ f64_exp:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			goto .L25
 			.L24:
 			// @loc glb_scene.hydro:340
@@ -1970,10 +1967,10 @@ f64_exp:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			.L25:
 			// @loc glb_scene.hydro:342
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s0
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -2183,7 +2180,7 @@ f64_exp:
 				movsd [@t1], xmm0
 			end
 			// @loc glb_scene.hydro:344
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s0
 			t0 += 1023
 			t0 <<= 52
 			r_s0 := t0
@@ -2285,9 +2282,9 @@ f64_pow:
 		ret
 	end
 
-// @hydro-local f64_floor x f64 glb_scene.hydro 353 1 0 0 8 7
-// @hydro-local f64_floor i i64 glb_scene.hydro 356 0 0 8 8 2
-// @hydro-local f64_floor f f64 glb_scene.hydro 357 1 1 0 8 6
+// @hydro-local f64_floor x f64 glb_scene.hydro 353 1 1 0 8 7
+// @hydro-local f64_floor i i64 glb_scene.hydro 356 1 0 0 8 6
+// @hydro-local f64_floor f f64 glb_scene.hydro 357 1 2 0 8 6
 // @loc glb_scene.hydro:353
 align 4
 f64_floor:
@@ -2295,11 +2292,11 @@ f64_floor:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l1: u64), align 16
-			r_s0 := a0
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+			r_s1 := a0
 			// @loc glb_scene.hydro:354
-			a0 := r_s0
+			a0 := r_s1
 			invoke f64_to_bits
 			t0 := r0
 			movi @t1, 9218868437227405312
@@ -2321,7 +2318,7 @@ f64_floor:
 			goto .L28
 			.L29:
 			// @loc glb_scene.hydro:355
-			a0 := r_s0
+			a0 := r_s1
 			invoke f64_abs
 			t0 := r0
 			if_arch aarch64
@@ -2342,11 +2339,11 @@ f64_floor:
 				ucomisd xmm0, xmm1
 				jbe .L31
 			end
-			r0 := r_s0
+			r0 := r_s1
 			goto .L28
 			.L31:
 			// @loc glb_scene.hydro:356
-			t0 := r_s0
+			t0 := r_s1
 			if_arch aarch64
 				fmov d0, @t0
 				fcvtzs @t0, d0
@@ -2354,8 +2351,9 @@ f64_floor:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l1] = t0
+			r_s0 := t0
 			// @loc glb_scene.hydro:357
+			t0 := r_s0
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -2363,15 +2361,15 @@ f64_floor:
 				cvtsi2sd xmm0, @t0
 				movq @t0, xmm0
 			end
-			r_s1 := t0
+			r_s2 := t0
 			// @loc glb_scene.hydro:358
-			t0 := r_s1
+			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 := r_s0
+			t0 := r_s1
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -2384,7 +2382,7 @@ f64_floor:
 				ucomisd xmm0, xmm1
 				jbe .L32
 			end
-			t0 := r_s1
+			t0 := r_s2
 			movi @t1, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -2397,10 +2395,10 @@ f64_floor:
 				subsd xmm0, xmm1
 				movq @t0, xmm0
 			end
-			r_s1 := t0
+			r_s2 := t0
 			.L32:
 			// @loc glb_scene.hydro:359
-			r0 := r_s1
+			r0 := r_s2
 			.L28:
 		end
 		ret
@@ -10994,7 +10992,7 @@ glb_scan:
 			t0 = 0
 			mem32[r_s0 + 8] = t0
 			// @loc glb_scene.hydro:931
-			t0:32 := r_s2:32
+			t0 := r_s2
 			mem32[r_s0 + 12] = t0
 			// @loc glb_scene.hydro:932
 			t0 = 0
@@ -11404,11 +11402,9 @@ glb_scan:
 				.L234:
 				// @loc glb_scene.hydro:1000
 				t0 = mem64[stack + frame.l5]
-				t0:32 := t0:32
 				mem32[r_s0 + 96] = t0
 				// @loc glb_scene.hydro:1001
 				t0 = mem64[stack + frame.l6]
-				t0:32 := t0:32
 				mem32[r_s0 + 100] = t0
 				// @loc glb_scene.hydro:1002
 				t0 := r_s3
@@ -12550,7 +12546,7 @@ fast_pass3_check_sharp:
 // @hydro-local glb_write_mesh_indexed fn *f32 glb_scene.hydro 1741 1 3 0 8 6
 // @hydro-local glb_write_mesh_indexed sn *f32 glb_scene.hydro 1742 0 0 320 8 2
 // @hydro-local glb_write_mesh_indexed is_sharp *u8 glb_scene.hydro 1743 0 0 328 8 2
-// @hydro-local glb_write_mesh_indexed fpa FastPassArgs glb_scene.hydro 1746 0 0 1032 80 2
+// @hydro-local glb_write_mesh_indexed fpa FastPassArgs glb_scene.hydro 1746 0 0 1016 80 2
 // @hydro-local glb_write_mesh_indexed p1_flags u64 glb_scene.hydro 1758 1 1 0 8 6
 // @hydro-local glb_write_mesh_indexed any_sharp u32 glb_scene.hydro 1760 1 1 0 4 6
 // @hydro-local glb_write_mesh_indexed angle_c f64 glb_scene.hydro 1764 0 0 336 8 2
@@ -12558,112 +12554,112 @@ fast_pass3_check_sharp:
 // @hydro-local glb_write_mesh_indexed ch_p const*u32 glb_scene.hydro 1767 1 2 0 8 6
 // @hydro-local glb_write_mesh_indexed ti u32 glb_scene.hydro 1774 1 2 0 4 6
 // @hydro-local glb_write_mesh_indexed idx_cnt u64 glb_scene.hydro 1775 0 0 352 8 2
-// @hydro-local glb_write_mesh_indexed rrc i64 glb_scene.hydro 1779 0 0 360 8 2
+// @hydro-local glb_write_mesh_indexed rrc i64 glb_scene.hydro 1779 1 1 0 8 6
 // @hydro-local glb_write_mesh_indexed nrm_out *u8 glb_scene.hydro 1782 1 1 0 8 6
-// @hydro-local glb_write_mesh_indexed uv_out *f32 glb_scene.hydro 1783 0 0 368 8 2
+// @hydro-local glb_write_mesh_indexed uv_out *f32 glb_scene.hydro 1783 0 0 360 8 2
 // @hydro-local glb_write_mesh_indexed idx16_out *u16 glb_scene.hydro 1784 1 4 0 8 6
-// @hydro-local glb_write_mesh_indexed idx32_out *u32 glb_scene.hydro 1785 0 0 376 8 2
-// @hydro-local glb_write_mesh_indexed _cn *u8 glb_scene.hydro 1788 0 0 384 8 2
-// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 1793 0 0 392 4 2
-// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 1794 0 0 400 4 2
-// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 1797 0 0 408 4 2
+// @hydro-local glb_write_mesh_indexed idx32_out *u32 glb_scene.hydro 1785 0 0 368 8 2
+// @hydro-local glb_write_mesh_indexed _cn *u8 glb_scene.hydro 1788 0 0 376 8 2
+// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 1793 0 0 384 4 2
+// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 1794 0 0 392 4 2
+// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 1797 0 0 400 4 2
 // @hydro-local glb_write_mesh_indexed o2 usize glb_scene.hydro 1800 1 1 0 8 6
 // @hydro-local glb_write_mesh_indexed io usize glb_scene.hydro 1810 1 1 0 8 6
 // @hydro-local glb_write_mesh_indexed io usize glb_scene.hydro 1819 1 1 0 8 6
-// @hydro-local glb_write_mesh_indexed off_vmap usize glb_scene.hydro 1837 0 0 416 8 2
+// @hydro-local glb_write_mesh_indexed off_vmap usize glb_scene.hydro 1837 0 0 408 8 2
 // @hydro-local glb_write_mesh_indexed off_counts usize glb_scene.hydro 1838 1 1 0 8 6
 // @hydro-local glb_write_mesh_indexed off_offsets usize glb_scene.hydro 1839 1 4 0 8 6
-// @hydro-local glb_write_mesh_indexed off_cursor usize glb_scene.hydro 1840 0 0 424 8 2
-// @hydro-local glb_write_mesh_indexed off_inc usize glb_scene.hydro 1841 0 0 432 8 2
-// @hydro-local glb_write_mesh_indexed csr_bytes usize glb_scene.hydro 1842 0 0 440 8 2
-// @hydro-local glb_write_mesh_indexed csr_sz usize glb_scene.hydro 1843 0 0 448 8 2
-// @hydro-local glb_write_mesh_indexed csr_p *u8 glb_scene.hydro 1844 0 0 456 8 2
-// @hydro-local glb_write_mesh_indexed vmap *u32 glb_scene.hydro 1848 0 0 464 8 2
+// @hydro-local glb_write_mesh_indexed off_cursor usize glb_scene.hydro 1840 0 0 416 8 2
+// @hydro-local glb_write_mesh_indexed off_inc usize glb_scene.hydro 1841 0 0 424 8 2
+// @hydro-local glb_write_mesh_indexed csr_bytes usize glb_scene.hydro 1842 0 0 432 8 2
+// @hydro-local glb_write_mesh_indexed csr_sz usize glb_scene.hydro 1843 0 0 440 8 2
+// @hydro-local glb_write_mesh_indexed csr_p *u8 glb_scene.hydro 1844 0 0 448 8 2
+// @hydro-local glb_write_mesh_indexed vmap *u32 glb_scene.hydro 1848 0 0 456 8 2
 // @hydro-local glb_write_mesh_indexed counts *u32 glb_scene.hydro 1849 1 1 0 8 6
-// @hydro-local glb_write_mesh_indexed offsets *u64 glb_scene.hydro 1850 0 0 472 8 2
+// @hydro-local glb_write_mesh_indexed offsets *u64 glb_scene.hydro 1850 0 0 464 8 2
 // @hydro-local glb_write_mesh_indexed cursor *u64 glb_scene.hydro 1851 1 4 0 8 6
-// @hydro-local glb_write_mesh_indexed inc *u32 glb_scene.hydro 1852 0 0 480 8 2
-// @hydro-local glb_write_mesh_indexed smooth_count u32 glb_scene.hydro 1855 0 0 488 4 2
-// @hydro-local glb_write_mesh_indexed sharp_corners u64 glb_scene.hydro 1868 0 0 496 8 2
-// @hydro-local glb_write_mesh_indexed i0 u32 glb_scene.hydro 1871 0 0 504 4 2
-// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1872 0 0 512 4 2
-// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1873 0 0 520 4 2
-// @hydro-local glb_write_mesh_indexed cvi u64 glb_scene.hydro 1893 0 0 528 8 2
+// @hydro-local glb_write_mesh_indexed inc *u32 glb_scene.hydro 1852 0 0 472 8 2
+// @hydro-local glb_write_mesh_indexed smooth_count u32 glb_scene.hydro 1855 0 0 480 4 2
+// @hydro-local glb_write_mesh_indexed sharp_corners u64 glb_scene.hydro 1868 0 0 488 8 2
+// @hydro-local glb_write_mesh_indexed i0 u32 glb_scene.hydro 1871 0 0 496 4 2
+// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1872 0 0 504 4 2
+// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1873 0 0 512 4 2
+// @hydro-local glb_write_mesh_indexed cvi u64 glb_scene.hydro 1893 0 0 520 8 2
 // @hydro-local glb_write_mesh_indexed i0 u32 glb_scene.hydro 1902 1 1 0 4 6
-// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1903 0 0 536 4 2
-// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1904 0 0 544 4 2
-// @hydro-local glb_write_mesh_indexed p0 u64 glb_scene.hydro 1906 0 0 552 8 2
-// @hydro-local glb_write_mesh_indexed p1 u64 glb_scene.hydro 1911 0 0 560 8 2
+// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1903 0 0 528 4 2
+// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1904 0 0 536 4 2
+// @hydro-local glb_write_mesh_indexed p0 u64 glb_scene.hydro 1906 0 0 544 8 2
+// @hydro-local glb_write_mesh_indexed p1 u64 glb_scene.hydro 1911 0 0 552 8 2
 // @hydro-local glb_write_mesh_indexed p2 u64 glb_scene.hydro 1916 1 1 0 8 6
 // @hydro-local glb_write_mesh_indexed out_vc u64 glb_scene.hydro 1923 1 1 0 8 6
-// @hydro-local glb_write_mesh_indexed rrc2 i64 glb_scene.hydro 1924 0 0 568 8 2
-// @hydro-local glb_write_mesh_indexed pos_out2 *f32 glb_scene.hydro 1927 0 0 576 8 2
-// @hydro-local glb_write_mesh_indexed nrm_out2 *f32 glb_scene.hydro 1928 0 0 584 8 2
-// @hydro-local glb_write_mesh_indexed uv_out2 *f32 glb_scene.hydro 1929 0 0 592 8 2
-// @hydro-local glb_write_mesh_indexed idx16_out2 *u16 glb_scene.hydro 1930 0 0 600 8 2
-// @hydro-local glb_write_mesh_indexed idx32_out2 *u32 glb_scene.hydro 1931 0 0 608 8 2
-// @hydro-local glb_write_mesh_indexed minx2 f32 glb_scene.hydro 1933 0 0 616 4 2
-// @hydro-local glb_write_mesh_indexed miny2 f32 glb_scene.hydro 1934 0 0 624 4 2
-// @hydro-local glb_write_mesh_indexed minz2 f32 glb_scene.hydro 1935 0 0 632 4 2
-// @hydro-local glb_write_mesh_indexed maxx2 f32 glb_scene.hydro 1936 0 0 640 4 2
-// @hydro-local glb_write_mesh_indexed maxy2 f32 glb_scene.hydro 1937 0 0 648 4 2
-// @hydro-local glb_write_mesh_indexed maxz2 f32 glb_scene.hydro 1938 0 0 656 4 2
-// @hydro-local glb_write_mesh_indexed ov usize glb_scene.hydro 1944 0 0 664 8 2
-// @hydro-local glb_write_mesh_indexed px f32 glb_scene.hydro 1945 0 0 672 4 2
-// @hydro-local glb_write_mesh_indexed py f32 glb_scene.hydro 1946 0 0 680 4 2
-// @hydro-local glb_write_mesh_indexed pz f32 glb_scene.hydro 1947 0 0 688 4 2
+// @hydro-local glb_write_mesh_indexed rrc2 i64 glb_scene.hydro 1924 1 1 0 8 6
+// @hydro-local glb_write_mesh_indexed pos_out2 *f32 glb_scene.hydro 1927 0 0 560 8 2
+// @hydro-local glb_write_mesh_indexed nrm_out2 *f32 glb_scene.hydro 1928 0 0 568 8 2
+// @hydro-local glb_write_mesh_indexed uv_out2 *f32 glb_scene.hydro 1929 0 0 576 8 2
+// @hydro-local glb_write_mesh_indexed idx16_out2 *u16 glb_scene.hydro 1930 0 0 584 8 2
+// @hydro-local glb_write_mesh_indexed idx32_out2 *u32 glb_scene.hydro 1931 0 0 592 8 2
+// @hydro-local glb_write_mesh_indexed minx2 f32 glb_scene.hydro 1933 0 0 600 4 2
+// @hydro-local glb_write_mesh_indexed miny2 f32 glb_scene.hydro 1934 0 0 608 4 2
+// @hydro-local glb_write_mesh_indexed minz2 f32 glb_scene.hydro 1935 0 0 616 4 2
+// @hydro-local glb_write_mesh_indexed maxx2 f32 glb_scene.hydro 1936 0 0 624 4 2
+// @hydro-local glb_write_mesh_indexed maxy2 f32 glb_scene.hydro 1937 0 0 632 4 2
+// @hydro-local glb_write_mesh_indexed maxz2 f32 glb_scene.hydro 1938 0 0 640 4 2
+// @hydro-local glb_write_mesh_indexed ov usize glb_scene.hydro 1944 0 0 648 8 2
+// @hydro-local glb_write_mesh_indexed px f32 glb_scene.hydro 1945 0 0 656 4 2
+// @hydro-local glb_write_mesh_indexed py f32 glb_scene.hydro 1946 0 0 664 4 2
+// @hydro-local glb_write_mesh_indexed pz f32 glb_scene.hydro 1947 0 0 672 4 2
 // @hydro-local glb_write_mesh_indexed o3 usize glb_scene.hydro 1948 1 1 0 8 6
 // @hydro-local glb_write_mesh_indexed so usize glb_scene.hydro 1959 1 4 0 8 6
-// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 1965 0 0 696 4 2
-// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 1966 0 0 704 4 2
-// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 1969 0 0 712 4 2
+// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 1965 0 0 680 4 2
+// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 1966 0 0 688 4 2
+// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 1969 0 0 696 4 2
 // @hydro-local glb_write_mesh_indexed o2 usize glb_scene.hydro 1972 1 1 0 8 6
-// @hydro-local glb_write_mesh_indexed cos_thresh_d f64 glb_scene.hydro 1981 0 0 720 8 2
-// @hydro-local glb_write_mesh_indexed cos_thresh f32 glb_scene.hydro 1984 0 0 728 4 2
-// @hydro-local glb_write_mesh_indexed next_ov u32 glb_scene.hydro 1986 0 0 736 4 2
-// @hydro-local glb_write_mesh_indexed idx_is16_b bool glb_scene.hydro 1987 0 0 744 1 2
-// @hydro-local glb_write_mesh_indexed i0 u32 glb_scene.hydro 1990 0 0 752 4 2
-// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1991 0 0 760 4 2
-// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1992 0 0 768 4 2
+// @hydro-local glb_write_mesh_indexed cos_thresh_d f64 glb_scene.hydro 1981 0 0 704 8 2
+// @hydro-local glb_write_mesh_indexed cos_thresh f32 glb_scene.hydro 1984 0 0 712 4 2
+// @hydro-local glb_write_mesh_indexed next_ov u32 glb_scene.hydro 1986 0 0 720 4 2
+// @hydro-local glb_write_mesh_indexed idx_is16_b bool glb_scene.hydro 1987 0 0 728 1 2
+// @hydro-local glb_write_mesh_indexed i0 u32 glb_scene.hydro 1990 0 0 736 4 2
+// @hydro-local glb_write_mesh_indexed i1 u32 glb_scene.hydro 1991 0 0 744 4 2
+// @hydro-local glb_write_mesh_indexed i2 u32 glb_scene.hydro 1992 0 0 752 4 2
 // @hydro-local glb_write_mesh_indexed foff usize glb_scene.hydro 1993 1 0 0 8 6
-// @hydro-local glb_write_mesh_indexed fnx f32 glb_scene.hydro 1994 0 0 776 4 2
-// @hydro-local glb_write_mesh_indexed fny f32 glb_scene.hydro 1995 0 0 784 4 2
-// @hydro-local glb_write_mesh_indexed fnz f32 glb_scene.hydro 1996 0 0 792 4 2
-// @hydro-local glb_write_mesh_indexed has_fn bool glb_scene.hydro 1997 0 0 800 1 2
-// @hydro-local glb_write_mesh_indexed io_base usize glb_scene.hydro 1998 0 0 808 8 2
-// @hydro-local glb_write_mesh_indexed c u32 glb_scene.hydro 2000 0 0 816 4 2
+// @hydro-local glb_write_mesh_indexed fnx f32 glb_scene.hydro 1994 0 0 760 4 2
+// @hydro-local glb_write_mesh_indexed fny f32 glb_scene.hydro 1995 0 0 768 4 2
+// @hydro-local glb_write_mesh_indexed fnz f32 glb_scene.hydro 1996 0 0 776 4 2
+// @hydro-local glb_write_mesh_indexed has_fn bool glb_scene.hydro 1997 0 0 784 1 2
+// @hydro-local glb_write_mesh_indexed io_base usize glb_scene.hydro 1998 0 0 792 8 2
+// @hydro-local glb_write_mesh_indexed c u32 glb_scene.hydro 2000 0 0 800 4 2
 // @hydro-local glb_write_mesh_indexed vid u32 glb_scene.hydro 2002 1 1 0 4 6
-// @hydro-local glb_write_mesh_indexed ov u32 glb_scene.hydro 2006 0 0 824 4 2
+// @hydro-local glb_write_mesh_indexed ov u32 glb_scene.hydro 2006 0 0 808 4 2
 // @hydro-local glb_write_mesh_indexed ov_s usize glb_scene.hydro 2012 1 0 0 8 6
-// @hydro-local glb_write_mesh_indexed o3 usize glb_scene.hydro 2013 0 0 832 8 2
-// @hydro-local glb_write_mesh_indexed px f32 glb_scene.hydro 2015 0 0 840 4 2
-// @hydro-local glb_write_mesh_indexed py f32 glb_scene.hydro 2016 0 0 848 4 2
-// @hydro-local glb_write_mesh_indexed pz f32 glb_scene.hydro 2017 0 0 856 4 2
-// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 2029 0 0 864 4 2
-// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 2030 0 0 872 4 2
-// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 2033 0 0 880 4 2
+// @hydro-local glb_write_mesh_indexed o3 usize glb_scene.hydro 2013 0 0 816 8 2
+// @hydro-local glb_write_mesh_indexed px f32 glb_scene.hydro 2015 0 0 824 4 2
+// @hydro-local glb_write_mesh_indexed py f32 glb_scene.hydro 2016 0 0 832 4 2
+// @hydro-local glb_write_mesh_indexed pz f32 glb_scene.hydro 2017 0 0 840 4 2
+// @hydro-local glb_write_mesh_indexed uu f32 glb_scene.hydro 2029 0 0 848 4 2
+// @hydro-local glb_write_mesh_indexed vv f32 glb_scene.hydro 2030 0 0 856 4 2
+// @hydro-local glb_write_mesh_indexed dv f32 glb_scene.hydro 2033 0 0 864 4 2
 // @hydro-local glb_write_mesh_indexed o2 usize glb_scene.hydro 2036 1 0 0 8 6
-// @hydro-local glb_write_mesh_indexed gx f32 glb_scene.hydro 2041 0 0 888 4 2
-// @hydro-local glb_write_mesh_indexed gy f32 glb_scene.hydro 2042 0 0 896 4 2
-// @hydro-local glb_write_mesh_indexed gz f32 glb_scene.hydro 2043 0 0 904 4 2
-// @hydro-local glb_write_mesh_indexed sx f32 glb_scene.hydro 2045 0 0 912 4 2
-// @hydro-local glb_write_mesh_indexed sy f32 glb_scene.hydro 2046 0 0 920 4 2
-// @hydro-local glb_write_mesh_indexed sz f32 glb_scene.hydro 2047 0 0 928 4 2
+// @hydro-local glb_write_mesh_indexed gx f32 glb_scene.hydro 2041 0 0 872 4 2
+// @hydro-local glb_write_mesh_indexed gy f32 glb_scene.hydro 2042 0 0 880 4 2
+// @hydro-local glb_write_mesh_indexed gz f32 glb_scene.hydro 2043 0 0 888 4 2
+// @hydro-local glb_write_mesh_indexed sx f32 glb_scene.hydro 2045 0 0 896 4 2
+// @hydro-local glb_write_mesh_indexed sy f32 glb_scene.hydro 2046 0 0 904 4 2
+// @hydro-local glb_write_mesh_indexed sz f32 glb_scene.hydro 2047 0 0 912 4 2
 // @hydro-local glb_write_mesh_indexed j u64 glb_scene.hydro 2048 1 0 0 8 6
-// @hydro-local glb_write_mesh_indexed jend u64 glb_scene.hydro 2049 0 0 936 8 2
+// @hydro-local glb_write_mesh_indexed jend u64 glb_scene.hydro 2049 0 0 920 8 2
 // @hydro-local glb_write_mesh_indexed gt u32 glb_scene.hydro 2051 1 4 0 4 6
 // @hydro-local glb_write_mesh_indexed goff usize glb_scene.hydro 2052 1 1 0 8 6
-// @hydro-local glb_write_mesh_indexed gnx f32 glb_scene.hydro 2053 0 0 944 4 2
-// @hydro-local glb_write_mesh_indexed gny f32 glb_scene.hydro 2054 0 0 952 4 2
-// @hydro-local glb_write_mesh_indexed gnz f32 glb_scene.hydro 2055 0 0 960 4 2
-// @hydro-local glb_write_mesh_indexed glen2 f32 glb_scene.hydro 2056 0 0 968 4 2
-// @hydro-local glb_write_mesh_indexed dot f32 glb_scene.hydro 2058 0 0 976 4 2
-// @hydro-local glb_write_mesh_indexed sxd f64 glb_scene.hydro 2067 0 0 984 8 2
-// @hydro-local glb_write_mesh_indexed syd f64 glb_scene.hydro 2068 0 0 992 8 2
-// @hydro-local glb_write_mesh_indexed szd f64 glb_scene.hydro 2069 0 0 1000 8 2
-// @hydro-local glb_write_mesh_indexed sl2 f64 glb_scene.hydro 2070 0 0 1008 8 2
-// @hydro-local glb_write_mesh_indexed sl f64 glb_scene.hydro 2072 0 0 1016 8 2
-// @hydro-local glb_write_mesh_indexed inv f32 glb_scene.hydro 2088 0 0 1024 4 2
+// @hydro-local glb_write_mesh_indexed gnx f32 glb_scene.hydro 2053 0 0 928 4 2
+// @hydro-local glb_write_mesh_indexed gny f32 glb_scene.hydro 2054 0 0 936 4 2
+// @hydro-local glb_write_mesh_indexed gnz f32 glb_scene.hydro 2055 0 0 944 4 2
+// @hydro-local glb_write_mesh_indexed glen2 f32 glb_scene.hydro 2056 0 0 952 4 2
+// @hydro-local glb_write_mesh_indexed dot f32 glb_scene.hydro 2058 0 0 960 4 2
+// @hydro-local glb_write_mesh_indexed sxd f64 glb_scene.hydro 2067 0 0 968 8 2
+// @hydro-local glb_write_mesh_indexed syd f64 glb_scene.hydro 2068 0 0 976 8 2
+// @hydro-local glb_write_mesh_indexed szd f64 glb_scene.hydro 2069 0 0 984 8 2
+// @hydro-local glb_write_mesh_indexed sl2 f64 glb_scene.hydro 2070 0 0 992 8 2
+// @hydro-local glb_write_mesh_indexed sl f64 glb_scene.hydro 2072 0 0 1000 8 2
+// @hydro-local glb_write_mesh_indexed inv f32 glb_scene.hydro 2088 0 0 1008 4 2
 // @loc glb_scene.hydro:1663
 align 4
 glb_write_mesh_indexed:
@@ -12682,7 +12678,7 @@ glb_write_mesh_indexed:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l43: u64, l44: u64, l45: u64, l47: u64, l48: u64, l52: u64, l53: u64, l56: u64, l57: u64, l59: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l69: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l79: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l89: u64, l90: u64, l91: u64, l92: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l113: u64, l114: u64, l115: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l132: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l149: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l49: u8[80]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l43: u64, l44: u64, l45: u64, l47: u64, l48: u64, l52: u64, l53: u64, l56: u64, l59: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l69: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l79: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l89: u64, l90: u64, l91: u64, l92: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l113: u64, l114: u64, l115: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l132: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l149: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l49: u8[80]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
@@ -13949,11 +13945,10 @@ glb_write_mesh_indexed:
 				end
 				invoke reserve_mesh_bin
 				t0 := r0
-				mem64[stack + frame.l57] = t0
+				r_s1 := t0
 				// @loc glb_scene.hydro:1780
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l57]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					mem64[stack + frame.dr0] = r0
 					// @loc glb_scene.hydro:1739
 					t0 = mem64[stack + frame.l44]
@@ -14581,7 +14576,6 @@ glb_write_mesh_indexed:
 					mem64[stack + frame.e0] = t0
 					t1 = mem64[stack + frame.l13]
 					t0 = mem32[t1 + r_s2 * 4]
-					t0 = zext16(t0)
 					t1 = mem64[stack + frame.e0]
 					mem16[t1] = t0
 					// @loc glb_scene.hydro:1812
@@ -14593,7 +14587,6 @@ glb_write_mesh_indexed:
 					mem64[stack + frame.e0] = t0
 					t1 = mem64[stack + frame.l14]
 					t0 = mem32[t1 + r_s2 * 4]
-					t0 = zext16(t0)
 					t1 = mem64[stack + frame.e0]
 					mem16[t1] = t0
 					// @loc glb_scene.hydro:1813
@@ -14605,7 +14598,6 @@ glb_write_mesh_indexed:
 					mem64[stack + frame.e0] = t0
 					t1 = mem64[stack + frame.l15]
 					t0 = mem32[t1 + r_s2 * 4]
-					t0 = zext16(t0)
 					t1 = mem64[stack + frame.e0]
 					mem16[t1] = t0
 					// @loc glb_scene.hydro:1814
@@ -15235,11 +15227,10 @@ glb_write_mesh_indexed:
 			end
 			invoke reserve_mesh_bin
 			t0 := r0
-			mem64[stack + frame.l95] = t0
+			r_s1 := t0
 			// @loc glb_scene.hydro:1925
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l95]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				mem64[stack + frame.dr0] = r0
 				// @loc glb_scene.hydro:1846
 				t0 = mem64[stack + frame.l75]
@@ -17925,10 +17916,8 @@ glb_write_mesh_indexed:
 				t0 <<= 1
 				t1 = mem64[stack + frame.l99]
 				t0 += t1
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = mem64[stack + frame.l132]
-				t0 = zext16(t0)
-				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
 			else
 				// @loc glb_scene.hydro:2106
@@ -18143,61 +18132,61 @@ glb_write_mesh_indexed:
 // @hydro-local glb_write_bin bin_cursor u64 glb_scene.hydro 2123 0 0 32 8 2
 // @hydro-local glb_write_bin mi u64 glb_scene.hydro 2124 0 0 40 8 2
 // @hydro-local glb_write_bin info *GlbMeshInfo glb_scene.hydro 2126 0 0 48 8 2
-// @hydro-local glb_write_bin m RegiEditMesh glb_scene.hydro 2128 0 0 352 96 2
-// @hydro-local glb_write_bin ex RegiMeshExtra glb_scene.hydro 2130 0 0 448 272 2
+// @hydro-local glb_write_bin m RegiEditMesh glb_scene.hydro 2128 0 0 328 96 2
+// @hydro-local glb_write_bin ex RegiMeshExtra glb_scene.hydro 2130 0 0 424 272 2
 // @hydro-local glb_write_bin has_ex bool glb_scene.hydro 2131 1 1 0 1 6
 // @hydro-local glb_write_bin vc u64 glb_scene.hydro 2132 0 0 56 8 2
 // @hydro-local glb_write_bin tc u64 glb_scene.hydro 2133 0 0 64 8 2
 // @hydro-local glb_write_bin has_uv bool glb_scene.hydro 2134 0 0 72 1 2
 // @hydro-local glb_write_bin corner_uv bool glb_scene.hydro 2135 0 0 80 1 2
-// @hydro-local glb_write_bin has_skin bool glb_scene.hydro 2136 1 2 0 1 6
+// @hydro-local glb_write_bin has_skin bool glb_scene.hydro 2136 1 0 0 1 6
 // @hydro-local glb_write_bin smooth_angle f64 glb_scene.hydro 2138 0 0 88 8 2
-// @hydro-local glb_write_bin ext GlbMatExtDesc glb_scene.hydro 2140 0 0 720 120 2
-// @hydro-local glb_write_bin _pe *u8 glb_scene.hydro 2141 1 0 0 8 6
-// @hydro-local glb_write_bin handled bool glb_scene.hydro 2145 1 0 0 1 6
-// @hydro-local glb_write_bin irc i64 glb_scene.hydro 2147 0 0 96 8 2
+// @hydro-local glb_write_bin ext GlbMatExtDesc glb_scene.hydro 2140 0 0 696 120 2
+// @hydro-local glb_write_bin _pe *u8 glb_scene.hydro 2141 1 2 0 8 6
+// @hydro-local glb_write_bin handled bool glb_scene.hydro 2145 1 2 0 1 6
+// @hydro-local glb_write_bin irc i64 glb_scene.hydro 2147 1 0 0 8 6
 // @hydro-local glb_write_bin evc u64 glb_scene.hydro 2156 1 0 0 8 6
-// @hydro-local glb_write_bin rrc i64 glb_scene.hydro 2157 0 0 104 8 2
-// @hydro-local glb_write_bin vx const*f64 glb_scene.hydro 2160 0 0 112 8 2
-// @hydro-local glb_write_bin vy const*f64 glb_scene.hydro 2161 0 0 120 8 2
-// @hydro-local glb_write_bin vz const*f64 glb_scene.hydro 2162 0 0 128 8 2
-// @hydro-local glb_write_bin ti0 const*u32 glb_scene.hydro 2163 0 0 136 8 2
-// @hydro-local glb_write_bin ti1 const*u32 glb_scene.hydro 2164 0 0 144 8 2
-// @hydro-local glb_write_bin ti2 const*u32 glb_scene.hydro 2165 0 0 152 8 2
-// @hydro-local glb_write_bin uv_u_p const*f32 glb_scene.hydro 2167 0 0 160 8 2
-// @hydro-local glb_write_bin uv_v_p const*f32 glb_scene.hydro 2168 0 0 168 8 2
-// @hydro-local glb_write_bin uv_max u64 glb_scene.hydro 2169 0 0 176 8 2
+// @hydro-local glb_write_bin rrc i64 glb_scene.hydro 2157 1 2 0 8 6
+// @hydro-local glb_write_bin vx const*f64 glb_scene.hydro 2160 0 0 96 8 2
+// @hydro-local glb_write_bin vy const*f64 glb_scene.hydro 2161 0 0 104 8 2
+// @hydro-local glb_write_bin vz const*f64 glb_scene.hydro 2162 0 0 112 8 2
+// @hydro-local glb_write_bin ti0 const*u32 glb_scene.hydro 2163 0 0 120 8 2
+// @hydro-local glb_write_bin ti1 const*u32 glb_scene.hydro 2164 0 0 128 8 2
+// @hydro-local glb_write_bin ti2 const*u32 glb_scene.hydro 2165 0 0 136 8 2
+// @hydro-local glb_write_bin uv_u_p const*f32 glb_scene.hydro 2167 0 0 144 8 2
+// @hydro-local glb_write_bin uv_v_p const*f32 glb_scene.hydro 2168 0 0 152 8 2
+// @hydro-local glb_write_bin uv_max u64 glb_scene.hydro 2169 0 0 160 8 2
 // @hydro-local glb_write_bin ex_vc u64 glb_scene.hydro 2172 1 0 0 8 6
 // @hydro-local glb_write_bin pos_out *f32 glb_scene.hydro 2176 1 3 0 8 6
-// @hydro-local glb_write_bin uv_out *f32 glb_scene.hydro 2177 0 0 184 8 2
-// @hydro-local glb_write_bin idx16_out *u16 glb_scene.hydro 2178 0 0 192 8 2
-// @hydro-local glb_write_bin idx32_out *u32 glb_scene.hydro 2179 0 0 200 8 2
-// @hydro-local glb_write_bin idx_is16_b bool glb_scene.hydro 2180 0 0 208 1 2
-// @hydro-local glb_write_bin minx f32 glb_scene.hydro 2182 0 0 216 4 2
-// @hydro-local glb_write_bin miny f32 glb_scene.hydro 2183 0 0 224 4 2
-// @hydro-local glb_write_bin minz f32 glb_scene.hydro 2184 0 0 232 4 2
-// @hydro-local glb_write_bin maxx f32 glb_scene.hydro 2185 0 0 240 4 2
-// @hydro-local glb_write_bin maxy f32 glb_scene.hydro 2186 0 0 248 4 2
-// @hydro-local glb_write_bin maxz f32 glb_scene.hydro 2187 0 0 256 4 2
-// @hydro-local glb_write_bin ti u64 glb_scene.hydro 2189 0 0 264 8 2
-// @hydro-local glb_write_bin i0v u32 glb_scene.hydro 2191 0 0 272 4 2
-// @hydro-local glb_write_bin i1v u32 glb_scene.hydro 2192 0 0 280 4 2
-// @hydro-local glb_write_bin i2v u32 glb_scene.hydro 2193 0 0 288 4 2
+// @hydro-local glb_write_bin uv_out *f32 glb_scene.hydro 2177 0 0 168 8 2
+// @hydro-local glb_write_bin idx16_out *u16 glb_scene.hydro 2178 0 0 176 8 2
+// @hydro-local glb_write_bin idx32_out *u32 glb_scene.hydro 2179 0 0 184 8 2
+// @hydro-local glb_write_bin idx_is16_b bool glb_scene.hydro 2180 0 0 192 1 2
+// @hydro-local glb_write_bin minx f32 glb_scene.hydro 2182 0 0 200 4 2
+// @hydro-local glb_write_bin miny f32 glb_scene.hydro 2183 0 0 208 4 2
+// @hydro-local glb_write_bin minz f32 glb_scene.hydro 2184 0 0 216 4 2
+// @hydro-local glb_write_bin maxx f32 glb_scene.hydro 2185 0 0 224 4 2
+// @hydro-local glb_write_bin maxy f32 glb_scene.hydro 2186 0 0 232 4 2
+// @hydro-local glb_write_bin maxz f32 glb_scene.hydro 2187 0 0 240 4 2
+// @hydro-local glb_write_bin ti u64 glb_scene.hydro 2189 0 0 248 8 2
+// @hydro-local glb_write_bin i0v u32 glb_scene.hydro 2191 0 0 256 4 2
+// @hydro-local glb_write_bin i1v u32 glb_scene.hydro 2192 0 0 264 4 2
+// @hydro-local glb_write_bin i2v u32 glb_scene.hydro 2193 0 0 272 4 2
 // @hydro-local glb_write_bin ev_base u64 glb_scene.hydro 2194 1 4 0 8 6
 // @hydro-local glb_write_bin c u64 glb_scene.hydro 2195 1 1 0 8 6
 // @hydro-local glb_write_bin vid u64 glb_scene.hydro 2197 1 0 0 8 6
-// @hydro-local glb_write_bin px f32 glb_scene.hydro 2200 0 0 296 4 2
-// @hydro-local glb_write_bin py f32 glb_scene.hydro 2201 0 0 304 4 2
-// @hydro-local glb_write_bin pz f32 glb_scene.hydro 2202 0 0 312 4 2
-// @hydro-local glb_write_bin uu f32 glb_scene.hydro 2203 0 0 320 4 2
-// @hydro-local glb_write_bin vv f32 glb_scene.hydro 2204 0 0 328 4 2
+// @hydro-local glb_write_bin px f32 glb_scene.hydro 2200 0 0 280 4 2
+// @hydro-local glb_write_bin py f32 glb_scene.hydro 2201 0 0 288 4 2
+// @hydro-local glb_write_bin pz f32 glb_scene.hydro 2202 0 0 296 4 2
+// @hydro-local glb_write_bin uu f32 glb_scene.hydro 2203 0 0 304 4 2
+// @hydro-local glb_write_bin vv f32 glb_scene.hydro 2204 0 0 312 4 2
 // @hydro-local glb_write_bin uv_idx u64 glb_scene.hydro 2210 1 0 0 8 6
-// @hydro-local glb_write_bin dv f32 glb_scene.hydro 2214 0 0 336 4 2
+// @hydro-local glb_write_bin dv f32 glb_scene.hydro 2214 0 0 320 4 2
 // @hydro-local glb_write_bin ev u64 glb_scene.hydro 2219 1 0 0 8 6
 // @hydro-local glb_write_bin o3 usize glb_scene.hydro 2220 1 2 0 8 6
 // @hydro-local glb_write_bin o2 usize glb_scene.hydro 2225 1 2 0 8 6
-// @hydro-local glb_write_bin nrm_out *u8 glb_scene.hydro 2252 1 0 0 8 6
-// @hydro-local glb_write_bin nrc i64 glb_scene.hydro 2253 0 0 344 8 2
+// @hydro-local glb_write_bin nrm_out *u8 glb_scene.hydro 2252 1 1 0 8 6
+// @hydro-local glb_write_bin nrc i64 glb_scene.hydro 2253 1 0 0 8 6
 // @hydro-local glb_write_bin bl u64 glb_scene.hydro 2265 1 0 0 8 6
 // @loc glb_scene.hydro:2122
 align 4
@@ -18207,7 +18196,7 @@ glb_write_bin:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l3: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l53: u64, l58: u64, l4: u8[96], l5: u8[272], l13: u8[120]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l3: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l53: u64, l4: u8[96], l5: u8[272], l13: u8[120]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			// @loc glb_scene.hydro:2123
 			t0 = 0
@@ -18337,7 +18326,7 @@ glb_write_bin:
 					movzx @t0:32, r10b
 				end
 				.L351:
-				r_s2 := t0
+				r_s0 := t0
 				// @loc glb_scene.hydro:2138
 				if_arch aarch64
 					fmov d0, xzr
@@ -18375,7 +18364,7 @@ glb_write_bin:
 					a2 = 120
 					invoke smem.copy
 					t0 := r0
-					r_s0 := t0
+					r_s2 := t0
 					// @loc glb_scene.hydro:2142
 					addr_stack @t0, frame.l13
 					t0 = mem64[t0 + 96]
@@ -18426,7 +18415,7 @@ glb_write_bin:
 					end
 				end
 				// @loc glb_scene.hydro:2145
-				r_s0 = 0
+				r_s2 = 0
 				// @loc glb_scene.hydro:2146
 				addr_stack @t1, frame.l12
 				if_arch aarch64
@@ -18450,7 +18439,7 @@ glb_write_bin:
 				if t0 ~= 0 then
 					goto .L357
 				end
-				if r_s2 ~= 0 then
+				if r_s0 ~= 0 then
 					goto .L357
 				end
 				// @loc glb_scene.hydro:2147
@@ -18478,24 +18467,22 @@ glb_write_bin:
 				end
 				invoke glb_write_mesh_indexed
 				t0 := r0
-				mem64[stack + frame.l16] = t0
+				r_s0 := t0
 				// @loc glb_scene.hydro:2148
-				if t0 == 0 then
+				if r_s0 == 0 then
 					// @loc glb_scene.hydro:2149
-					r_s0 = 1
+					r_s2 = 1
 				else
 					// @loc glb_scene.hydro:2150
-					t0 = mem64[stack + frame.l16]
-					if t0 <s 0 then
+					if r_s0 <s 0 then
 						// @loc glb_scene.hydro:2151
-						t0 = mem64[stack + frame.l16]
-						r0 := t0
+						r0 := r_s0
 						goto .L348
 					end
 				end
 				.L357:
 				// @loc glb_scene.hydro:2155
-				if r_s0 ~= 0 then
+				if r_s2 ~= 0 then
 					goto .L358
 				end
 				// @loc glb_scene.hydro:2156
@@ -18530,11 +18517,10 @@ glb_write_bin:
 				end
 				invoke reserve_mesh_bin
 				t0 := r0
-				mem64[stack + frame.l18] = t0
+				r_s2 := t0
 				// @loc glb_scene.hydro:2158
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l18]
-					r0 := t0
+				if r_s2 ~= 0 then
+					r0 := r_s2
 					goto .L348
 				end
 				// @loc glb_scene.hydro:2160
@@ -19856,10 +19842,8 @@ glb_write_bin:
 					t0 <<= 1
 					t1 = mem64[stack + frame.l31]
 					t0 += t1
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 := r_s0
-					t0 = zext16(t0)
-					t1 = mem64[stack + frame.e0]
 					mem16[t1] = t0
 				else
 					// @loc glb_scene.hydro:2232
@@ -19867,9 +19851,8 @@ glb_write_bin:
 					t0 <<= 2
 					t1 = mem64[stack + frame.l32]
 					t0 += t1
-					mem64[stack + frame.e0] = t0
-					t0:32 := r_s0:32
-					t1 = mem64[stack + frame.e0]
+					t1 := t0
+					t0 := r_s0
 					mem32[t1] = t0
 				end
 				// @loc glb_scene.hydro:2234
@@ -20185,10 +20168,9 @@ glb_write_bin:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
-				r_s0 := t0
+				r_s1 := t0
 				// @loc glb_scene.hydro:2253
-				t0 = 0
-				mem64[stack + frame.l58] = t0
+				r_s0 = 0
 				// @loc glb_scene.hydro:2254
 				addr_stack @t1, frame.l12
 				if_arch aarch64
@@ -20211,26 +20193,24 @@ glb_write_bin:
 				// @loc glb_scene.hydro:2255
 				addr_stack @t0, frame.l4
 				a0 := t0
-				a1 := r_s0
+				a1 := r_s1
 				a2 = mem64[stack + frame.l12]
 				invoke write_smooth_normals
 				t0 := r0
-				mem64[stack + frame.l58] = t0
+				r_s0 := t0
 				goto .L383
 				.L382:
 				// @loc glb_scene.hydro:2257
 				addr_stack @t0, frame.l4
 				a0 := t0
-				a1 := r_s0
+				a1 := r_s1
 				invoke write_flat_normals
 				t0 := r0
-				mem64[stack + frame.l58] = t0
+				r_s0 := t0
 				.L383:
 				// @loc glb_scene.hydro:2259
-				t0 = mem64[stack + frame.l58]
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l58]
-					r0 := t0
+				if r_s0 ~= 0 then
+					r0 := r_s0
 					goto .L348
 				end
 				.L358:
@@ -24240,24 +24220,24 @@ glb_assemble:
 
 // @hydro-local export_glb_scene desc_p const*GlbSceneDesc glb_scene.hydro 2884 1 0 0 8 7
 // @hydro-local export_glb_scene out_bb *u8 glb_scene.hydro 2884 1 1 0 8 7
-// @hydro-local export_glb_scene d GlbSceneDesc glb_scene.hydro 2888 0 0 104 48 2
+// @hydro-local export_glb_scene d GlbSceneDesc glb_scene.hydro 2888 0 0 72 48 2
 // @hydro-local export_glb_scene _pd *u8 glb_scene.hydro 2889 0 0 32 8 2
-// @hydro-local export_glb_scene outb bb.ByteBuf glb_scene.hydro 2897 0 0 152 32 2
+// @hydro-local export_glb_scene outb bb.ByteBuf glb_scene.hydro 2897 0 0 120 32 2
 // @hydro-local export_glb_scene _pb *u8 glb_scene.hydro 2898 0 0 40 8 2
-// @hydro-local export_glb_scene ctx GlbCtx glb_scene.hydro 2903 0 0 184 144 2
+// @hydro-local export_glb_scene ctx GlbCtx glb_scene.hydro 2903 0 0 152 144 2
 // @hydro-local export_glb_scene _zc *u8 glb_scene.hydro 2904 0 0 48 8 2
 // @hydro-local export_glb_scene meta_p *u8 glb_scene.hydro 2913 1 0 0 8 6
 // @hydro-local export_glb_scene meta_bytes u64 glb_scene.hydro 2918 1 2 0 8 6
 // @hydro-local export_glb_scene meta_alloc *u8 glb_scene.hydro 2920 1 3 0 8 6
 // @hydro-local export_glb_scene _zm *u8 glb_scene.hydro 2924 0 0 56 8 2
-// @hydro-local export_glb_scene scan_rc i64 glb_scene.hydro 2931 0 0 64 8 2
+// @hydro-local export_glb_scene scan_rc i64 glb_scene.hydro 2931 1 2 0 8 6
 // @hydro-local export_glb_scene json_p *u8 glb_scene.hydro 2935 1 2 0 8 6
 // @hydro-local export_glb_scene bin_p *u8 glb_scene.hydro 2941 1 3 0 8 6
-// @hydro-local export_glb_scene bin_rc i64 glb_scene.hydro 2946 0 0 72 8 2
-// @hydro-local export_glb_scene jbb bb.ByteBuf glb_scene.hydro 2949 0 0 328 32 2
-// @hydro-local export_glb_scene json_rc i64 glb_scene.hydro 2950 0 0 80 8 2
-// @hydro-local export_glb_scene asm_rc i64 glb_scene.hydro 2954 0 0 88 8 2
-// @hydro-local export_glb_scene _po *u8 glb_scene.hydro 2957 0 0 96 8 2
+// @hydro-local export_glb_scene bin_rc i64 glb_scene.hydro 2946 1 4 0 8 6
+// @hydro-local export_glb_scene jbb bb.ByteBuf glb_scene.hydro 2949 0 0 296 32 2
+// @hydro-local export_glb_scene json_rc i64 glb_scene.hydro 2950 1 4 0 8 6
+// @hydro-local export_glb_scene asm_rc i64 glb_scene.hydro 2954 1 4 0 8 6
+// @hydro-local export_glb_scene _po *u8 glb_scene.hydro 2957 0 0 64 8 2
 // @loc glb_scene.hydro:2884
 align 4
 export_glb_scene:
@@ -24265,8 +24245,8 @@ export_glb_scene:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l3: u64, l5: u64, l7: u64, l11: u64, l12: u64, l15: u64, l17: u64, l18: u64, l19: u64, l2: u8[48], l4: u8[32], l6: u8[144], l16: u8[32]), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l3: u64, l5: u64, l7: u64, l11: u64, l19: u64, l2: u8[48], l4: u8[32], l6: u8[144], l16: u8[32]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc glb_scene.hydro:2885
@@ -24515,11 +24495,10 @@ export_glb_scene:
 			a0 := t0
 			invoke glb_scan
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s2 := t0
 			// @loc glb_scene.hydro:2932
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l12]
-				r0 := t0
+			if r_s2 ~= 0 then
+				r0 := r_s2
 				mem64[stack + frame.dr0] = r0
 				// @loc glb_scene.hydro:2929
 				addr_stack @t0, frame.l6
@@ -24651,11 +24630,10 @@ export_glb_scene:
 			a0 := t0
 			invoke glb_write_bin
 			t0 := r0
-			mem64[stack + frame.l15] = t0
+			r_s4 := t0
 			// @loc glb_scene.hydro:2947
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			if r_s4 ~= 0 then
+				r0 := r_s4
 				mem64[stack + frame.dr0] = r0
 				// @loc glb_scene.hydro:2944
 				addr_stack @t0, frame.l6
@@ -24722,11 +24700,10 @@ export_glb_scene:
 			a1 := t0
 			invoke glb_write_json
 			t0 := r0
-			mem64[stack + frame.l17] = t0
+			r_s4 := t0
 			// @loc glb_scene.hydro:2951
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l17]
-				r0 := t0
+			if r_s4 ~= 0 then
+				r0 := r_s4
 				mem64[stack + frame.dr0] = r0
 				// @loc glb_scene.hydro:2944
 				addr_stack @t0, frame.l6
@@ -24802,11 +24779,10 @@ export_glb_scene:
 			a1 := t0
 			invoke glb_assemble
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s4 := t0
 			// @loc glb_scene.hydro:2955
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+			if r_s4 ~= 0 then
+				r0 := r_s4
 				mem64[stack + frame.dr0] = r0
 				// @loc glb_scene.hydro:2944
 				addr_stack @t0, frame.l6
@@ -25174,9 +25150,9 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=glb_scene.hydro ver=1.0.0 blake3=d83a2cd72dd85d5000dc34dfccb4fb1c3940ad644c41ef403cec35218a261ec7
-// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
+// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/ds/bytebuf.asm ver=1.0.0 blake3=a925d37be2055a16f27f5cd5c6b591160e349179ba22514fdbece0646b529145
-// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488
+// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=2b19f21796768dc2b4f7faadbc31bcbe71780c3447155610fc99af7378605c03
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
+// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-provenance-end

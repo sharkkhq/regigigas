@@ -2165,7 +2165,7 @@ f64_max:
 	end
 
 // @hydro-local f64_floor_i64 x f64 csg_fast.hydro 565 3 2 0 8 7
-// @hydro-local f64_floor_i64 i i64 csg_fast.hydro 566 0 0 0 8 2
+// @hydro-local f64_floor_i64 i i64 csg_fast.hydro 566 2 3 0 8 6
 // @loc csg_fast.hydro:565
 align 4
 f64_floor_i64:
@@ -2173,63 +2173,62 @@ f64_floor_i64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(l1: u64), align 16
-			if_arch aarch64
-				fmov d2, @a0
-			elseif_arch x86
-				movq xmm2, @a0
-			end
-			// @loc csg_fast.hydro:566
-			if_arch aarch64
-				fmov @t0, d2
-			elseif_arch x86
-				movq @t0, xmm2
-			end
-			if_arch aarch64
-				fmov d0, @t0
-				fcvtzs @t0, d0
-			elseif_arch x86
-				movq xmm0, @t0
-				cvttsd2si @t0, xmm0
-			end
-			mem64[stack + frame.l1] = t0
-			// @loc csg_fast.hydro:567
-			if_arch aarch64
-				scvtf d0, @t0
-				fmov @t0, d0
-			elseif_arch x86
-				cvtsi2sd xmm0, @t0
-				movq @t0, xmm0
-			end
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			if_arch aarch64
-				fcmp d0, d2
-				b.le .L17
-			elseif_arch x86
-				ucomisd xmm0, xmm2
-				jbe .L17
-			end
-			// @loc csg_fast.hydro:568
-			t0 = mem64[stack + frame.l1]
-			t0 -= 1
-			r0 := t0
-			goto .L16
-			.L17:
-			// @loc csg_fast.hydro:570
-			t0 = mem64[stack + frame.l1]
-			r0 := t0
-			.L16:
+		let r_s8 @ abi.arg3
+		if_arch aarch64
+			fmov d2, @a0
+		elseif_arch x86
+			movq xmm2, @a0
 		end
+		// @loc csg_fast.hydro:566
+		if_arch aarch64
+			fmov @t0, d2
+		elseif_arch x86
+			movq @t0, xmm2
+		end
+		if_arch aarch64
+			fmov d0, @t0
+			fcvtzs @t0, d0
+		elseif_arch x86
+			movq xmm0, @t0
+			cvttsd2si @t0, xmm0
+		end
+		r_s8 := t0
+		// @loc csg_fast.hydro:567
+		t0 := r_s8
+		if_arch aarch64
+			scvtf d0, @t0
+			fmov @t0, d0
+		elseif_arch x86
+			cvtsi2sd xmm0, @t0
+			movq @t0, xmm0
+		end
+		if_arch aarch64
+			fmov d0, @t0
+		elseif_arch x86
+			movq xmm0, @t0
+		end
+		if_arch aarch64
+			fcmp d0, d2
+			b.le .L17
+		elseif_arch x86
+			ucomisd xmm0, xmm2
+			jbe .L17
+		end
+		// @loc csg_fast.hydro:568
+		t0 := r_s8
+		t0 -= 1
+		r0 := t0
+		goto .L16
+		.L17:
+		// @loc csg_fast.hydro:570
+		r0 := r_s8
+		.L16:
 		ret
 	end
 
-// @hydro-local clamp_i32 v i32 csg_fast.hydro 573 0 0 0 4 3
-// @hydro-local clamp_i32 lo i32 csg_fast.hydro 573 0 0 8 4 3
-// @hydro-local clamp_i32 hi i32 csg_fast.hydro 573 0 0 16 4 3
+// @hydro-local clamp_i32 v i32 csg_fast.hydro 573 2 0 0 4 7
+// @hydro-local clamp_i32 lo i32 csg_fast.hydro 573 2 1 0 4 7
+// @hydro-local clamp_i32 hi i32 csg_fast.hydro 573 2 2 0 4 7
 // @loc csg_fast.hydro:573
 align 4
 clamp_i32:
@@ -2237,45 +2236,31 @@ clamp_i32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(l0: u64, l1: u64, l2: u64), align 16
-			t0 := a0
-			t0 = sext32(t0)
-			mem64[stack + frame.l0] = t0
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
-			// @loc csg_fast.hydro:574
-			t0 = mem64[stack + frame.l0]
-			t1 = mem64[stack + frame.l1]
-			if t0 <s t1 then
-				t0 = mem64[stack + frame.l1]
-				r0 := t0
-				goto .L18
-			end
-			// @loc csg_fast.hydro:575
-			t0 = mem64[stack + frame.l0]
-			t1 = mem64[stack + frame.l2]
-			if t0 >s t1 then
-				t0 = mem64[stack + frame.l2]
-				r0 := t0
-				goto .L18
-			end
-			// @loc csg_fast.hydro:576
-			t0 = mem64[stack + frame.l0]
-			r0 := t0
-			.L18:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		r_s5 = sext32(r_s5)
+		r_s6 = sext32(r_s6)
+		r_s7 = sext32(r_s7)
+		// @loc csg_fast.hydro:574
+		if r_s5 <s r_s6 then
+			r0 := r_s6
+			goto .L18
 		end
+		// @loc csg_fast.hydro:575
+		if r_s5 >s r_s7 then
+			r0 := r_s7
+			goto .L18
+		end
+		// @loc csg_fast.hydro:576
+		r0 := r_s5
+		.L18:
 		ret
 	end
 
 // @hydro-local icbrt_clamped n u64 csg_fast.hydro 579 2 0 0 8 7
-// @hydro-local icbrt_clamped lo i32 csg_fast.hydro 579 0 0 0 4 3
-// @hydro-local icbrt_clamped hi i32 csg_fast.hydro 579 0 0 8 4 3
-// @hydro-local icbrt_clamped g i32 csg_fast.hydro 580 0 0 16 4 2
-// @hydro-local icbrt_clamped next_g u64 csg_fast.hydro 582 2 3 0 8 6
+// @hydro-local icbrt_clamped lo i32 csg_fast.hydro 579 2 1 0 4 7
+// @hydro-local icbrt_clamped hi i32 csg_fast.hydro 579 1 0 0 4 7
+// @hydro-local icbrt_clamped g i32 csg_fast.hydro 580 2 3 0 4 6
+// @hydro-local icbrt_clamped next_g u64 csg_fast.hydro 582 2 2 0 8 6
 // @loc csg_fast.hydro:579
 align 4
 icbrt_clamped:
@@ -2283,47 +2268,38 @@ icbrt_clamped:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		frame locals(l1: u64, l2: u64, l3: u64), align 16
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
+		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, align 16
+			r_s6 = sext32(r_s6)
+			r_s0 := a2
+			r_s0 = sext32(r_s0)
 			// @loc csg_fast.hydro:580
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.l3] = t0
+			r_s8 := r_s6
 			// @loc csg_fast.hydro:581
 			.L20:
-			t0 = mem64[stack + frame.l3]
-			t1 = mem64[stack + frame.l2]
-			if t0 >=s t1 then
+			if r_s8 >=s r_s0 then
 				goto .L21
 			end
 			// @loc csg_fast.hydro:582
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s8
 			t0 += 1
 			t0 = sext32(t0)
-			r_s8 := t0
+			r_s7 := t0
 			// @loc csg_fast.hydro:583
-			t0 := r_s8
-			t0 *= r_s8
-			t0 *= r_s8
+			t0 := r_s7
+			t0 *= r_s7
+			t0 *= r_s7
 			if t0 >u r_s5 then
 				// @loc csg_fast.hydro:584
 				goto .L21
 			end
 			// @loc csg_fast.hydro:586
-			t0 = mem64[stack + frame.l3]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l3] = t0
+			r_s8 += 1
+			r_s8 = sext32(r_s8)
 			goto .L20
 			.L21:
 			// @loc csg_fast.hydro:588
-			t0 = mem64[stack + frame.l3]
-			r0 := t0
+			r0 := r_s8
 			.L19:
 		end
 		ret
@@ -3033,8 +3009,8 @@ mesh_free:
 // @hydro-local mesh_grow need_t u32 csg_fast.hydro 744 1 3 0 4 7
 // @hydro-local mesh_grow new_vcap u32 csg_fast.hydro 748 1 1 0 4 6
 // @hydro-local mesh_grow new_tcap u32 csg_fast.hydro 754 1 2 0 4 6
-// @hydro-local mesh_grow tmp RegiEditMesh csg_fast.hydro 761 0 0 64 96 2
-// @hydro-local mesh_grow rc i64 csg_fast.hydro 762 0 0 56 8 2
+// @hydro-local mesh_grow tmp RegiEditMesh csg_fast.hydro 761 0 0 56 96 2
+// @hydro-local mesh_grow rc i64 csg_fast.hydro 762 1 1 0 8 6
 // @hydro-local mesh_grow vc usize csg_fast.hydro 765 1 1 0 8 6
 // @hydro-local mesh_grow tc usize csg_fast.hydro 771 1 1 0 8 6
 // @loc csg_fast.hydro:744
@@ -3045,7 +3021,7 @@ mesh_grow:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, l6: u64, l5: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, l5: u8[96]), align 16
 			r_s0 := a0
 			r_s2:32 := a1:32
 			r_s3:32 := a2:32
@@ -3116,11 +3092,10 @@ mesh_grow:
 			a2 := r_s2
 			invoke mesh_init
 			t0 := r0
-			mem64[stack + frame.l6] = t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:763
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l6]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L43
 			end
 			// @loc csg_fast.hydro:765
@@ -3307,7 +3282,7 @@ mesh_grow:
 // @hydro-local mesh_add_vert x f64 csg_fast.hydro 792 0 0 0 8 3
 // @hydro-local mesh_add_vert y f64 csg_fast.hydro 792 0 0 8 8 3
 // @hydro-local mesh_add_vert z f64 csg_fast.hydro 792 0 0 16 8 3
-// @hydro-local mesh_add_vert rc i64 csg_fast.hydro 795 0 0 24 8 2
+// @hydro-local mesh_add_vert rc i64 csg_fast.hydro 795 1 1 0 8 6
 // @hydro-local mesh_add_vert idx u32 csg_fast.hydro 798 1 1 0 4 6
 // @hydro-local mesh_add_vert vx *f64 csg_fast.hydro 799 1 2 0 8 6
 // @hydro-local mesh_add_vert vy *f64 csg_fast.hydro 800 1 3 0 8 6
@@ -3320,7 +3295,7 @@ mesh_add_vert:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -3346,11 +3321,10 @@ mesh_add_vert:
 				a2 := t0
 				invoke mesh_grow
 				t0 := r0
-				mem64[stack + frame.l4] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:796
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l4]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L51
 				end
 			end
@@ -3419,12 +3393,12 @@ mesh_add_vert:
 // @hydro-local mesh_add_tri i1 u32 csg_fast.hydro 809 1 3 0 4 7
 // @hydro-local mesh_add_tri i2 u32 csg_fast.hydro 809 1 4 0 4 7
 // @hydro-local mesh_add_tri tag u16 csg_fast.hydro 809 0 0 0 2 3
-// @hydro-local mesh_add_tri rc i64 csg_fast.hydro 812 0 0 8 8 2
+// @hydro-local mesh_add_tri rc i64 csg_fast.hydro 812 1 1 0 8 6
 // @hydro-local mesh_add_tri idx u32 csg_fast.hydro 815 1 1 0 4 6
-// @hydro-local mesh_add_tri t0 *u32 csg_fast.hydro 816 0 0 16 8 2
-// @hydro-local mesh_add_tri t1 *u32 csg_fast.hydro 817 0 0 24 8 2
-// @hydro-local mesh_add_tri t2 *u32 csg_fast.hydro 818 0 0 32 8 2
-// @hydro-local mesh_add_tri tg *u16 csg_fast.hydro 819 0 0 40 8 2
+// @hydro-local mesh_add_tri t0 *u32 csg_fast.hydro 816 0 0 8 8 2
+// @hydro-local mesh_add_tri t1 *u32 csg_fast.hydro 817 0 0 16 8 2
+// @hydro-local mesh_add_tri t2 *u32 csg_fast.hydro 818 0 0 24 8 2
+// @hydro-local mesh_add_tri tg *u16 csg_fast.hydro 819 0 0 32 8 2
 // @loc csg_fast.hydro:809
 align 4
 mesh_add_tri:
@@ -3440,7 +3414,7 @@ mesh_add_tri:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l7: u64, l8: u64, l9: u64, l10: u64), align 16
 			t0 = zext16(t0)
 			mem64[stack + frame.l4] = t0
 			r_s0 := a0
@@ -3468,11 +3442,10 @@ mesh_add_tri:
 				a2 := t0
 				invoke mesh_grow
 				t0 := r0
-				mem64[stack + frame.l5] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:813
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L52
 				end
 			end
@@ -3523,7 +3496,7 @@ mesh_add_tri:
 // @hydro-local mesh_clone src const*RegiEditMesh csg_fast.hydro 828 1 1 0 8 7
 // @hydro-local mesh_clone vc u32 csg_fast.hydro 829 1 3 0 4 6
 // @hydro-local mesh_clone tc u32 csg_fast.hydro 830 1 2 0 4 6
-// @hydro-local mesh_clone rc i64 csg_fast.hydro 831 0 0 0 8 2
+// @hydro-local mesh_clone rc i64 csg_fast.hydro 831 1 4 0 8 6
 // @loc csg_fast.hydro:828
 align 4
 mesh_clone:
@@ -3531,8 +3504,8 @@ mesh_clone:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l4: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc csg_fast.hydro:829
@@ -3547,11 +3520,10 @@ mesh_clone:
 			a2 := r_s2
 			invoke mesh_init
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:832
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s4 ~= 0 then
+				r0 := r_s4
 				goto .L53
 			end
 			// @loc csg_fast.hydro:833
@@ -3664,26 +3636,26 @@ mesh_clone:
 // @hydro-local mesh_concat tot_t64 u64 csg_fast.hydro 855 1 1 0 8 6
 // @hydro-local mesh_concat tot_v u32 csg_fast.hydro 859 0 0 24 4 2
 // @hydro-local mesh_concat tot_t u32 csg_fast.hydro 860 0 0 32 4 2
-// @hydro-local mesh_concat rc i64 csg_fast.hydro 861 0 0 40 8 2
+// @hydro-local mesh_concat rc i64 csg_fast.hydro 861 1 0 0 8 6
 // @hydro-local mesh_concat va u32 csg_fast.hydro 864 1 1 0 4 6
-// @hydro-local mesh_concat vb u32 csg_fast.hydro 865 0 0 48 4 2
+// @hydro-local mesh_concat vb u32 csg_fast.hydro 865 0 0 40 4 2
 // @hydro-local mesh_concat ta u32 csg_fast.hydro 866 1 2 0 4 6
-// @hydro-local mesh_concat tb u32 csg_fast.hydro 867 0 0 56 4 2
-// @hydro-local mesh_concat dx *f64 csg_fast.hydro 875 0 0 64 8 2
-// @hydro-local mesh_concat dy *f64 csg_fast.hydro 876 0 0 72 8 2
-// @hydro-local mesh_concat dz *f64 csg_fast.hydro 877 0 0 80 8 2
-// @hydro-local mesh_concat bx const*f64 csg_fast.hydro 878 0 0 88 8 2
-// @hydro-local mesh_concat by const*f64 csg_fast.hydro 879 0 0 96 8 2
-// @hydro-local mesh_concat bz const*f64 csg_fast.hydro 880 0 0 104 8 2
+// @hydro-local mesh_concat tb u32 csg_fast.hydro 867 0 0 48 4 2
+// @hydro-local mesh_concat dx *f64 csg_fast.hydro 875 0 0 56 8 2
+// @hydro-local mesh_concat dy *f64 csg_fast.hydro 876 0 0 64 8 2
+// @hydro-local mesh_concat dz *f64 csg_fast.hydro 877 0 0 72 8 2
+// @hydro-local mesh_concat bx const*f64 csg_fast.hydro 878 0 0 80 8 2
+// @hydro-local mesh_concat by const*f64 csg_fast.hydro 879 0 0 88 8 2
+// @hydro-local mesh_concat bz const*f64 csg_fast.hydro 880 0 0 96 8 2
 // @hydro-local mesh_concat i u32 csg_fast.hydro 881 1 0 0 4 4
-// @hydro-local mesh_concat dt0 *u32 csg_fast.hydro 894 0 0 112 8 2
-// @hydro-local mesh_concat dt1 *u32 csg_fast.hydro 895 0 0 120 8 2
-// @hydro-local mesh_concat dt2 *u32 csg_fast.hydro 896 0 0 128 8 2
-// @hydro-local mesh_concat dtg *u16 csg_fast.hydro 897 0 0 136 8 2
-// @hydro-local mesh_concat bt0 const*u32 csg_fast.hydro 898 0 0 144 8 2
-// @hydro-local mesh_concat bt1 const*u32 csg_fast.hydro 899 0 0 152 8 2
-// @hydro-local mesh_concat bt2 const*u32 csg_fast.hydro 900 0 0 160 8 2
-// @hydro-local mesh_concat btg const*u16 csg_fast.hydro 901 0 0 168 8 2
+// @hydro-local mesh_concat dt0 *u32 csg_fast.hydro 894 0 0 104 8 2
+// @hydro-local mesh_concat dt1 *u32 csg_fast.hydro 895 0 0 112 8 2
+// @hydro-local mesh_concat dt2 *u32 csg_fast.hydro 896 0 0 120 8 2
+// @hydro-local mesh_concat dtg *u16 csg_fast.hydro 897 0 0 128 8 2
+// @hydro-local mesh_concat bt0 const*u32 csg_fast.hydro 898 0 0 136 8 2
+// @hydro-local mesh_concat bt1 const*u32 csg_fast.hydro 899 0 0 144 8 2
+// @hydro-local mesh_concat bt2 const*u32 csg_fast.hydro 900 0 0 152 8 2
+// @hydro-local mesh_concat btg const*u16 csg_fast.hydro 901 0 0 160 8 2
 // @hydro-local mesh_concat i u32 csg_fast.hydro 902 1 0 0 4 4
 // @loc csg_fast.hydro:853
 align 4
@@ -3693,7 +3665,7 @@ mesh_concat:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l5: u64, l6: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64), align 16
 			r_s3 := a0
 			r_s4 := a1
 			mem64[stack + frame.l2] = a2
@@ -3742,11 +3714,10 @@ mesh_concat:
 			a2 = mem64[stack + frame.l6]
 			invoke mesh_init
 			t0 := r0
-			mem64[stack + frame.l7] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:862
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l7]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L54
 			end
 			// @loc csg_fast.hydro:864
@@ -4757,7 +4728,7 @@ stage_repair_tri:
 // @hydro-local repair_tjunctions_arena bk u64 csg_fast.hydro 1150 0 0 288 8 2
 // @hydro-local repair_tjunctions_arena va u32 csg_fast.hydro 1151 0 0 296 4 2
 // @hydro-local repair_tjunctions_arena vb u32 csg_fast.hydro 1152 0 0 304 4 2
-// @hydro-local repair_tjunctions_arena aabb Aabb3 csg_fast.hydro 1171 0 0 1504 48 2
+// @hydro-local repair_tjunctions_arena aabb Aabb3 csg_fast.hydro 1171 0 0 1488 48 2
 // @hydro-local repair_tjunctions_arena mdx f64 csg_fast.hydro 1173 0 0 312 8 2
 // @hydro-local repair_tjunctions_arena mdy f64 csg_fast.hydro 1174 0 0 320 8 2
 // @hydro-local repair_tjunctions_arena mdz f64 csg_fast.hydro 1175 0 0 328 8 2
@@ -4862,112 +4833,112 @@ stage_repair_tri:
 // @hydro-local repair_tjunctions_arena fy1 f64 csg_fast.hydro 1333 0 0 968 8 2
 // @hydro-local repair_tjunctions_arena cy1 i32 csg_fast.hydro 1334 0 0 976 4 2
 // @hydro-local repair_tjunctions_arena fz0 f64 csg_fast.hydro 1336 0 0 984 8 2
-// @hydro-local repair_tjunctions_arena cz0 i32 csg_fast.hydro 1337 0 0 992 4 2
-// @hydro-local repair_tjunctions_arena fz1 f64 csg_fast.hydro 1339 0 0 1000 8 2
-// @hydro-local repair_tjunctions_arena cz1 i32 csg_fast.hydro 1340 0 0 1008 4 2
-// @hydro-local repair_tjunctions_arena hit_count u32 csg_fast.hydro 1343 0 0 1016 4 2
-// @hydro-local repair_tjunctions_arena cz i32 csg_fast.hydro 1344 0 0 1024 4 2
-// @hydro-local repair_tjunctions_arena cy i32 csg_fast.hydro 1346 0 0 1032 4 2
-// @hydro-local repair_tjunctions_arena row_base i32 csg_fast.hydro 1348 0 0 1040 4 2
-// @hydro-local repair_tjunctions_arena cx i32 csg_fast.hydro 1349 0 0 1048 4 2
-// @hydro-local repair_tjunctions_arena cur u32 csg_fast.hydro 1351 0 0 1056 4 2
+// @hydro-local repair_tjunctions_arena cz0 i32 csg_fast.hydro 1337 1 1 0 4 6
+// @hydro-local repair_tjunctions_arena fz1 f64 csg_fast.hydro 1339 0 0 992 8 2
+// @hydro-local repair_tjunctions_arena cz1 i32 csg_fast.hydro 1340 0 0 1000 4 2
+// @hydro-local repair_tjunctions_arena hit_count u32 csg_fast.hydro 1343 0 0 1008 4 2
+// @hydro-local repair_tjunctions_arena cz i32 csg_fast.hydro 1344 0 0 1016 4 2
+// @hydro-local repair_tjunctions_arena cy i32 csg_fast.hydro 1346 0 0 1024 4 2
+// @hydro-local repair_tjunctions_arena row_base i32 csg_fast.hydro 1348 0 0 1032 4 2
+// @hydro-local repair_tjunctions_arena cx i32 csg_fast.hydro 1349 1 3 0 4 6
+// @hydro-local repair_tjunctions_arena cur u32 csg_fast.hydro 1351 0 0 1040 4 2
 // @hydro-local repair_tjunctions_arena gv *GridVert csg_fast.hydro 1353 1 1 0 8 6
-// @hydro-local repair_tjunctions_arena nxt u32 csg_fast.hydro 1354 0 0 1064 4 2
-// @hydro-local repair_tjunctions_arena v u32 csg_fast.hydro 1355 1 3 0 4 6
-// @hydro-local repair_tjunctions_arena px f64 csg_fast.hydro 1357 0 0 1072 8 2
-// @hydro-local repair_tjunctions_arena py f64 csg_fast.hydro 1357 0 0 1080 8 2
-// @hydro-local repair_tjunctions_arena pz f64 csg_fast.hydro 1357 0 0 1088 8 2
-// @hydro-local repair_tjunctions_arena rx f64 csg_fast.hydro 1359 0 0 1096 8 2
-// @hydro-local repair_tjunctions_arena ry f64 csg_fast.hydro 1359 0 0 1104 8 2
-// @hydro-local repair_tjunctions_arena rz f64 csg_fast.hydro 1359 0 0 1112 8 2
-// @hydro-local repair_tjunctions_arena proj f64 csg_fast.hydro 1360 0 0 1120 8 2
-// @hydro-local repair_tjunctions_arena da2 f64 csg_fast.hydro 1362 0 0 1128 8 2
-// @hydro-local repair_tjunctions_arena bxr f64 csg_fast.hydro 1364 0 0 1136 8 2
-// @hydro-local repair_tjunctions_arena byr f64 csg_fast.hydro 1364 0 0 1144 8 2
-// @hydro-local repair_tjunctions_arena bzr f64 csg_fast.hydro 1364 0 0 1152 8 2
-// @hydro-local repair_tjunctions_arena crx f64 csg_fast.hydro 1366 0 0 1160 8 2
-// @hydro-local repair_tjunctions_arena cry f64 csg_fast.hydro 1367 0 0 1168 8 2
-// @hydro-local repair_tjunctions_arena crz f64 csg_fast.hydro 1368 0 0 1176 8 2
+// @hydro-local repair_tjunctions_arena nxt u32 csg_fast.hydro 1354 0 0 1048 4 2
+// @hydro-local repair_tjunctions_arena v u32 csg_fast.hydro 1355 0 0 1056 4 2
+// @hydro-local repair_tjunctions_arena px f64 csg_fast.hydro 1357 0 0 1064 8 2
+// @hydro-local repair_tjunctions_arena py f64 csg_fast.hydro 1357 0 0 1072 8 2
+// @hydro-local repair_tjunctions_arena pz f64 csg_fast.hydro 1357 0 0 1080 8 2
+// @hydro-local repair_tjunctions_arena rx f64 csg_fast.hydro 1359 0 0 1088 8 2
+// @hydro-local repair_tjunctions_arena ry f64 csg_fast.hydro 1359 0 0 1096 8 2
+// @hydro-local repair_tjunctions_arena rz f64 csg_fast.hydro 1359 0 0 1104 8 2
+// @hydro-local repair_tjunctions_arena proj f64 csg_fast.hydro 1360 0 0 1112 8 2
+// @hydro-local repair_tjunctions_arena da2 f64 csg_fast.hydro 1362 0 0 1120 8 2
+// @hydro-local repair_tjunctions_arena bxr f64 csg_fast.hydro 1364 0 0 1128 8 2
+// @hydro-local repair_tjunctions_arena byr f64 csg_fast.hydro 1364 0 0 1136 8 2
+// @hydro-local repair_tjunctions_arena bzr f64 csg_fast.hydro 1364 0 0 1144 8 2
+// @hydro-local repair_tjunctions_arena crx f64 csg_fast.hydro 1366 0 0 1152 8 2
+// @hydro-local repair_tjunctions_arena cry f64 csg_fast.hydro 1367 0 0 1160 8 2
+// @hydro-local repair_tjunctions_arena crz f64 csg_fast.hydro 1368 0 0 1168 8 2
 // @hydro-local repair_tjunctions_arena gap u32 csg_fast.hydro 1390 1 3 0 4 6
 // @hydro-local repair_tjunctions_arena si u32 csg_fast.hydro 1392 1 1 0 4 6
-// @hydro-local repair_tjunctions_arena tv f64 csg_fast.hydro 1394 0 0 1184 8 2
-// @hydro-local repair_tjunctions_arena vv u32 csg_fast.hydro 1395 0 0 1192 4 2
-// @hydro-local repair_tjunctions_arena sj i32 csg_fast.hydro 1396 0 0 1200 4 2
-// @hydro-local repair_tjunctions_arena su u32 csg_fast.hydro 1398 0 0 1208 4 2
-// @hydro-local repair_tjunctions_arena dst u32 csg_fast.hydro 1404 0 0 1216 4 2
+// @hydro-local repair_tjunctions_arena tv f64 csg_fast.hydro 1394 0 0 1176 8 2
+// @hydro-local repair_tjunctions_arena vv u32 csg_fast.hydro 1395 0 0 1184 4 2
+// @hydro-local repair_tjunctions_arena sj i32 csg_fast.hydro 1396 0 0 1192 4 2
+// @hydro-local repair_tjunctions_arena su u32 csg_fast.hydro 1398 0 0 1200 4 2
+// @hydro-local repair_tjunctions_arena dst u32 csg_fast.hydro 1404 0 0 1208 4 2
 // @hydro-local repair_tjunctions_arena new_hcap usize csg_fast.hydro 1414 1 1 0 8 6
 // @hydro-local repair_tjunctions_arena nhp *u8 csg_fast.hydro 1419 1 3 0 8 6
 // @hydro-local repair_tjunctions_arena hh u32 csg_fast.hydro 1427 1 1 0 4 4
 // @hydro-local repair_tjunctions_arena base_s usize csg_fast.hydro 1430 1 1 0 8 6
 // @hydro-local repair_tjunctions_arena slot_i usize csg_fast.hydro 1435 1 1 0 8 6
-// @hydro-local repair_tjunctions_arena verify_ok bool csg_fast.hydro 1444 0 0 1224 1 2
+// @hydro-local repair_tjunctions_arena verify_ok bool csg_fast.hydro 1444 0 0 1216 1 2
 // @hydro-local repair_tjunctions_arena sub_total64 u64 csg_fast.hydro 1446 1 1 0 8 6
 // @hydro-local repair_tjunctions_arena sub_total usize csg_fast.hydro 1448 1 3 0 8 6
 // @hydro-local repair_tjunctions_arena need_vht u64 csg_fast.hydro 1449 1 1 0 8 6
 // @hydro-local repair_tjunctions_arena vhp *u8 csg_fast.hydro 1453 1 4 0 8 6
 // @hydro-local repair_tjunctions_arena nup *u8 csg_fast.hydro 1461 1 1 0 8 6
-// @hydro-local repair_tjunctions_arena qi usize csg_fast.hydro 1466 0 0 1232 8 2
+// @hydro-local repair_tjunctions_arena qi usize csg_fast.hydro 1466 0 0 1224 8 2
 // @hydro-local repair_tjunctions_arena qti_ek u64 csg_fast.hydro 1468 1 3 0 8 6
 // @hydro-local repair_tjunctions_arena qti u32 csg_fast.hydro 1470 1 1 0 4 6
 // @hydro-local repair_tjunctions_arena qek u32 csg_fast.hydro 1471 1 3 0 4 6
-// @hydro-local repair_tjunctions_arena j0 u32 csg_fast.hydro 1472 0 0 1240 4 2
-// @hydro-local repair_tjunctions_arena j1 u32 csg_fast.hydro 1473 0 0 1248 4 2
-// @hydro-local repair_tjunctions_arena j2 u32 csg_fast.hydro 1474 0 0 1256 4 2
+// @hydro-local repair_tjunctions_arena j0 u32 csg_fast.hydro 1472 0 0 1232 4 2
+// @hydro-local repair_tjunctions_arena j1 u32 csg_fast.hydro 1473 0 0 1240 4 2
+// @hydro-local repair_tjunctions_arena j2 u32 csg_fast.hydro 1474 0 0 1248 4 2
 // @hydro-local repair_tjunctions_arena qva u32 csg_fast.hydro 1475 1 4 0 4 6
-// @hydro-local repair_tjunctions_arena qvb u32 csg_fast.hydro 1475 0 0 1264 4 2
+// @hydro-local repair_tjunctions_arena qvb u32 csg_fast.hydro 1475 0 0 1256 4 2
 // @hydro-local repair_tjunctions_arena qslot usize csg_fast.hydro 1477 1 1 0 8 6
-// @hydro-local repair_tjunctions_arena qhc u32 csg_fast.hydro 1478 0 0 1272 4 2
-// @hydro-local repair_tjunctions_arena qho u32 csg_fast.hydro 1479 0 0 1280 4 2
-// @hydro-local repair_tjunctions_arena ch_prev u32 csg_fast.hydro 1481 0 0 1288 4 2
-// @hydro-local repair_tjunctions_arena chi u32 csg_fast.hydro 1482 0 0 1296 4 2
-// @hydro-local repair_tjunctions_arena ch_next u32 csg_fast.hydro 1484 0 0 1304 4 2
+// @hydro-local repair_tjunctions_arena qhc u32 csg_fast.hydro 1478 0 0 1264 4 2
+// @hydro-local repair_tjunctions_arena qho u32 csg_fast.hydro 1479 0 0 1272 4 2
+// @hydro-local repair_tjunctions_arena ch_prev u32 csg_fast.hydro 1481 0 0 1280 4 2
+// @hydro-local repair_tjunctions_arena chi u32 csg_fast.hydro 1482 0 0 1288 4 2
+// @hydro-local repair_tjunctions_arena ch_next u32 csg_fast.hydro 1484 0 0 1296 4 2
 // @hydro-local repair_tjunctions_arena su u64 csg_fast.hydro 1486 1 3 0 8 6
-// @hydro-local repair_tjunctions_arena sinc u32 csg_fast.hydro 1487 0 0 1312 4 2
+// @hydro-local repair_tjunctions_arena sinc u32 csg_fast.hydro 1487 0 0 1304 4 2
 // @hydro-local repair_tjunctions_arena v_slot usize csg_fast.hydro 1494 1 1 0 8 6
 // @hydro-local repair_tjunctions_arena v_cur u64 csg_fast.hydro 1496 1 4 0 8 6
 // @hydro-local repair_tjunctions_arena vscan usize csg_fast.hydro 1515 1 1 0 8 6
 // @hydro-local repair_tjunctions_arena vs_hi usize csg_fast.hydro 1517 1 3 0 8 6
-// @hydro-local repair_tjunctions_arena total_splits i64 csg_fast.hydro 1528 0 0 1320 8 2
-// @hydro-local repair_tjunctions_arena di usize csg_fast.hydro 1529 0 0 1328 8 2
-// @hydro-local repair_tjunctions_arena ti u32 csg_fast.hydro 1531 0 0 1336 4 2
+// @hydro-local repair_tjunctions_arena total_splits i64 csg_fast.hydro 1528 0 0 1312 8 2
+// @hydro-local repair_tjunctions_arena di usize csg_fast.hydro 1529 0 0 1320 8 2
+// @hydro-local repair_tjunctions_arena ti u32 csg_fast.hydro 1531 0 0 1328 4 2
 // @hydro-local repair_tjunctions_arena base_slot usize csg_fast.hydro 1533 1 1 0 8 6
-// @hydro-local repair_tjunctions_arena c0 u32 csg_fast.hydro 1534 0 0 1344 4 2
+// @hydro-local repair_tjunctions_arena c0 u32 csg_fast.hydro 1534 0 0 1336 4 2
 // @hydro-local repair_tjunctions_arena c1 u32 csg_fast.hydro 1535 1 4 0 4 6
 // @hydro-local repair_tjunctions_arena c2 u32 csg_fast.hydro 1536 1 2 0 4 6
 // @hydro-local repair_tjunctions_arena totk64 u64 csg_fast.hydro 1537 1 0 0 8 6
-// @hydro-local repair_tjunctions_arena totk u32 csg_fast.hydro 1540 0 0 1352 4 2
+// @hydro-local repair_tjunctions_arena totk u32 csg_fast.hydro 1540 0 0 1344 4 2
 // @hydro-local repair_tjunctions_arena tg *u16 csg_fast.hydro 1545 1 0 0 8 6
-// @hydro-local repair_tjunctions_arena i0 u32 csg_fast.hydro 1546 0 0 1360 4 2
-// @hydro-local repair_tjunctions_arena i1 u32 csg_fast.hydro 1547 0 0 1368 4 2
-// @hydro-local repair_tjunctions_arena i2 u32 csg_fast.hydro 1548 0 0 1376 4 2
+// @hydro-local repair_tjunctions_arena i0 u32 csg_fast.hydro 1546 0 0 1352 4 2
+// @hydro-local repair_tjunctions_arena i1 u32 csg_fast.hydro 1547 0 0 1360 4 2
+// @hydro-local repair_tjunctions_arena i2 u32 csg_fast.hydro 1548 0 0 1368 4 2
 // @hydro-local repair_tjunctions_arena tag u16 csg_fast.hydro 1549 1 0 0 2 6
-// @hydro-local repair_tjunctions_arena off0 u32 csg_fast.hydro 1550 0 0 1384 4 2
-// @hydro-local repair_tjunctions_arena off1 u32 csg_fast.hydro 1550 0 0 1392 4 2
-// @hydro-local repair_tjunctions_arena off2 u32 csg_fast.hydro 1550 0 0 1400 4 2
-// @hydro-local repair_tjunctions_arena stage TriStage csg_fast.hydro 1555 0 0 1552 24 2
-// @hydro-local repair_tjunctions_arena A u32 csg_fast.hydro 1559 0 0 1408 4 2
-// @hydro-local repair_tjunctions_arena prev2 u32 csg_fast.hydro 1560 0 0 1416 4 2
+// @hydro-local repair_tjunctions_arena off0 u32 csg_fast.hydro 1550 0 0 1376 4 2
+// @hydro-local repair_tjunctions_arena off1 u32 csg_fast.hydro 1550 0 0 1384 4 2
+// @hydro-local repair_tjunctions_arena off2 u32 csg_fast.hydro 1550 0 0 1392 4 2
+// @hydro-local repair_tjunctions_arena stage TriStage csg_fast.hydro 1555 0 0 1536 24 2
+// @hydro-local repair_tjunctions_arena A u32 csg_fast.hydro 1559 0 0 1400 4 2
+// @hydro-local repair_tjunctions_arena prev2 u32 csg_fast.hydro 1560 0 0 1408 4 2
 // @hydro-local repair_tjunctions_arena j u32 csg_fast.hydro 1561 1 1 0 4 6
 // @hydro-local repair_tjunctions_arena nxt2 u32 csg_fast.hydro 1563 1 3 0 4 6
-// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1565 0 0 1424 8 2
+// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1565 0 0 1416 8 2
 // @hydro-local repair_tjunctions_arena mj u32 csg_fast.hydro 1570 1 1 0 4 6
 // @hydro-local repair_tjunctions_arena eja u32 csg_fast.hydro 1572 1 3 0 4 6
-// @hydro-local repair_tjunctions_arena ejb u32 csg_fast.hydro 1573 0 0 1432 4 2
-// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1574 0 0 1440 8 2
-// @hydro-local repair_tjunctions_arena B u32 csg_fast.hydro 1578 0 0 1448 4 2
-// @hydro-local repair_tjunctions_arena prev1 u32 csg_fast.hydro 1579 0 0 1456 4 2
+// @hydro-local repair_tjunctions_arena ejb u32 csg_fast.hydro 1573 0 0 1424 4 2
+// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1574 1 3 0 8 6
+// @hydro-local repair_tjunctions_arena B u32 csg_fast.hydro 1578 0 0 1432 4 2
+// @hydro-local repair_tjunctions_arena prev1 u32 csg_fast.hydro 1579 0 0 1440 4 2
 // @hydro-local repair_tjunctions_arena j1 u32 csg_fast.hydro 1580 1 1 0 4 6
 // @hydro-local repair_tjunctions_arena nxt1 u32 csg_fast.hydro 1582 1 3 0 4 6
-// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1584 0 0 1464 8 2
-// @hydro-local repair_tjunctions_arena prev1 u32 csg_fast.hydro 1590 0 0 1472 4 2
+// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1584 0 0 1448 8 2
+// @hydro-local repair_tjunctions_arena prev1 u32 csg_fast.hydro 1590 0 0 1456 4 2
 // @hydro-local repair_tjunctions_arena j1 u32 csg_fast.hydro 1591 1 1 0 4 6
 // @hydro-local repair_tjunctions_arena nxt1 u32 csg_fast.hydro 1593 1 3 0 4 6
-// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1594 0 0 1480 8 2
-// @hydro-local repair_tjunctions_arena A u32 csg_fast.hydro 1599 0 0 1488 4 2
-// @hydro-local repair_tjunctions_arena prev2 u32 csg_fast.hydro 1600 1 4 0 4 6
+// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1594 0 0 1464 8 2
+// @hydro-local repair_tjunctions_arena A u32 csg_fast.hydro 1599 0 0 1472 4 2
+// @hydro-local repair_tjunctions_arena prev2 u32 csg_fast.hydro 1600 0 0 1480 4 2
 // @hydro-local repair_tjunctions_arena j2 u32 csg_fast.hydro 1601 1 1 0 4 6
 // @hydro-local repair_tjunctions_arena nxt2 u32 csg_fast.hydro 1603 1 3 0 4 6
-// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1605 0 0 1496 8 2
+// @hydro-local repair_tjunctions_arena trc i64 csg_fast.hydro 1605 1 4 0 8 6
 // @hydro-local repair_tjunctions_arena is_wt u32 csg_fast.hydro 1626 1 0 0 4 6
 // @loc csg_fast.hydro:1004
 align 4
@@ -4977,7 +4948,7 @@ repair_tjunctions_arena:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l25: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l37: u64, l39: u64, l43: u64, l46: u64, l47: u64, l48: u64, l50: u64, l51: u64, l52: u64, l53: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l87: u64, l88: u64, l89: u64, l91: u64, l93: u64, l95: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l124: u64, l125: u64, l126: u64, l129: u64, l130: u64, l131: u64, l132: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l163: u64, l164: u64, l165: u64, l166: u64, l167: u64, l169: u64, l171: u64, l172: u64, l173: u64, l174: u64, l175: u64, l176: u64, l177: u64, l178: u64, l179: u64, l180: u64, l181: u64, l182: u64, l183: u64, l184: u64, l187: u64, l188: u64, l189: u64, l190: u64, l191: u64, l197: u64, l203: u64, l207: u64, l208: u64, l209: u64, l211: u64, l213: u64, l214: u64, l215: u64, l216: u64, l217: u64, l219: u64, l224: u64, l225: u64, l226: u64, l228: u64, l232: u64, l234: u64, l235: u64, l236: u64, l238: u64, l239: u64, l240: u64, l242: u64, l243: u64, l246: u64, l249: u64, l250: u64, l251: u64, l252: u64, l255: u64, l256: u64, l259: u64, l260: u64, l264: u64, l54: u8[48], l241: u8[24]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l25: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l37: u64, l39: u64, l43: u64, l46: u64, l47: u64, l48: u64, l50: u64, l51: u64, l52: u64, l53: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l87: u64, l88: u64, l89: u64, l91: u64, l93: u64, l95: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l124: u64, l125: u64, l126: u64, l129: u64, l130: u64, l131: u64, l132: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l160: u64, l161: u64, l162: u64, l163: u64, l164: u64, l165: u64, l167: u64, l169: u64, l170: u64, l171: u64, l172: u64, l173: u64, l174: u64, l175: u64, l176: u64, l177: u64, l178: u64, l179: u64, l180: u64, l181: u64, l182: u64, l183: u64, l184: u64, l187: u64, l188: u64, l189: u64, l190: u64, l191: u64, l197: u64, l203: u64, l207: u64, l208: u64, l209: u64, l211: u64, l213: u64, l214: u64, l215: u64, l216: u64, l217: u64, l219: u64, l224: u64, l225: u64, l226: u64, l228: u64, l232: u64, l234: u64, l235: u64, l236: u64, l238: u64, l239: u64, l240: u64, l242: u64, l243: u64, l246: u64, l249: u64, l251: u64, l252: u64, l255: u64, l256: u64, l259: u64, l260: u64, l261: u64, l54: u8[48], l241: u8[24]), outargs 48, align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc csg_fast.hydro:1005
@@ -5269,7 +5240,7 @@ repair_tjunctions_arena:
 				t0 = mem64[stack + frame.l25]
 				mem32[t1] = t0
 				// @loc csg_fast.hydro:1062
-				t0:32 := r_s1:32
+				t0 := r_s1
 				t1 = mem64[stack + frame.l12]
 				mem32[t1 + r_s2 * 4] = t0
 				// @loc csg_fast.hydro:1063
@@ -8690,7 +8661,8 @@ repair_tjunctions_arena:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l159] = t0
+			r_s1 := t0
+			t0 := r_s1
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -8716,24 +8688,19 @@ repair_tjunctions_arena:
 				ucomisd xmm0, xmm1
 				jbe .L151
 			end
-			t0 = mem64[stack + frame.l159]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l159] = t0
+			r_s1 -= 1
+			r_s1 = sext32(r_s1)
 			.L151:
 			// @loc csg_fast.hydro:1338
-			t0 = mem64[stack + frame.l159]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l159] = t0
+			if r_s1 <s 0 then
+				r_s1 = 0
 			else
-				t0 = mem64[stack + frame.l159]
-				t1 = mem64[stack + frame.l84]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l84]
+				if r_s1 >=s t0 then
 					t0 = mem64[stack + frame.l84]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l159] = t0
+					r_s1 := t0
 				end
 			end
 			// @loc csg_fast.hydro:1339
@@ -8831,7 +8798,7 @@ repair_tjunctions_arena:
 			t0 = 0
 			mem64[stack + frame.l162] = t0
 			// @loc csg_fast.hydro:1344
-			t0 = mem64[stack + frame.l159]
+			t0 := r_s1
 			mem64[stack + frame.l163] = t0
 			// @loc csg_fast.hydro:1345
 			.L153:
@@ -8866,19 +8833,16 @@ repair_tjunctions_arena:
 			t0 = sext32(t0)
 			mem64[stack + frame.l165] = t0
 			// @loc csg_fast.hydro:1349
-			t0 = mem64[stack + frame.l151]
-			mem64[stack + frame.l166] = t0
+			r_s3 = mem64[stack + frame.l151]
 			// @loc csg_fast.hydro:1350
 			.L157:
-			t0 = mem64[stack + frame.l166]
-			t1 = mem64[stack + frame.l153]
-			if t0 >s t1 then
+			t0 = mem64[stack + frame.l153]
+			if r_s3 >s t0 then
 				goto .L158
 			end
 			// @loc csg_fast.hydro:1351
 			t0 = mem64[stack + frame.l165]
-			t1 = mem64[stack + frame.l166]
-			t0 += t1
+			t0 += r_s3
 			t0 = sext32(t0)
 			t1 = mem64[stack + frame.l91]
 			t0 = mem32[t1 + t0 * 4]
@@ -8901,18 +8865,20 @@ repair_tjunctions_arena:
 			mem64[stack + frame.l169] = t0
 			// @loc csg_fast.hydro:1355
 			t0 = mem32[r_s1 + 24]
-			r_s3 := t0
+			mem64[stack + frame.l170] = t0
 			// @loc csg_fast.hydro:1356
-			t0 = mem64[stack + frame.l130]
-			if r_s3 == t0 then
+			t1 = mem64[stack + frame.l130]
+			if t0 == t1 then
 				goto .L161
 			end
-			t0 = mem64[stack + frame.l131]
-			if r_s3 == t0 then
+			t0 = mem64[stack + frame.l170]
+			t1 = mem64[stack + frame.l131]
+			if t0 == t1 then
 				goto .L161
 			end
-			t0 = mem64[stack + frame.l132]
-			if r_s3 == t0 then
+			t0 = mem64[stack + frame.l170]
+			t1 = mem64[stack + frame.l132]
+			if t0 == t1 then
 				goto .L161
 			end
 			// @loc csg_fast.hydro:1357
@@ -9808,7 +9774,7 @@ repair_tjunctions_arena:
 			t1 = mem64[stack + frame.l95]
 			t0 += t1
 			t1 := t0
-			t0 := r_s3
+			t0 = mem64[stack + frame.l170]
 			mem32[t1] = t0
 			// @loc csg_fast.hydro:1371
 			t0 = mem64[stack + frame.l162]
@@ -9832,10 +9798,8 @@ repair_tjunctions_arena:
 			goto .L159
 			.L160:
 			// @loc csg_fast.hydro:1381
-			t0 = mem64[stack + frame.l166]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l166] = t0
+			r_s3 += 1
+			r_s3 = sext32(r_s3)
 			goto .L157
 			.L158:
 			// @loc csg_fast.hydro:1383
@@ -10157,7 +10121,6 @@ repair_tjunctions_arena:
 				r_s1 := t0
 				// @loc csg_fast.hydro:1436
 				t0 = mem64[stack + frame.l116]
-				t0:32 := t0:32
 				t1 = mem64[stack + frame.l111]
 				mem32[t1 + r_s1 * 4] = t0
 				// @loc csg_fast.hydro:1437
@@ -10488,7 +10451,7 @@ repair_tjunctions_arena:
 				t0 = mem64[stack + frame.l219]
 				mem32[t1] = t0
 				// @loc csg_fast.hydro:1501
-				t0:32 := r_s1:32
+				t0 := r_s1
 				t1 = mem64[stack + frame.l12]
 				mem32[t1 + r_s2 * 4] = t0
 				// @loc csg_fast.hydro:1502
@@ -10834,10 +10797,10 @@ repair_tjunctions_arena:
 				end
 				invoke stage_repair_tri
 				t0 := r0
-				mem64[stack + frame.l250] = t0
+				r_s3 := t0
 				// @loc csg_fast.hydro:1575
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l250]
+				if r_s3 <s 0 then
+					t0 := r_s3
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
@@ -10977,7 +10940,8 @@ repair_tjunctions_arena:
 				t0 = mem64[stack + frame.l256]
 				mem64[stack + frame.l260] = t0
 				// @loc csg_fast.hydro:1600
-				r_s4 = mem64[stack + frame.l236]
+				t0 = mem64[stack + frame.l236]
+				mem64[stack + frame.l261] = t0
 				// @loc csg_fast.hydro:1601
 				r_s1 = 0
 				// @loc csg_fast.hydro:1602
@@ -10999,7 +10963,7 @@ repair_tjunctions_arena:
 				a0 = mem64[stack + frame.l2]
 				a1 := r_s0
 				a2 = mem64[stack + frame.l260]
-				a3 := r_s4
+				a3 = mem64[stack + frame.l261]
 				t0 := r_s3
 				if_abi win64_x64
 					mov [rsp + 32], @t0
@@ -11018,10 +10982,10 @@ repair_tjunctions_arena:
 				end
 				invoke stage_repair_tri
 				t0 := r0
-				mem64[stack + frame.l264] = t0
+				r_s4 := t0
 				// @loc csg_fast.hydro:1606
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l264]
+				if r_s4 <s 0 then
+					t0 := r_s4
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
@@ -11029,7 +10993,8 @@ repair_tjunctions_arena:
 					goto .L91
 				end
 				// @loc csg_fast.hydro:1607
-				r_s4 := r_s3
+				t0 := r_s3
+				mem64[stack + frame.l261] = t0
 				// @loc csg_fast.hydro:1608
 				r_s1:32 += 1
 				goto .L199
@@ -11127,9 +11092,9 @@ repair_tjunctions_arena:
 // @hydro-local fast_repair_tjunctions mesh *u8 csg_fast.hydro 1631 1 0 0 8 7
 // @hydro-local fast_repair_tjunctions m const*RegiEditMesh csg_fast.hydro 1638 1 1 0 8 6
 // @hydro-local fast_repair_tjunctions est_bytes usize csg_fast.hydro 1639 1 1 0 8 6
-// @hydro-local fast_repair_tjunctions arena ScratchArena csg_fast.hydro 1640 0 0 40 40 2
-// @hydro-local fast_repair_tjunctions rc i64 csg_fast.hydro 1641 0 0 24 8 2
-// @hydro-local fast_repair_tjunctions splits i64 csg_fast.hydro 1646 0 0 32 8 2
+// @hydro-local fast_repair_tjunctions arena ScratchArena csg_fast.hydro 1640 0 0 24 40 2
+// @hydro-local fast_repair_tjunctions rc i64 csg_fast.hydro 1641 1 1 0 8 6
+// @hydro-local fast_repair_tjunctions splits i64 csg_fast.hydro 1646 1 0 0 8 6
 // @loc csg_fast.hydro:1631
 align 4
 fast_repair_tjunctions:
@@ -11138,7 +11103,7 @@ fast_repair_tjunctions:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, dr0: u64, dr1: u64, l4: u64, l5: u64, l3: u8[40]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, dr0: u64, dr1: u64, l3: u8[40]), align 16
 			r_s0 := a0
 			// @loc csg_fast.hydro:1632
 			t0 := r_s0
@@ -11185,11 +11150,10 @@ fast_repair_tjunctions:
 			a1 := r_s1
 			invoke arena_init
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:1642
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L203
 			end
 			// @loc csg_fast.hydro:1646
@@ -11197,10 +11161,9 @@ fast_repair_tjunctions:
 			addr_stack @t0, frame.l3
 			a1 := t0
 			invoke repair_tjunctions_arena
-			mem64[stack + frame.l5] = r0
+			r_s0 := r0
 			// @loc csg_fast.hydro:1647
-			t0 := r0
-			r0 := t0
+			r0 := r_s0
 			mem64[stack + frame.dr0] = r0
 			// @loc csg_fast.hydro:1644
 			addr_stack @t0, frame.l3
@@ -11229,7 +11192,7 @@ fast_repair_tjunctions:
 // @hydro-local merge_disjoint_instances fx f64 csg_fast.hydro 1680 0 0 64 8 2
 // @hydro-local merge_disjoint_instances fy f64 csg_fast.hydro 1681 0 0 72 8 2
 // @hydro-local merge_disjoint_instances fz f64 csg_fast.hydro 1682 0 0 80 8 2
-// @hydro-local merge_disjoint_instances aabb Aabb3 csg_fast.hydro 1688 0 0 368 48 2
+// @hydro-local merge_disjoint_instances aabb Aabb3 csg_fast.hydro 1688 0 0 360 48 2
 // @hydro-local merge_disjoint_instances dx f64 csg_fast.hydro 1690 0 0 88 8 2
 // @hydro-local merge_disjoint_instances dy f64 csg_fast.hydro 1691 0 0 96 8 2
 // @hydro-local merge_disjoint_instances dz f64 csg_fast.hydro 1692 0 0 104 8 2
@@ -11249,25 +11212,25 @@ fast_repair_tjunctions:
 // @hydro-local merge_disjoint_instances tot_v u32 csg_fast.hydro 1716 0 0 200 4 2
 // @hydro-local merge_disjoint_instances tot_t u32 csg_fast.hydro 1717 0 0 208 4 2
 // @hydro-local merge_disjoint_instances om *RegiEditMesh csg_fast.hydro 1719 0 0 216 8 2
-// @hydro-local merge_disjoint_instances rc i64 csg_fast.hydro 1720 0 0 224 8 2
-// @hydro-local merge_disjoint_instances svx const*f64 csg_fast.hydro 1723 0 0 232 8 2
-// @hydro-local merge_disjoint_instances svy const*f64 csg_fast.hydro 1724 0 0 240 8 2
-// @hydro-local merge_disjoint_instances svz const*f64 csg_fast.hydro 1725 0 0 248 8 2
-// @hydro-local merge_disjoint_instances st0 const*u32 csg_fast.hydro 1726 0 0 256 8 2
-// @hydro-local merge_disjoint_instances st1 const*u32 csg_fast.hydro 1727 0 0 264 8 2
-// @hydro-local merge_disjoint_instances st2 const*u32 csg_fast.hydro 1728 0 0 272 8 2
-// @hydro-local merge_disjoint_instances stg const*u16 csg_fast.hydro 1729 0 0 280 8 2
-// @hydro-local merge_disjoint_instances dvx *f64 csg_fast.hydro 1731 0 0 288 8 2
-// @hydro-local merge_disjoint_instances dvy *f64 csg_fast.hydro 1732 0 0 296 8 2
-// @hydro-local merge_disjoint_instances dvz *f64 csg_fast.hydro 1733 0 0 304 8 2
-// @hydro-local merge_disjoint_instances dt0 *u32 csg_fast.hydro 1734 0 0 312 8 2
-// @hydro-local merge_disjoint_instances dt1 *u32 csg_fast.hydro 1735 0 0 320 8 2
-// @hydro-local merge_disjoint_instances dt2 *u32 csg_fast.hydro 1736 0 0 328 8 2
-// @hydro-local merge_disjoint_instances dtg *u16 csg_fast.hydro 1737 0 0 336 8 2
+// @hydro-local merge_disjoint_instances rc i64 csg_fast.hydro 1720 1 0 0 8 6
+// @hydro-local merge_disjoint_instances svx const*f64 csg_fast.hydro 1723 0 0 224 8 2
+// @hydro-local merge_disjoint_instances svy const*f64 csg_fast.hydro 1724 0 0 232 8 2
+// @hydro-local merge_disjoint_instances svz const*f64 csg_fast.hydro 1725 0 0 240 8 2
+// @hydro-local merge_disjoint_instances st0 const*u32 csg_fast.hydro 1726 0 0 248 8 2
+// @hydro-local merge_disjoint_instances st1 const*u32 csg_fast.hydro 1727 0 0 256 8 2
+// @hydro-local merge_disjoint_instances st2 const*u32 csg_fast.hydro 1728 0 0 264 8 2
+// @hydro-local merge_disjoint_instances stg const*u16 csg_fast.hydro 1729 0 0 272 8 2
+// @hydro-local merge_disjoint_instances dvx *f64 csg_fast.hydro 1731 0 0 280 8 2
+// @hydro-local merge_disjoint_instances dvy *f64 csg_fast.hydro 1732 0 0 288 8 2
+// @hydro-local merge_disjoint_instances dvz *f64 csg_fast.hydro 1733 0 0 296 8 2
+// @hydro-local merge_disjoint_instances dt0 *u32 csg_fast.hydro 1734 0 0 304 8 2
+// @hydro-local merge_disjoint_instances dt1 *u32 csg_fast.hydro 1735 0 0 312 8 2
+// @hydro-local merge_disjoint_instances dt2 *u32 csg_fast.hydro 1736 0 0 320 8 2
+// @hydro-local merge_disjoint_instances dtg *u16 csg_fast.hydro 1737 0 0 328 8 2
 // @hydro-local merge_disjoint_instances inst u32 csg_fast.hydro 1739 1 4 0 4 4
-// @hydro-local merge_disjoint_instances ox f64 csg_fast.hydro 1740 0 0 344 8 2
-// @hydro-local merge_disjoint_instances oy f64 csg_fast.hydro 1741 0 0 352 8 2
-// @hydro-local merge_disjoint_instances oz f64 csg_fast.hydro 1742 0 0 360 8 2
+// @hydro-local merge_disjoint_instances ox f64 csg_fast.hydro 1740 0 0 336 8 2
+// @hydro-local merge_disjoint_instances oy f64 csg_fast.hydro 1741 0 0 344 8 2
+// @hydro-local merge_disjoint_instances oz f64 csg_fast.hydro 1742 0 0 352 8 2
 // @hydro-local merge_disjoint_instances vbase u32 csg_fast.hydro 1743 1 1 0 4 6
 // @hydro-local merge_disjoint_instances tbase u32 csg_fast.hydro 1744 1 3 0 4 6
 // @hydro-local merge_disjoint_instances vi u32 csg_fast.hydro 1745 1 0 0 4 4
@@ -11280,7 +11243,7 @@ merge_disjoint_instances:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l49: u64, l50: u64, l51: u64, l13: u8[48]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l49: u64, l50: u64, l51: u64, l13: u8[48]), align 16
 			r_s0 := a0
 			r_s2 := a1
 			t0:32 := a2:32
@@ -12188,11 +12151,10 @@ merge_disjoint_instances:
 			a2 = mem64[stack + frame.l31]
 			invoke mesh_init
 			t0 := r0
-			mem64[stack + frame.l33] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:1721
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l33]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L205
 			end
 			// @loc csg_fast.hydro:1723
@@ -15074,51 +15036,51 @@ norm_mesh_build:
 // @hydro-local tri_grid_build n_cells usize csg_fast.hydro 1975 1 0 0 8 6
 // @hydro-local tri_grid_build entry_cap usize csg_fast.hydro 1976 0 0 216 8 2
 // @hydro-local tri_grid_build cell_head_p *u8 csg_fast.hydro 1980 1 1 0 8 6
-// @hydro-local tri_grid_build seen_raw *u8 csg_fast.hydro 1982 1 3 0 8 6
+// @hydro-local tri_grid_build seen_raw *u8 csg_fast.hydro 1982 1 2 0 8 6
 // @hydro-local tri_grid_build entry_buf *u8 csg_fast.hydro 1984 1 0 0 8 6
-// @hydro-local tri_grid_build cell_head *u32 csg_fast.hydro 1987 1 2 0 8 6
-// @hydro-local tri_grid_build entry_tri *u32 csg_fast.hydro 1988 1 4 0 8 6
-// @hydro-local tri_grid_build entry_next *u32 csg_fast.hydro 1989 0 0 224 8 2
+// @hydro-local tri_grid_build cell_head *u32 csg_fast.hydro 1987 0 0 224 8 2
+// @hydro-local tri_grid_build entry_tri *u32 csg_fast.hydro 1988 0 0 232 8 2
+// @hydro-local tri_grid_build entry_next *u32 csg_fast.hydro 1989 0 0 240 8 2
 // @hydro-local tri_grid_build seen_p *u32 csg_fast.hydro 1990 1 0 0 8 6
-// @hydro-local tri_grid_build gxy i32 csg_fast.hydro 1998 0 0 232 4 2
+// @hydro-local tri_grid_build gxy i32 csg_fast.hydro 1998 0 0 248 4 2
 // @hydro-local tri_grid_build eidx usize csg_fast.hydro 1999 1 1 0 8 6
-// @hydro-local tri_grid_build ti u32 csg_fast.hydro 2000 1 3 0 4 4
-// @hydro-local tri_grid_build t0x f64 csg_fast.hydro 2002 0 0 240 8 2
-// @hydro-local tri_grid_build t1x f64 csg_fast.hydro 2002 0 0 248 8 2
-// @hydro-local tri_grid_build t0y f64 csg_fast.hydro 2003 0 0 256 8 2
-// @hydro-local tri_grid_build t1y f64 csg_fast.hydro 2003 0 0 264 8 2
-// @hydro-local tri_grid_build t0z f64 csg_fast.hydro 2004 0 0 272 8 2
-// @hydro-local tri_grid_build t1z f64 csg_fast.hydro 2004 0 0 280 8 2
+// @hydro-local tri_grid_build ti u32 csg_fast.hydro 2000 0 0 256 4 0
+// @hydro-local tri_grid_build t0x f64 csg_fast.hydro 2002 0 0 264 8 2
+// @hydro-local tri_grid_build t1x f64 csg_fast.hydro 2002 0 0 272 8 2
+// @hydro-local tri_grid_build t0y f64 csg_fast.hydro 2003 0 0 280 8 2
+// @hydro-local tri_grid_build t1y f64 csg_fast.hydro 2003 0 0 288 8 2
+// @hydro-local tri_grid_build t0z f64 csg_fast.hydro 2004 0 0 296 8 2
+// @hydro-local tri_grid_build t1z f64 csg_fast.hydro 2004 0 0 304 8 2
 // @hydro-local tri_grid_build ox bool csg_fast.hydro 2005 1 0 0 1 6
-// @hydro-local tri_grid_build oy bool csg_fast.hydro 2006 0 0 288 1 2
-// @hydro-local tri_grid_build oz bool csg_fast.hydro 2007 0 0 296 1 2
-// @hydro-local tri_grid_build fx0 f64 csg_fast.hydro 2011 0 0 304 8 2
-// @hydro-local tri_grid_build cx0 i32 csg_fast.hydro 2012 0 0 312 4 2
+// @hydro-local tri_grid_build oy bool csg_fast.hydro 2006 1 2 0 1 6
+// @hydro-local tri_grid_build oz bool csg_fast.hydro 2007 1 3 0 1 6
+// @hydro-local tri_grid_build fx0 f64 csg_fast.hydro 2011 0 0 312 8 2
+// @hydro-local tri_grid_build cx0 i32 csg_fast.hydro 2012 1 2 0 4 6
 // @hydro-local tri_grid_build fx1 f64 csg_fast.hydro 2014 0 0 320 8 2
-// @hydro-local tri_grid_build cx1 i32 csg_fast.hydro 2015 0 0 328 4 2
-// @hydro-local tri_grid_build fy0 f64 csg_fast.hydro 2017 0 0 336 8 2
-// @hydro-local tri_grid_build cy0 i32 csg_fast.hydro 2018 0 0 344 4 2
-// @hydro-local tri_grid_build fy1 f64 csg_fast.hydro 2020 0 0 352 8 2
-// @hydro-local tri_grid_build cy1 i32 csg_fast.hydro 2021 0 0 360 4 2
-// @hydro-local tri_grid_build fz0 f64 csg_fast.hydro 2023 0 0 368 8 2
-// @hydro-local tri_grid_build cz0 i32 csg_fast.hydro 2024 0 0 376 4 2
-// @hydro-local tri_grid_build fz1 f64 csg_fast.hydro 2026 0 0 384 8 2
-// @hydro-local tri_grid_build cz1 i32 csg_fast.hydro 2027 0 0 392 4 2
+// @hydro-local tri_grid_build cx1 i32 csg_fast.hydro 2015 1 4 0 4 6
+// @hydro-local tri_grid_build fy0 f64 csg_fast.hydro 2017 0 0 328 8 2
+// @hydro-local tri_grid_build cy0 i32 csg_fast.hydro 2018 1 3 0 4 6
+// @hydro-local tri_grid_build fy1 f64 csg_fast.hydro 2020 0 0 336 8 2
+// @hydro-local tri_grid_build cy1 i32 csg_fast.hydro 2021 0 0 344 4 2
+// @hydro-local tri_grid_build fz0 f64 csg_fast.hydro 2023 0 0 352 8 2
+// @hydro-local tri_grid_build cz0 i32 csg_fast.hydro 2024 0 0 360 4 2
+// @hydro-local tri_grid_build fz1 f64 csg_fast.hydro 2026 0 0 368 8 2
+// @hydro-local tri_grid_build cz1 i32 csg_fast.hydro 2027 0 0 376 4 2
 // @hydro-local tri_grid_build nx usize csg_fast.hydro 2029 1 0 0 8 6
-// @hydro-local tri_grid_build ny usize csg_fast.hydro 2030 0 0 400 8 2
-// @hydro-local tri_grid_build nz usize csg_fast.hydro 2031 0 0 408 8 2
-// @hydro-local tri_grid_build need usize csg_fast.hydro 2032 0 0 416 8 2
+// @hydro-local tri_grid_build ny usize csg_fast.hydro 2030 0 0 384 8 2
+// @hydro-local tri_grid_build nz usize csg_fast.hydro 2031 0 0 392 8 2
+// @hydro-local tri_grid_build need usize csg_fast.hydro 2032 0 0 400 8 2
 // @hydro-local tri_grid_build new_cap usize csg_fast.hydro 2037 1 0 0 8 6
-// @hydro-local tri_grid_build nb *u8 csg_fast.hydro 2047 0 0 424 8 2
-// @hydro-local tri_grid_build net *u32 csg_fast.hydro 2051 0 0 432 8 2
-// @hydro-local tri_grid_build nen *u32 csg_fast.hydro 2052 0 0 440 8 2
-// @hydro-local tri_grid_build nx_c i32 csg_fast.hydro 2062 0 0 448 4 2
-// @hydro-local tri_grid_build ny_c i32 csg_fast.hydro 2063 0 0 456 4 2
-// @hydro-local tri_grid_build nz_c i32 csg_fast.hydro 2064 0 0 464 4 2
+// @hydro-local tri_grid_build nb *u8 csg_fast.hydro 2047 0 0 408 8 2
+// @hydro-local tri_grid_build net *u32 csg_fast.hydro 2051 0 0 416 8 2
+// @hydro-local tri_grid_build nen *u32 csg_fast.hydro 2052 0 0 424 8 2
+// @hydro-local tri_grid_build nx_c i32 csg_fast.hydro 2062 1 4 0 4 6
+// @hydro-local tri_grid_build ny_c i32 csg_fast.hydro 2063 0 0 432 4 2
+// @hydro-local tri_grid_build nz_c i32 csg_fast.hydro 2064 0 0 440 4 2
 // @hydro-local tri_grid_build cid_cur usize csg_fast.hydro 2065 1 0 0 8 6
-// @hydro-local tri_grid_build iz_i i32 csg_fast.hydro 2066 0 0 472 4 2
-// @hydro-local tri_grid_build iy_i i32 csg_fast.hydro 2068 0 0 480 4 2
-// @hydro-local tri_grid_build ix_i i32 csg_fast.hydro 2070 0 0 488 4 2
+// @hydro-local tri_grid_build iz_i i32 csg_fast.hydro 2066 0 0 448 4 2
+// @hydro-local tri_grid_build iy_i i32 csg_fast.hydro 2068 1 3 0 4 6
+// @hydro-local tri_grid_build ix_i i32 csg_fast.hydro 2070 1 2 0 4 6
 // @loc csg_fast.hydro:1935
 align 4
 tri_grid_build:
@@ -15127,7 +15089,7 @@ tri_grid_build:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l28: u64, l34: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l61: u64, l62: u64, l63: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l72: u64, l73: u64, l74: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l28: u64, l32: u64, l33: u64, l34: u64, l36: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l48: u64, l50: u64, l52: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l61: u64, l62: u64, l63: u64, l65: u64, l66: u64, l67: u64, l69: u64, l70: u64, l72: u64), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			r_s0 := a2
@@ -16173,9 +16135,9 @@ tri_grid_build:
 			a1 := t0
 			invoke arena_alloc_zero
 			t0 := r0
-			r_s3 := t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:1983
-			t0 := r_s3
+			t0 := r_s2
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -16198,10 +16160,10 @@ tri_grid_build:
 			end
 			// @loc csg_fast.hydro:1987
 			t0 := r_s1
-			r_s2 := t0
+			mem64[stack + frame.l32] = t0
 			// @loc csg_fast.hydro:1988
 			t0 := r_s0
-			r_s4 := t0
+			mem64[stack + frame.l33] = t0
 			// @loc csg_fast.hydro:1989
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
@@ -16212,18 +16174,18 @@ tri_grid_build:
 			t0 += t1
 			mem64[stack + frame.l34] = t0
 			// @loc csg_fast.hydro:1990
-			t0 := r_s3
+			t0 := r_s2
 			r_s0 := t0
 			// @loc csg_fast.hydro:1991
 			t0 = mem64[stack + frame.l0]
 			t1 := t0
-			t0 := r_s2
+			t0 = mem64[stack + frame.l32]
 			mem64[t1] = t0
 			// @loc csg_fast.hydro:1992
 			t0 = mem64[stack + frame.l0]
 			t0 += 8
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l33]
 			mem64[t1] = t0
 			// @loc csg_fast.hydro:1993
 			t0 = mem64[stack + frame.l0]
@@ -16253,26 +16215,31 @@ tri_grid_build:
 			r_s1 = 0
 			// @loc csg_fast.hydro:2000
 			t0 = 0
-			r_s3 := t0
+			mem64[stack + frame.l38] = t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
 			.L294:
 			t1 = mem64[stack + frame.e0]
-			if r_s3 >=u t1 then
+			t0 = mem64[stack + frame.l38]
+			if t0 >=u t1 then
 				goto .L296
 			end
 			// @loc csg_fast.hydro:2001
+			t0 = mem64[stack + frame.l38]
+			t0:32 := t0:32
 			t1 = mem64[stack + frame.l26]
-			t0 = mem8[t1 + r_s3]
+			t0 = mem8[t1 + t0]
 			if t0 == 0 then
 				goto .L295
 			end
 			// @loc csg_fast.hydro:2002
+			t0 = mem64[stack + frame.l38]
+			t0:32 := t0:32
 			t1 = mem64[stack + frame.l20]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s3, lsl #3]
+				ldr d0, [@t1, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l39
 			if_arch aarch64
@@ -16280,11 +16247,13 @@ tri_grid_build:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
+			t0 = mem64[stack + frame.l38]
+			t0:32 := t0:32
 			t1 = mem64[stack + frame.l23]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s3, lsl #3]
+				ldr d0, [@t1, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l40
 			if_arch aarch64
@@ -16293,11 +16262,13 @@ tri_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2003
+			t0 = mem64[stack + frame.l38]
+			t0:32 := t0:32
 			t1 = mem64[stack + frame.l21]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s3, lsl #3]
+				ldr d0, [@t1, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l41
 			if_arch aarch64
@@ -16305,11 +16276,13 @@ tri_grid_build:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
+			t0 = mem64[stack + frame.l38]
+			t0:32 := t0:32
 			t1 = mem64[stack + frame.l24]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s3, lsl #3]
+				ldr d0, [@t1, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l42
 			if_arch aarch64
@@ -16318,11 +16291,13 @@ tri_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2004
+			t0 = mem64[stack + frame.l38]
+			t0:32 := t0:32
 			t1 = mem64[stack + frame.l22]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s3, lsl #3]
+				ldr d0, [@t1, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l43
 			if_arch aarch64
@@ -16330,11 +16305,13 @@ tri_grid_build:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
+			t0 = mem64[stack + frame.l38]
+			t0:32 := t0:32
 			t1 = mem64[stack + frame.l25]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s3, lsl #3]
+				ldr d0, [@t1, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l44
 			if_arch aarch64
@@ -16409,7 +16386,7 @@ tri_grid_build:
 				movzx @t0:32, r10b
 			end
 			.L298:
-			mem64[stack + frame.l46] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:2007
 			t0 = mem64[stack + frame.l44]
 			t1 = mem64[stack + frame.l13]
@@ -16443,14 +16420,12 @@ tri_grid_build:
 				movzx @t0:32, r10b
 			end
 			.L299:
-			mem64[stack + frame.l47] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:2008
-			t0 = mem64[stack + frame.l46]
-			if t0 == 0 then
+			if r_s2 == 0 then
 				goto .L301
 			end
-			t0 = mem64[stack + frame.l47]
-			if t0 == 0 then
+			if r_s3 == 0 then
 				goto .L301
 			end
 			addr_stack @t1, frame.l40
@@ -16476,8 +16451,7 @@ tri_grid_build:
 			if r_s0 == 0 then
 				goto .L302
 			end
-			t0 = mem64[stack + frame.l47]
-			if t0 == 0 then
+			if r_s3 == 0 then
 				goto .L302
 			end
 			addr_stack @t1, frame.l42
@@ -16503,8 +16477,7 @@ tri_grid_build:
 			if r_s0 == 0 then
 				goto .L303
 			end
-			t0 = mem64[stack + frame.l46]
-			if t0 == 0 then
+			if r_s2 == 0 then
 				goto .L303
 			end
 			addr_stack @t1, frame.l44
@@ -16608,7 +16581,8 @@ tri_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l49] = t0
+			r_s2 := t0
+			t0 := r_s2
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -16634,24 +16608,19 @@ tri_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L304
 			end
-			t0 = mem64[stack + frame.l49]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l49] = t0
+			r_s2 -= 1
+			r_s2 = sext32(r_s2)
 			.L304:
 			// @loc csg_fast.hydro:2013
-			t0 = mem64[stack + frame.l49]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l49] = t0
+			if r_s2 <s 0 then
+				r_s2 = 0
 			else
-				t0 = mem64[stack + frame.l49]
-				t1 = mem64[stack + frame.l17]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l17]
+				if r_s2 >=s t0 then
 					t0 = mem64[stack + frame.l17]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l49] = t0
+					r_s2 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2014
@@ -16732,7 +16701,8 @@ tri_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l51] = t0
+			r_s4 := t0
+			t0 := r_s4
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -16758,24 +16728,19 @@ tri_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L305
 			end
-			t0 = mem64[stack + frame.l51]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l51] = t0
+			r_s4 -= 1
+			r_s4 = sext32(r_s4)
 			.L305:
 			// @loc csg_fast.hydro:2016
-			t0 = mem64[stack + frame.l51]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l51] = t0
+			if r_s4 <s 0 then
+				r_s4 = 0
 			else
-				t0 = mem64[stack + frame.l51]
-				t1 = mem64[stack + frame.l17]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l17]
+				if r_s4 >=s t0 then
 					t0 = mem64[stack + frame.l17]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l51] = t0
+					r_s4 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2017
@@ -16856,7 +16821,8 @@ tri_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l53] = t0
+			r_s3 := t0
+			t0 := r_s3
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -16882,24 +16848,19 @@ tri_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L306
 			end
-			t0 = mem64[stack + frame.l53]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l53] = t0
+			r_s3 -= 1
+			r_s3 = sext32(r_s3)
 			.L306:
 			// @loc csg_fast.hydro:2019
-			t0 = mem64[stack + frame.l53]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l53] = t0
+			if r_s3 <s 0 then
+				r_s3 = 0
 			else
-				t0 = mem64[stack + frame.l53]
-				t1 = mem64[stack + frame.l18]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l18]
+				if r_s3 >=s t0 then
 					t0 = mem64[stack + frame.l18]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l53] = t0
+					r_s3 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2020
@@ -17275,17 +17236,15 @@ tri_grid_build:
 				end
 			end
 			// @loc csg_fast.hydro:2029
-			t0 = mem64[stack + frame.l51]
-			t1 = mem64[stack + frame.l49]
-			t0 -= t1
+			t0 := r_s4
+			t0 -= r_s2
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
 			r_s0 := t0
 			// @loc csg_fast.hydro:2030
 			t0 = mem64[stack + frame.l55]
-			t1 = mem64[stack + frame.l53]
-			t0 -= t1
+			t0 -= r_s3
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
@@ -17386,7 +17345,7 @@ tri_grid_build:
 					// @loc csg_fast.hydro:2054
 					t0 = mem64[stack + frame.l66]
 					a0 := t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l33]
 					a1 := t0
 					t0 := r_s1
 					t0 <<= 2
@@ -17408,14 +17367,15 @@ tri_grid_build:
 				t0 := r_s0
 				mem64[stack + frame.l28] = t0
 				// @loc csg_fast.hydro:2058
-				r_s4 = mem64[stack + frame.l66]
+				t0 = mem64[stack + frame.l66]
+				mem64[stack + frame.l33] = t0
 				t0 = mem64[stack + frame.l67]
 				mem64[stack + frame.l34] = t0
 				// @loc csg_fast.hydro:2059
 				t0 = mem64[stack + frame.l0]
 				t0 += 8
 				t1 := t0
-				t0 := r_s4
+				t0 = mem64[stack + frame.l33]
 				mem64[t1] = t0
 				// @loc csg_fast.hydro:2060
 				t0 = mem64[stack + frame.l0]
@@ -17425,17 +17385,15 @@ tri_grid_build:
 				mem64[t1] = t0
 			end
 			// @loc csg_fast.hydro:2062
-			t0 = mem64[stack + frame.l51]
-			t1 = mem64[stack + frame.l49]
-			t0 -= t1
+			t0 := r_s4
+			t0 -= r_s2
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
-			mem64[stack + frame.l68] = t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:2063
 			t0 = mem64[stack + frame.l55]
-			t1 = mem64[stack + frame.l53]
-			t0 -= t1
+			t0 -= r_s3
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
@@ -17454,7 +17412,7 @@ tri_grid_build:
 			t0 *= t1
 			t0 = sext32(t0)
 			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.l53]
+			t0 := r_s3
 			t1 = mem64[stack + frame.l17]
 			t0 *= t1
 			t0 = sext32(t0)
@@ -17462,8 +17420,7 @@ tri_grid_build:
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = sext32(t0)
-			t1 = mem64[stack + frame.l49]
-			t0 += t1
+			t0 += r_s2
 			t0 = sext32(t0)
 			r_s0 := t0
 			// @loc csg_fast.hydro:2066
@@ -17477,59 +17434,51 @@ tri_grid_build:
 				goto .L313
 			end
 			// @loc csg_fast.hydro:2068
-			t0 = 0
-			mem64[stack + frame.l73] = t0
+			r_s3 = 0
 			// @loc csg_fast.hydro:2069
 			.L314:
-			t0 = mem64[stack + frame.l73]
-			t1 = mem64[stack + frame.l69]
-			if t0 >=s t1 then
+			t0 = mem64[stack + frame.l69]
+			if r_s3 >=s t0 then
 				goto .L315
 			end
 			// @loc csg_fast.hydro:2070
-			t0 = 0
-			mem64[stack + frame.l74] = t0
+			r_s2 = 0
 			// @loc csg_fast.hydro:2071
 			.L316:
-			t0 = mem64[stack + frame.l74]
-			t1 = mem64[stack + frame.l68]
-			if t0 >=s t1 then
+			if r_s2 >=s r_s4 then
 				goto .L317
 			end
 			// @loc csg_fast.hydro:2072
-			t0 := r_s3
-			mem32[r_s4 + r_s1 * 4] = t0
+			t0 = mem64[stack + frame.l38]
+			t1 = mem64[stack + frame.l33]
+			mem32[t1 + r_s1 * 4] = t0
 			// @loc csg_fast.hydro:2073
-			t0 = mem32[r_s2 + r_s0 * 4]
+			t1 = mem64[stack + frame.l32]
+			t0 = mem32[t1 + r_s0 * 4]
 			t1 = mem64[stack + frame.l34]
 			mem32[t1 + r_s1 * 4] = t0
 			// @loc csg_fast.hydro:2074
 			t0 := r_s1
 			t0 += 1
-			t0:32 := t0:32
-			mem32[r_s2 + r_s0 * 4] = t0
+			t1 = mem64[stack + frame.l32]
+			mem32[t1 + r_s0 * 4] = t0
 			// @loc csg_fast.hydro:2075
 			r_s1 += 1
 			// @loc csg_fast.hydro:2076
 			r_s0 += 1
 			// @loc csg_fast.hydro:2077
-			t0 = mem64[stack + frame.l74]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l74] = t0
+			r_s2 += 1
+			r_s2 = sext32(r_s2)
 			goto .L316
 			.L317:
 			// @loc csg_fast.hydro:2079
 			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l68]
-			t0 -= t1
+			t0 -= r_s4
 			t0 = sext32(t0)
 			r_s0 += t0
 			// @loc csg_fast.hydro:2080
-			t0 = mem64[stack + frame.l73]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l73] = t0
+			r_s3 += 1
+			r_s3 = sext32(r_s3)
 			goto .L314
 			.L315:
 			// @loc csg_fast.hydro:2082
@@ -17550,7 +17499,9 @@ tri_grid_build:
 			goto .L312
 			.L313:
 			.L295:
-			r_s3:32 += 1
+			t0 = mem64[stack + frame.l38]
+			t0:32 += 1
+			mem64[stack + frame.l38] = t0
 			goto .L294
 			.L296:
 			// @loc csg_fast.hydro:2086
@@ -17560,112 +17511,112 @@ tri_grid_build:
 		ret
 	end
 
-// @hydro-local ray_grid_build rg *RayGrid csg_fast.hydro 2090 1 4 0 8 7
-// @hydro-local ray_grid_build arena *ScratchArena csg_fast.hydro 2090 0 0 16 8 3
-// @hydro-local ray_grid_build nm const*NormMesh csg_fast.hydro 2090 1 1 0 8 7
+// @hydro-local ray_grid_build rg *RayGrid csg_fast.hydro 2090 0 0 16 8 3
+// @hydro-local ray_grid_build arena *ScratchArena csg_fast.hydro 2090 0 0 24 8 3
+// @hydro-local ray_grid_build nm const*NormMesh csg_fast.hydro 2090 0 0 32 8 3
 // @hydro-local ray_grid_build oth_aabb const*Aabb3 csg_fast.hydro 2090 1 0 0 8 7
-// @hydro-local ray_grid_build tc u32 csg_fast.hydro 2092 0 0 24 4 2
-// @hydro-local ray_grid_build omin_x f64 csg_fast.hydro 2095 0 0 32 8 2
-// @hydro-local ray_grid_build omin_y f64 csg_fast.hydro 2096 0 0 40 8 2
-// @hydro-local ray_grid_build omax_y f64 csg_fast.hydro 2097 0 0 48 8 2
-// @hydro-local ray_grid_build omin_z f64 csg_fast.hydro 2098 0 0 56 8 2
-// @hydro-local ray_grid_build omax_z f64 csg_fast.hydro 2099 0 0 64 8 2
-// @hydro-local ray_grid_build tmin_y const*f64 csg_fast.hydro 2101 0 0 72 8 2
-// @hydro-local ray_grid_build tmin_z const*f64 csg_fast.hydro 2102 0 0 80 8 2
-// @hydro-local ray_grid_build tmax_x const*f64 csg_fast.hydro 2103 0 0 88 8 2
-// @hydro-local ray_grid_build tmax_y const*f64 csg_fast.hydro 2104 0 0 96 8 2
-// @hydro-local ray_grid_build tmax_z const*f64 csg_fast.hydro 2105 0 0 104 8 2
-// @hydro-local ray_grid_build val_a const*u8 csg_fast.hydro 2106 0 0 112 8 2
-// @hydro-local ray_grid_build nrel64 u64 csg_fast.hydro 2108 0 0 120 8 2
+// @hydro-local ray_grid_build tc u32 csg_fast.hydro 2092 0 0 40 4 2
+// @hydro-local ray_grid_build omin_x f64 csg_fast.hydro 2095 0 0 48 8 2
+// @hydro-local ray_grid_build omin_y f64 csg_fast.hydro 2096 0 0 56 8 2
+// @hydro-local ray_grid_build omax_y f64 csg_fast.hydro 2097 0 0 64 8 2
+// @hydro-local ray_grid_build omin_z f64 csg_fast.hydro 2098 0 0 72 8 2
+// @hydro-local ray_grid_build omax_z f64 csg_fast.hydro 2099 0 0 80 8 2
+// @hydro-local ray_grid_build tmin_y const*f64 csg_fast.hydro 2101 0 0 88 8 2
+// @hydro-local ray_grid_build tmin_z const*f64 csg_fast.hydro 2102 0 0 96 8 2
+// @hydro-local ray_grid_build tmax_x const*f64 csg_fast.hydro 2103 0 0 104 8 2
+// @hydro-local ray_grid_build tmax_y const*f64 csg_fast.hydro 2104 0 0 112 8 2
+// @hydro-local ray_grid_build tmax_z const*f64 csg_fast.hydro 2105 0 0 120 8 2
+// @hydro-local ray_grid_build val_a const*u8 csg_fast.hydro 2106 0 0 128 8 2
+// @hydro-local ray_grid_build nrel64 u64 csg_fast.hydro 2108 0 0 136 8 2
 // @hydro-local ray_grid_build ti u32 csg_fast.hydro 2109 1 0 0 4 4
-// @hydro-local ray_grid_build pad f64 csg_fast.hydro 2120 0 0 128 8 2
-// @hydro-local ray_grid_build dy f64 csg_fast.hydro 2123 0 0 136 8 2
-// @hydro-local ray_grid_build dz f64 csg_fast.hydro 2124 0 0 144 8 2
-// @hydro-local ray_grid_build base_g f64 csg_fast.hydro 2125 0 0 152 8 2
-// @hydro-local ray_grid_build mean_d f64 csg_fast.hydro 2128 0 0 160 8 2
-// @hydro-local ray_grid_build ny i32 csg_fast.hydro 2130 0 0 168 4 2
-// @hydro-local ray_grid_build nz i32 csg_fast.hydro 2131 0 0 176 4 2
-// @hydro-local ray_grid_build n_cells usize csg_fast.hydro 2137 1 3 0 8 6
-// @hydro-local ray_grid_build need_entries usize csg_fast.hydro 2140 1 2 0 8 6
-// @hydro-local ray_grid_build ti u32 csg_fast.hydro 2141 1 0 0 4 4
-// @hydro-local ray_grid_build t0y f64 csg_fast.hydro 2144 0 0 184 8 2
-// @hydro-local ray_grid_build t1y f64 csg_fast.hydro 2144 0 0 192 8 2
-// @hydro-local ray_grid_build t0z f64 csg_fast.hydro 2145 0 0 200 8 2
-// @hydro-local ray_grid_build t1z f64 csg_fast.hydro 2145 0 0 208 8 2
-// @hydro-local ray_grid_build fy0 f64 csg_fast.hydro 2148 0 0 216 8 2
-// @hydro-local ray_grid_build cy0 i32 csg_fast.hydro 2149 0 0 224 4 2
-// @hydro-local ray_grid_build fy1 f64 csg_fast.hydro 2151 0 0 232 8 2
-// @hydro-local ray_grid_build cy1 i32 csg_fast.hydro 2152 0 0 240 4 2
-// @hydro-local ray_grid_build fz0 f64 csg_fast.hydro 2154 0 0 248 8 2
-// @hydro-local ray_grid_build cz0 i32 csg_fast.hydro 2155 0 0 256 4 2
-// @hydro-local ray_grid_build fz1 f64 csg_fast.hydro 2157 0 0 264 8 2
-// @hydro-local ray_grid_build cz1 i32 csg_fast.hydro 2158 0 0 272 4 2
+// @hydro-local ray_grid_build pad f64 csg_fast.hydro 2120 0 0 144 8 2
+// @hydro-local ray_grid_build dy f64 csg_fast.hydro 2123 0 0 152 8 2
+// @hydro-local ray_grid_build dz f64 csg_fast.hydro 2124 0 0 160 8 2
+// @hydro-local ray_grid_build base_g f64 csg_fast.hydro 2125 0 0 168 8 2
+// @hydro-local ray_grid_build mean_d f64 csg_fast.hydro 2128 0 0 176 8 2
+// @hydro-local ray_grid_build ny i32 csg_fast.hydro 2130 0 0 184 4 2
+// @hydro-local ray_grid_build nz i32 csg_fast.hydro 2131 0 0 192 4 2
+// @hydro-local ray_grid_build n_cells usize csg_fast.hydro 2137 0 0 200 8 2
+// @hydro-local ray_grid_build need_entries usize csg_fast.hydro 2140 0 0 208 8 2
+// @hydro-local ray_grid_build ti u32 csg_fast.hydro 2141 1 4 0 4 4
+// @hydro-local ray_grid_build t0y f64 csg_fast.hydro 2144 0 0 216 8 2
+// @hydro-local ray_grid_build t1y f64 csg_fast.hydro 2144 0 0 224 8 2
+// @hydro-local ray_grid_build t0z f64 csg_fast.hydro 2145 0 0 232 8 2
+// @hydro-local ray_grid_build t1z f64 csg_fast.hydro 2145 0 0 240 8 2
+// @hydro-local ray_grid_build fy0 f64 csg_fast.hydro 2148 0 0 248 8 2
+// @hydro-local ray_grid_build cy0 i32 csg_fast.hydro 2149 1 0 0 4 6
+// @hydro-local ray_grid_build fy1 f64 csg_fast.hydro 2151 0 0 256 8 2
+// @hydro-local ray_grid_build cy1 i32 csg_fast.hydro 2152 1 1 0 4 6
+// @hydro-local ray_grid_build fz0 f64 csg_fast.hydro 2154 0 0 264 8 2
+// @hydro-local ray_grid_build cz0 i32 csg_fast.hydro 2155 1 2 0 4 6
+// @hydro-local ray_grid_build fz1 f64 csg_fast.hydro 2157 0 0 272 8 2
+// @hydro-local ray_grid_build cz1 i32 csg_fast.hydro 2158 1 3 0 4 6
 // @hydro-local ray_grid_build entry_cap usize csg_fast.hydro 2163 0 0 280 8 2
 // @hydro-local ray_grid_build cell_head_p *u8 csg_fast.hydro 2166 1 0 0 8 6
-// @hydro-local ray_grid_build entry_buf *u8 csg_fast.hydro 2168 1 2 0 8 6
-// @hydro-local ray_grid_build tri_data_p *u8 csg_fast.hydro 2170 0 0 288 8 2
-// @hydro-local ray_grid_build tri_cold_p *u8 csg_fast.hydro 2172 0 0 296 8 2
-// @hydro-local ray_grid_build cell_head *u32 csg_fast.hydro 2175 1 3 0 8 6
-// @hydro-local ray_grid_build entries *RayEntry csg_fast.hydro 2176 0 0 304 8 2
-// @hydro-local ray_grid_build tri_data *RayTri csg_fast.hydro 2177 0 0 312 8 2
-// @hydro-local ray_grid_build tri_cold *RayCold csg_fast.hydro 2178 0 0 320 8 2
-// @hydro-local ray_grid_build vx const*f64 csg_fast.hydro 2184 0 0 328 8 2
-// @hydro-local ray_grid_build vy const*f64 csg_fast.hydro 2185 0 0 336 8 2
-// @hydro-local ray_grid_build vz const*f64 csg_fast.hydro 2186 0 0 344 8 2
-// @hydro-local ray_grid_build t0 const*u32 csg_fast.hydro 2187 0 0 352 8 2
-// @hydro-local ray_grid_build t1 const*u32 csg_fast.hydro 2188 0 0 360 8 2
-// @hydro-local ray_grid_build t2 const*u32 csg_fast.hydro 2189 0 0 368 8 2
+// @hydro-local ray_grid_build entry_buf *u8 csg_fast.hydro 2168 1 1 0 8 6
+// @hydro-local ray_grid_build tri_data_p *u8 csg_fast.hydro 2170 1 2 0 8 6
+// @hydro-local ray_grid_build tri_cold_p *u8 csg_fast.hydro 2172 1 3 0 8 6
+// @hydro-local ray_grid_build cell_head *u32 csg_fast.hydro 2175 1 4 0 8 6
+// @hydro-local ray_grid_build entries *RayEntry csg_fast.hydro 2176 0 0 288 8 2
+// @hydro-local ray_grid_build tri_data *RayTri csg_fast.hydro 2177 0 0 296 8 2
+// @hydro-local ray_grid_build tri_cold *RayCold csg_fast.hydro 2178 0 0 304 8 2
+// @hydro-local ray_grid_build vx const*f64 csg_fast.hydro 2184 0 0 312 8 2
+// @hydro-local ray_grid_build vy const*f64 csg_fast.hydro 2185 0 0 320 8 2
+// @hydro-local ray_grid_build vz const*f64 csg_fast.hydro 2186 0 0 328 8 2
+// @hydro-local ray_grid_build t0 const*u32 csg_fast.hydro 2187 0 0 336 8 2
+// @hydro-local ray_grid_build t1 const*u32 csg_fast.hydro 2188 0 0 344 8 2
+// @hydro-local ray_grid_build t2 const*u32 csg_fast.hydro 2189 0 0 352 8 2
 // @hydro-local ray_grid_build eidx usize csg_fast.hydro 2190 1 1 0 8 6
-// @hydro-local ray_grid_build ntri_used u32 csg_fast.hydro 2191 0 0 376 4 2
-// @hydro-local ray_grid_build cells_xy i32 csg_fast.hydro 2192 0 0 384 4 2
-// @hydro-local ray_grid_build ti u32 csg_fast.hydro 2193 0 0 392 4 0
-// @hydro-local ray_grid_build t0y f64 csg_fast.hydro 2196 0 0 400 8 2
-// @hydro-local ray_grid_build t1y f64 csg_fast.hydro 2196 0 0 408 8 2
-// @hydro-local ray_grid_build t0z f64 csg_fast.hydro 2197 0 0 416 8 2
-// @hydro-local ray_grid_build t1z f64 csg_fast.hydro 2197 0 0 424 8 2
+// @hydro-local ray_grid_build ntri_used u32 csg_fast.hydro 2191 0 0 360 4 2
+// @hydro-local ray_grid_build cells_xy i32 csg_fast.hydro 2192 0 0 368 4 2
+// @hydro-local ray_grid_build ti u32 csg_fast.hydro 2193 0 0 376 4 0
+// @hydro-local ray_grid_build t0y f64 csg_fast.hydro 2196 0 0 384 8 2
+// @hydro-local ray_grid_build t1y f64 csg_fast.hydro 2196 0 0 392 8 2
+// @hydro-local ray_grid_build t0z f64 csg_fast.hydro 2197 0 0 400 8 2
+// @hydro-local ray_grid_build t1z f64 csg_fast.hydro 2197 0 0 408 8 2
 // @hydro-local ray_grid_build i0 u32 csg_fast.hydro 2201 1 0 0 4 6
 // @hydro-local ray_grid_build i1 u32 csg_fast.hydro 2202 1 2 0 4 6
-// @hydro-local ray_grid_build i2 u32 csg_fast.hydro 2203 0 0 432 4 2
-// @hydro-local ray_grid_build x0 f64 csg_fast.hydro 2204 0 0 440 8 2
-// @hydro-local ray_grid_build y0 f64 csg_fast.hydro 2204 0 0 448 8 2
-// @hydro-local ray_grid_build z0 f64 csg_fast.hydro 2204 0 0 456 8 2
-// @hydro-local ray_grid_build x1 f64 csg_fast.hydro 2205 0 0 464 8 2
-// @hydro-local ray_grid_build y1 f64 csg_fast.hydro 2205 0 0 472 8 2
-// @hydro-local ray_grid_build z1 f64 csg_fast.hydro 2205 0 0 480 8 2
-// @hydro-local ray_grid_build x2 f64 csg_fast.hydro 2206 0 0 488 8 2
-// @hydro-local ray_grid_build y2 f64 csg_fast.hydro 2206 0 0 496 8 2
-// @hydro-local ray_grid_build z2 f64 csg_fast.hydro 2206 0 0 504 8 2
-// @hydro-local ray_grid_build e1y f64 csg_fast.hydro 2207 0 0 512 8 2
-// @hydro-local ray_grid_build e1z f64 csg_fast.hydro 2207 0 0 520 8 2
-// @hydro-local ray_grid_build e2y f64 csg_fast.hydro 2208 0 0 528 8 2
-// @hydro-local ray_grid_build e2z f64 csg_fast.hydro 2208 0 0 536 8 2
-// @hydro-local ray_grid_build det_w f64 csg_fast.hydro 2209 0 0 544 8 2
-// @hydro-local ray_grid_build fy0 f64 csg_fast.hydro 2213 0 0 552 8 2
-// @hydro-local ray_grid_build cy0 i32 csg_fast.hydro 2214 0 0 560 4 2
-// @hydro-local ray_grid_build fy1 f64 csg_fast.hydro 2216 0 0 568 8 2
-// @hydro-local ray_grid_build cy1 i32 csg_fast.hydro 2217 0 0 576 4 2
-// @hydro-local ray_grid_build fz0 f64 csg_fast.hydro 2219 0 0 584 8 2
-// @hydro-local ray_grid_build cz0 i32 csg_fast.hydro 2220 0 0 592 4 2
-// @hydro-local ray_grid_build fz1 f64 csg_fast.hydro 2222 0 0 600 8 2
-// @hydro-local ray_grid_build cz1 i32 csg_fast.hydro 2223 0 0 608 4 2
-// @hydro-local ray_grid_build ridx u32 csg_fast.hydro 2226 0 0 616 4 2
-// @hydro-local ray_grid_build rt *RayTri csg_fast.hydro 2228 1 0 0 8 6
-// @hydro-local ray_grid_build inv_d f64 csg_fast.hydro 2229 0 0 624 8 2
-// @hydro-local ray_grid_build iu f64 csg_fast.hydro 2230 0 0 632 8 2
-// @hydro-local ray_grid_build iv f64 csg_fast.hydro 2231 0 0 640 8 2
-// @hydro-local ray_grid_build ju f64 csg_fast.hydro 2235 0 0 648 8 2
-// @hydro-local ray_grid_build jv f64 csg_fast.hydro 2236 0 0 656 8 2
-// @hydro-local ray_grid_build rcold *RayCold csg_fast.hydro 2241 1 0 0 8 6
-// @hydro-local ray_grid_build ny_c i32 csg_fast.hydro 2245 0 0 664 4 2
-// @hydro-local ray_grid_build nz_c i32 csg_fast.hydro 2246 0 0 672 4 2
-// @hydro-local ray_grid_build need usize csg_fast.hydro 2247 1 2 0 8 6
+// @hydro-local ray_grid_build i2 u32 csg_fast.hydro 2203 1 3 0 4 6
+// @hydro-local ray_grid_build x0 f64 csg_fast.hydro 2204 0 0 416 8 2
+// @hydro-local ray_grid_build y0 f64 csg_fast.hydro 2204 0 0 424 8 2
+// @hydro-local ray_grid_build z0 f64 csg_fast.hydro 2204 0 0 432 8 2
+// @hydro-local ray_grid_build x1 f64 csg_fast.hydro 2205 0 0 440 8 2
+// @hydro-local ray_grid_build y1 f64 csg_fast.hydro 2205 0 0 448 8 2
+// @hydro-local ray_grid_build z1 f64 csg_fast.hydro 2205 0 0 456 8 2
+// @hydro-local ray_grid_build x2 f64 csg_fast.hydro 2206 0 0 464 8 2
+// @hydro-local ray_grid_build y2 f64 csg_fast.hydro 2206 0 0 472 8 2
+// @hydro-local ray_grid_build z2 f64 csg_fast.hydro 2206 0 0 480 8 2
+// @hydro-local ray_grid_build e1y f64 csg_fast.hydro 2207 0 0 488 8 2
+// @hydro-local ray_grid_build e1z f64 csg_fast.hydro 2207 0 0 496 8 2
+// @hydro-local ray_grid_build e2y f64 csg_fast.hydro 2208 0 0 504 8 2
+// @hydro-local ray_grid_build e2z f64 csg_fast.hydro 2208 0 0 512 8 2
+// @hydro-local ray_grid_build det_w f64 csg_fast.hydro 2209 0 0 520 8 2
+// @hydro-local ray_grid_build fy0 f64 csg_fast.hydro 2213 0 0 528 8 2
+// @hydro-local ray_grid_build cy0 i32 csg_fast.hydro 2214 1 2 0 4 6
+// @hydro-local ray_grid_build fy1 f64 csg_fast.hydro 2216 0 0 536 8 2
+// @hydro-local ray_grid_build cy1 i32 csg_fast.hydro 2217 1 0 0 4 6
+// @hydro-local ray_grid_build fz0 f64 csg_fast.hydro 2219 0 0 544 8 2
+// @hydro-local ray_grid_build cz0 i32 csg_fast.hydro 2220 1 3 0 4 6
+// @hydro-local ray_grid_build fz1 f64 csg_fast.hydro 2222 0 0 552 8 2
+// @hydro-local ray_grid_build cz1 i32 csg_fast.hydro 2223 0 0 560 4 2
+// @hydro-local ray_grid_build ridx u32 csg_fast.hydro 2226 0 0 568 4 2
+// @hydro-local ray_grid_build rt *RayTri csg_fast.hydro 2228 0 0 576 8 2
+// @hydro-local ray_grid_build inv_d f64 csg_fast.hydro 2229 0 0 584 8 2
+// @hydro-local ray_grid_build iu f64 csg_fast.hydro 2230 0 0 592 8 2
+// @hydro-local ray_grid_build iv f64 csg_fast.hydro 2231 0 0 600 8 2
+// @hydro-local ray_grid_build ju f64 csg_fast.hydro 2235 0 0 608 8 2
+// @hydro-local ray_grid_build jv f64 csg_fast.hydro 2236 0 0 616 8 2
+// @hydro-local ray_grid_build rcold *RayCold csg_fast.hydro 2241 0 0 624 8 2
+// @hydro-local ray_grid_build ny_c i32 csg_fast.hydro 2245 0 0 632 4 2
+// @hydro-local ray_grid_build nz_c i32 csg_fast.hydro 2246 0 0 640 4 2
+// @hydro-local ray_grid_build need usize csg_fast.hydro 2247 0 0 648 8 2
 // @hydro-local ray_grid_build new_cap usize csg_fast.hydro 2250 1 0 0 8 6
-// @hydro-local ray_grid_build nb *u8 csg_fast.hydro 2256 1 2 0 8 6
-// @hydro-local ray_grid_build ne *RayEntry csg_fast.hydro 2258 1 2 0 8 6
+// @hydro-local ray_grid_build nb *u8 csg_fast.hydro 2256 0 0 656 8 2
+// @hydro-local ray_grid_build ne *RayEntry csg_fast.hydro 2258 0 0 664 8 2
 // @hydro-local ray_grid_build cid_cur usize csg_fast.hydro 2266 1 0 0 8 6
-// @hydro-local ray_grid_build iz_i i32 csg_fast.hydro 2267 0 0 680 4 2
-// @hydro-local ray_grid_build iy_i i32 csg_fast.hydro 2269 0 0 688 4 2
-// @hydro-local ray_grid_build ent *RayEntry csg_fast.hydro 2271 1 2 0 8 6
+// @hydro-local ray_grid_build iz_i i32 csg_fast.hydro 2267 0 0 672 4 2
+// @hydro-local ray_grid_build iy_i i32 csg_fast.hydro 2269 1 2 0 4 6
+// @hydro-local ray_grid_build ent *RayEntry csg_fast.hydro 2271 1 3 0 8 6
 // @loc csg_fast.hydro:2090
 align 4
 ray_grid_build:
@@ -17674,19 +17625,20 @@ ray_grid_build:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l43: u64, l44: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l90: u64, l91: u64, l92: u64, l93: u64, l94: u64, l96: u64, l97: u64, l103: u64, l104: u64), align 16
-			r_s4 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l36: u64, l38: u64, l40: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l82: u64, l84: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l100: u64, l101: u64, l103: u64), align 16
+			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
-			r_s1 := a2
+			mem64[stack + frame.l2] = a2
 			r_s0 := a3
 			// @loc csg_fast.hydro:2091
-			t0 := r_s4
+			t0 = mem64[stack + frame.l0]
 			a0 := t0
 			a1 = 72
 			invoke smem.zero
 			t0 := r0
 			// @loc csg_fast.hydro:2092
-			t0 = mem32[r_s1 + 148]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem32[t0 + 148]
 			mem64[stack + frame.l4] = t0
 			// @loc csg_fast.hydro:2093
 			if t0 == 0 then
@@ -17814,22 +17766,28 @@ ray_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2101
-			t0 = mem64[r_s1 + 96]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 96]
 			mem64[stack + frame.l10] = t0
 			// @loc csg_fast.hydro:2102
-			t0 = mem64[r_s1 + 104]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 104]
 			mem64[stack + frame.l11] = t0
 			// @loc csg_fast.hydro:2103
-			t0 = mem64[r_s1 + 112]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 112]
 			mem64[stack + frame.l12] = t0
 			// @loc csg_fast.hydro:2104
-			t0 = mem64[r_s1 + 120]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 120]
 			mem64[stack + frame.l13] = t0
 			// @loc csg_fast.hydro:2105
-			t0 = mem64[r_s1 + 128]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 128]
 			mem64[stack + frame.l14] = t0
 			// @loc csg_fast.hydro:2106
-			t0 = mem64[r_s1 + 136]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 136]
 			mem64[stack + frame.l15] = t0
 			// @loc csg_fast.hydro:2108
 			t0 = 0
@@ -17985,7 +17943,10 @@ ray_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2121
-			t0 := r_s1
+			t0 = mem64[stack + frame.l0]
+			t0 += 40
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l2]
 			t0 += 160
 			t0 = mem64[t0 + 8]
 			if_arch aarch64
@@ -18009,9 +17970,13 @@ ray_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 40] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2122
-			t0 := r_s1
+			t0 = mem64[stack + frame.l0]
+			t0 += 48
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l2]
 			t0 += 160
 			t0 = mem64[t0 + 16]
 			if_arch aarch64
@@ -18035,9 +18000,10 @@ ray_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 48] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2123
-			t0 := r_s1
+			t0 = mem64[stack + frame.l2]
 			t0 += 160
 			t0 = mem64[t0 + 32]
 			if_arch aarch64
@@ -18056,11 +18022,27 @@ ray_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 40]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 40]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -18074,7 +18056,7 @@ ray_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2124
-			t0 := r_s1
+			t0 = mem64[stack + frame.l2]
 			t0 += 160
 			t0 = mem64[t0 + 40]
 			if_arch aarch64
@@ -18093,11 +18075,27 @@ ray_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 48]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -18422,12 +18420,21 @@ ray_grid_build:
 			.L333:
 			mem64[stack + frame.l24] = t0
 			// @loc csg_fast.hydro:2132
+			t0 = mem64[stack + frame.l0]
+			t0 += 32
+			t1 := t0
 			t0 = mem64[stack + frame.l23]
-			mem32[r_s4 + 32] = t0
+			mem32[t1] = t0
 			// @loc csg_fast.hydro:2133
+			t0 = mem64[stack + frame.l0]
+			t0 += 36
+			t1 := t0
 			t0 = mem64[stack + frame.l24]
-			mem32[r_s4 + 36] = t0
+			mem32[t1] = t0
 			// @loc csg_fast.hydro:2134
+			t0 = mem64[stack + frame.l0]
+			t0 += 56
+			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l23]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -18441,7 +18448,7 @@ ray_grid_build:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
@@ -18481,7 +18488,7 @@ ray_grid_build:
 			elseif_arch x86
 				movsd xmm1, xmm0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -18497,8 +18504,12 @@ ray_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 56] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2135
+			t0 = mem64[stack + frame.l0]
+			t0 += 64
+			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l24]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -18512,7 +18523,7 @@ ray_grid_build:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
@@ -18552,7 +18563,7 @@ ray_grid_build:
 			elseif_arch x86
 				movsd xmm1, xmm0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -18568,7 +18579,8 @@ ray_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 64] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2137
 			t0 = mem64[stack + frame.l23]
 			mem64[stack + frame.e0] = t0
@@ -18576,31 +18588,32 @@ ray_grid_build:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
-			r_s3 := t0
+			mem64[stack + frame.l25] = t0
 			// @loc csg_fast.hydro:2140
-			r_s2 = 0
+			t0 = 0
+			mem64[stack + frame.l26] = t0
 			// @loc csg_fast.hydro:2141
 			t0 = 0
-			r_s0 := t0
+			r_s4 := t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
 			.L338:
 			t1 = mem64[stack + frame.e0]
-			if r_s0 >=u t1 then
+			if r_s4 >=u t1 then
 				goto .L340
 			end
 			// @loc csg_fast.hydro:2142
 			t1 = mem64[stack + frame.l15]
-			t0 = mem8[t1 + r_s0]
+			t0 = mem8[t1 + r_s4]
 			if t0 == 0 then
 				goto .L339
 			end
 			// @loc csg_fast.hydro:2143
 			t1 = mem64[stack + frame.l12]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s0, lsl #3]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s0 * 8]
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l5
 			if_arch aarch64
@@ -18620,9 +18633,9 @@ ray_grid_build:
 			// @loc csg_fast.hydro:2144
 			t1 = mem64[stack + frame.l10]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s0, lsl #3]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s0 * 8]
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l28
 			if_arch aarch64
@@ -18632,9 +18645,9 @@ ray_grid_build:
 			end
 			t1 = mem64[stack + frame.l13]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s0, lsl #3]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s0 * 8]
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l29
 			if_arch aarch64
@@ -18645,9 +18658,9 @@ ray_grid_build:
 			// @loc csg_fast.hydro:2145
 			t1 = mem64[stack + frame.l11]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s0, lsl #3]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s0 * 8]
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l30
 			if_arch aarch64
@@ -18657,9 +18670,9 @@ ray_grid_build:
 			end
 			t1 = mem64[stack + frame.l14]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s0, lsl #3]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s0 * 8]
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l31
 			if_arch aarch64
@@ -18769,27 +18782,49 @@ ray_grid_build:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 40]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 40]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 56]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 56]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l32
 			if_arch aarch64
@@ -18807,7 +18842,8 @@ ray_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l33] = t0
+			r_s0 := t0
+			t0 := r_s0
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -18833,24 +18869,19 @@ ray_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L346
 			end
-			t0 = mem64[stack + frame.l33]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l33] = t0
+			r_s0 -= 1
+			r_s0 = sext32(r_s0)
 			.L346:
 			// @loc csg_fast.hydro:2150
-			t0 = mem64[stack + frame.l33]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l33] = t0
+			if r_s0 <s 0 then
+				r_s0 = 0
 			else
-				t0 = mem64[stack + frame.l33]
-				t1 = mem64[stack + frame.l23]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l23]
+				if r_s0 >=s t0 then
 					t0 = mem64[stack + frame.l23]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l33] = t0
+					r_s0 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2151
@@ -18871,27 +18902,49 @@ ray_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 40]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 40]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 56]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 56]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l34
 			if_arch aarch64
@@ -18909,7 +18962,8 @@ ray_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l35] = t0
+			r_s1 := t0
+			t0 := r_s1
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -18935,24 +18989,19 @@ ray_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L347
 			end
-			t0 = mem64[stack + frame.l35]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l35] = t0
+			r_s1 -= 1
+			r_s1 = sext32(r_s1)
 			.L347:
 			// @loc csg_fast.hydro:2153
-			t0 = mem64[stack + frame.l35]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l35] = t0
+			if r_s1 <s 0 then
+				r_s1 = 0
 			else
-				t0 = mem64[stack + frame.l35]
-				t1 = mem64[stack + frame.l23]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l23]
+				if r_s1 >=s t0 then
 					t0 = mem64[stack + frame.l23]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l35] = t0
+					r_s1 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2154
@@ -18973,27 +19022,49 @@ ray_grid_build:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 48]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 64]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 64]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l36
 			if_arch aarch64
@@ -19011,7 +19082,8 @@ ray_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l37] = t0
+			r_s2 := t0
+			t0 := r_s2
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -19037,24 +19109,19 @@ ray_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L348
 			end
-			t0 = mem64[stack + frame.l37]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l37] = t0
+			r_s2 -= 1
+			r_s2 = sext32(r_s2)
 			.L348:
 			// @loc csg_fast.hydro:2156
-			t0 = mem64[stack + frame.l37]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l37] = t0
+			if r_s2 <s 0 then
+				r_s2 = 0
 			else
-				t0 = mem64[stack + frame.l37]
-				t1 = mem64[stack + frame.l24]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l24]
+				if r_s2 >=s t0 then
 					t0 = mem64[stack + frame.l24]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l37] = t0
+					r_s2 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2157
@@ -19075,27 +19142,49 @@ ray_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 48]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 64]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 64]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l38
 			if_arch aarch64
@@ -19113,7 +19202,8 @@ ray_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l39] = t0
+			r_s3 := t0
+			t0 := r_s3
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -19139,57 +19229,53 @@ ray_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L349
 			end
-			t0 = mem64[stack + frame.l39]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l39] = t0
+			r_s3 -= 1
+			r_s3 = sext32(r_s3)
 			.L349:
 			// @loc csg_fast.hydro:2159
-			t0 = mem64[stack + frame.l39]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l39] = t0
+			if r_s3 <s 0 then
+				r_s3 = 0
 			else
-				t0 = mem64[stack + frame.l39]
-				t1 = mem64[stack + frame.l24]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l24]
+				if r_s3 >=s t0 then
 					t0 = mem64[stack + frame.l24]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l39] = t0
+					r_s3 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2160
-			t0 = mem64[stack + frame.l35]
-			t1 = mem64[stack + frame.l33]
-			t0 -= t1
+			t0 := r_s1
+			t0 -= r_s0
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
 			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.l39]
-			t1 = mem64[stack + frame.l37]
-			t0 -= t1
+			t0 := r_s3
+			t0 -= r_s2
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 *= t1
-			r_s2 += t0
+			t1 := t0
+			t0 = mem64[stack + frame.l26]
+			t0 += t1
+			mem64[stack + frame.l26] = t0
 			// @loc csg_fast.hydro:2161
-			movi @t0, 1073741823
-			if r_s2 >u t0 then
+			movi @t1, 1073741823
+			if t0 >u t1 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L318
 			end
 			.L339:
-			r_s0:32 += 1
+			r_s4:32 += 1
 			goto .L338
 			.L340:
 			// @loc csg_fast.hydro:2163
-			t0 := r_s2
+			t0 = mem64[stack + frame.l26]
 			mem64[stack + frame.l40] = t0
 			// @loc csg_fast.hydro:2164
 			if t0 <u 32 then
@@ -19198,7 +19284,7 @@ ray_grid_build:
 			end
 			// @loc csg_fast.hydro:2166
 			a0 = mem64[stack + frame.l1]
-			t0 := r_s3
+			t0 = mem64[stack + frame.l25]
 			t0 <<= 2
 			a1 := t0
 			invoke arena_alloc_zero
@@ -19218,9 +19304,9 @@ ray_grid_build:
 			a1 := t0
 			invoke arena_alloc
 			t0 := r0
-			r_s2 := t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:2169
-			t0 := r_s2
+			t0 := r_s1
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -19235,8 +19321,9 @@ ray_grid_build:
 			a1 := t0
 			invoke arena_alloc
 			t0 := r0
-			mem64[stack + frame.l43] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:2171
+			t0 := r_s2
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -19250,8 +19337,9 @@ ray_grid_build:
 			a1 := t0
 			invoke arena_alloc
 			t0 := r0
-			mem64[stack + frame.l44] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:2173
+			t0 := r_s3
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -19259,12 +19347,12 @@ ray_grid_build:
 			end
 			// @loc csg_fast.hydro:2175
 			t0 := r_s0
-			r_s3 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:2176
-			t0 := r_s2
+			t0 := r_s1
 			mem64[stack + frame.l46] = t0
 			// @loc csg_fast.hydro:2177
-			t0 = mem64[stack + frame.l43]
+			t0 := r_s2
 			t0 += 63
 			mem64[stack + frame.e0] = t0
 			t0 = 63
@@ -19274,37 +19362,54 @@ ray_grid_build:
 			t0 &= t1
 			mem64[stack + frame.l47] = t0
 			// @loc csg_fast.hydro:2178
-			t0 = mem64[stack + frame.l44]
+			t0 := r_s3
 			mem64[stack + frame.l48] = t0
 			// @loc csg_fast.hydro:2179
-			t0 := r_s3
-			mem64[r_s4] = t0
+			t0 = mem64[stack + frame.l0]
+			t1 := t0
+			t0 := r_s4
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2180
+			t0 = mem64[stack + frame.l0]
+			t0 += 8
+			t1 := t0
 			t0 = mem64[stack + frame.l46]
-			mem64[r_s4 + 8] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2181
+			t0 = mem64[stack + frame.l0]
+			t0 += 16
+			t1 := t0
 			t0 = mem64[stack + frame.l47]
-			mem64[r_s4 + 16] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2182
+			t0 = mem64[stack + frame.l0]
+			t0 += 24
+			t1 := t0
 			t0 = mem64[stack + frame.l48]
-			mem64[r_s4 + 24] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2184
-			t0 = mem64[r_s1]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0]
 			mem64[stack + frame.l49] = t0
 			// @loc csg_fast.hydro:2185
-			t0 = mem64[r_s1 + 8]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l50] = t0
 			// @loc csg_fast.hydro:2186
-			t0 = mem64[r_s1 + 16]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l51] = t0
 			// @loc csg_fast.hydro:2187
-			t0 = mem64[r_s1 + 24]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 24]
 			mem64[stack + frame.l52] = t0
 			// @loc csg_fast.hydro:2188
-			t0 = mem64[r_s1 + 32]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 32]
 			mem64[stack + frame.l53] = t0
 			// @loc csg_fast.hydro:2189
-			t0 = mem64[r_s1 + 40]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem64[t0 + 40]
 			mem64[stack + frame.l54] = t0
 			// @loc csg_fast.hydro:2190
 			r_s1 = 0
@@ -19516,7 +19621,7 @@ ray_grid_build:
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l54]
 			t0 = mem32[t1 + t0 * 4]
-			mem64[stack + frame.l65] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:2204
 			t1 = mem64[stack + frame.l49]
 			if_arch aarch64
@@ -19592,13 +19697,11 @@ ray_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2206
-			t0 = mem64[stack + frame.l65]
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.l49]
 			if_arch aarch64
-				ldr d0, [@t1, @t0, lsl #3]
+				ldr d0, [@t1, @r_s3, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @t0 * 8]
+				movsd xmm0, [@t1 + @r_s3 * 8]
 			end
 			addr_stack @t1, frame.l72
 			if_arch aarch64
@@ -19606,13 +19709,11 @@ ray_grid_build:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			t0 = mem64[stack + frame.l65]
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.l50]
 			if_arch aarch64
-				ldr d0, [@t1, @t0, lsl #3]
+				ldr d0, [@t1, @r_s3, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @t0 * 8]
+				movsd xmm0, [@t1 + @r_s3 * 8]
 			end
 			addr_stack @t1, frame.l73
 			if_arch aarch64
@@ -19620,13 +19721,11 @@ ray_grid_build:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			t0 = mem64[stack + frame.l65]
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.l51]
 			if_arch aarch64
-				ldr d0, [@t1, @t0, lsl #3]
+				ldr d0, [@t1, @r_s3, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @t0 * 8]
+				movsd xmm0, [@t1 + @r_s3 * 8]
 			end
 			addr_stack @t1, frame.l74
 			if_arch aarch64
@@ -19872,27 +19971,49 @@ ray_grid_build:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 40]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 40]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 56]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 56]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l80
 			if_arch aarch64
@@ -19910,7 +20031,8 @@ ray_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l81] = t0
+			r_s2 := t0
+			t0 := r_s2
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -19936,24 +20058,19 @@ ray_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L359
 			end
-			t0 = mem64[stack + frame.l81]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l81] = t0
+			r_s2 -= 1
+			r_s2 = sext32(r_s2)
 			.L359:
 			// @loc csg_fast.hydro:2215
-			t0 = mem64[stack + frame.l81]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l81] = t0
+			if r_s2 <s 0 then
+				r_s2 = 0
 			else
-				t0 = mem64[stack + frame.l81]
-				t1 = mem64[stack + frame.l23]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l23]
+				if r_s2 >=s t0 then
 					t0 = mem64[stack + frame.l23]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l81] = t0
+					r_s2 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2216
@@ -19974,27 +20091,49 @@ ray_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 40]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 40]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 56]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 56]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l82
 			if_arch aarch64
@@ -20012,7 +20151,8 @@ ray_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l83] = t0
+			r_s0 := t0
+			t0 := r_s0
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -20038,24 +20178,19 @@ ray_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L360
 			end
-			t0 = mem64[stack + frame.l83]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l83] = t0
+			r_s0 -= 1
+			r_s0 = sext32(r_s0)
 			.L360:
 			// @loc csg_fast.hydro:2218
-			t0 = mem64[stack + frame.l83]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l83] = t0
+			if r_s0 <s 0 then
+				r_s0 = 0
 			else
-				t0 = mem64[stack + frame.l83]
-				t1 = mem64[stack + frame.l23]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l23]
+				if r_s0 >=s t0 then
 					t0 = mem64[stack + frame.l23]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l83] = t0
+					r_s0 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2219
@@ -20076,27 +20211,49 @@ ray_grid_build:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 48]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 64]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 64]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l84
 			if_arch aarch64
@@ -20114,7 +20271,8 @@ ray_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l85] = t0
+			r_s3 := t0
+			t0 := r_s3
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -20140,24 +20298,19 @@ ray_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L361
 			end
-			t0 = mem64[stack + frame.l85]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l85] = t0
+			r_s3 -= 1
+			r_s3 = sext32(r_s3)
 			.L361:
 			// @loc csg_fast.hydro:2221
-			t0 = mem64[stack + frame.l85]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l85] = t0
+			if r_s3 <s 0 then
+				r_s3 = 0
 			else
-				t0 = mem64[stack + frame.l85]
-				t1 = mem64[stack + frame.l24]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l24]
+				if r_s3 >=s t0 then
 					t0 = mem64[stack + frame.l24]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l85] = t0
+					r_s3 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2222
@@ -20178,27 +20331,49 @@ ray_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 48]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 64]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 64]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l86
 			if_arch aarch64
@@ -20279,7 +20454,7 @@ ray_grid_build:
 			t0 *= t1
 			t1 = mem64[stack + frame.l47]
 			t0 += t1
-			r_s0 := t0
+			mem64[stack + frame.l89] = t0
 			// @loc csg_fast.hydro:2229
 			movi @t0, 4607182418800017408
 			if_arch aarch64
@@ -20360,12 +20535,20 @@ ray_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2232
+			t0 = mem64[stack + frame.l89]
+			t1 := t0
 			t0 = mem64[stack + frame.l91]
-			mem64[r_s0] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2233
+			t0 = mem64[stack + frame.l89]
+			t0 += 8
+			t1 := t0
 			t0 = mem64[stack + frame.l92]
-			mem64[r_s0 + 8] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2234
+			t0 = mem64[stack + frame.l89]
+			t0 += 16
+			mem64[stack + frame.e1] = t0
 			addr_stack @t1, frame.l68
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -20436,7 +20619,8 @@ ray_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s0 + 16] = t0
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2235
 			addr_stack @t1, frame.l76
 			if_arch aarch64
@@ -20493,12 +20677,21 @@ ray_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2237
+			t0 = mem64[stack + frame.l89]
+			t0 += 24
+			t1 := t0
 			t0 = mem64[stack + frame.l93]
-			mem64[r_s0 + 24] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2238
+			t0 = mem64[stack + frame.l89]
+			t0 += 32
+			t1 := t0
 			t0 = mem64[stack + frame.l94]
-			mem64[r_s0 + 32] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2239
+			t0 = mem64[stack + frame.l89]
+			t0 += 40
+			mem64[stack + frame.e1] = t0
 			addr_stack @t1, frame.l76
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -20569,23 +20762,32 @@ ray_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s0 + 40] = t0
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2240
+			t0 = mem64[stack + frame.l89]
+			t0 += 48
+			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l58]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l12]
 			t0 = mem64[t1 + t0 * 8]
-			mem64[r_s0 + 48] = t0
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2241
 			t0 = mem64[stack + frame.l88]
 			t1 = 24
 			t0 *= t1
 			t1 = mem64[stack + frame.l48]
 			t0 += t1
-			r_s0 := t0
+			mem64[stack + frame.l95] = t0
 			// @loc csg_fast.hydro:2242
+			t1 := t0
 			t0 = mem64[stack + frame.l66]
-			mem64[r_s0] = t0
+			mem64[t1] = t0
+			t0 = mem64[stack + frame.l95]
+			t0 += 8
+			mem64[stack + frame.e1] = t0
 			addr_stack @t1, frame.l69
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -20608,7 +20810,11 @@ ray_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s0 + 8] = t0
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
+			t0 = mem64[stack + frame.l95]
+			t0 += 16
+			mem64[stack + frame.e1] = t0
 			addr_stack @t1, frame.l72
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -20631,23 +20837,22 @@ ray_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s0 + 16] = t0
+			t1 = mem64[stack + frame.e1]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:2243
 			t0 = mem64[stack + frame.l56]
 			t0:32 += 1
 			mem64[stack + frame.l56] = t0
 			// @loc csg_fast.hydro:2245
-			t0 = mem64[stack + frame.l83]
-			t1 = mem64[stack + frame.l81]
-			t0 -= t1
+			t0 := r_s0
+			t0 -= r_s2
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
 			mem64[stack + frame.l96] = t0
 			// @loc csg_fast.hydro:2246
 			t0 = mem64[stack + frame.l87]
-			t1 = mem64[stack + frame.l85]
-			t0 -= t1
+			t0 -= r_s3
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
@@ -20659,10 +20864,11 @@ ray_grid_build:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 *= t1
-			r_s2 := t0
+			mem64[stack + frame.l98] = t0
 			// @loc csg_fast.hydro:2248
 			t0 := r_s1
-			t0 += r_s2
+			t1 = mem64[stack + frame.l98]
+			t0 += t1
 			movi @t1, 2147483646
 			if t0 >u t1 then
 				movi @t0, 18446744073709551615
@@ -20671,7 +20877,8 @@ ray_grid_build:
 			end
 			// @loc csg_fast.hydro:2249
 			t0 := r_s1
-			t0 += r_s2
+			t1 = mem64[stack + frame.l98]
+			t0 += t1
 			t1 = mem64[stack + frame.l40]
 			if t0 >u t1 then
 				// @loc csg_fast.hydro:2250
@@ -20681,7 +20888,8 @@ ray_grid_build:
 				// @loc csg_fast.hydro:2251
 				.L363:
 				t0 := r_s1
-				t0 += r_s2
+				t1 = mem64[stack + frame.l98]
+				t0 += t1
 				if r_s0 >=u t0 then
 					goto .L364
 				end
@@ -20710,21 +20918,20 @@ ray_grid_build:
 				a1 := t0
 				invoke arena_alloc
 				t0 := r0
-				r_s2 := t0
+				mem64[stack + frame.l100] = t0
 				// @loc csg_fast.hydro:2257
-				t0 := r_s2
 				if t0 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L318
 				end
 				// @loc csg_fast.hydro:2258
-				t0 := r_s2
-				r_s2 := t0
+				t0 = mem64[stack + frame.l100]
+				mem64[stack + frame.l101] = t0
 				// @loc csg_fast.hydro:2259
 				if r_s1 >u 0 then
 					// @loc csg_fast.hydro:2260
-					t0 := r_s2
+					t0 = mem64[stack + frame.l101]
 					a0 := t0
 					t0 = mem64[stack + frame.l46]
 					a1 := t0
@@ -20738,18 +20945,21 @@ ray_grid_build:
 				t0 := r_s0
 				mem64[stack + frame.l40] = t0
 				// @loc csg_fast.hydro:2263
-				t0 := r_s2
+				t0 = mem64[stack + frame.l101]
 				mem64[stack + frame.l46] = t0
 				// @loc csg_fast.hydro:2264
-				mem64[r_s4 + 8] = t0
+				t0 = mem64[stack + frame.l0]
+				t0 += 8
+				t1 := t0
+				t0 = mem64[stack + frame.l46]
+				mem64[t1] = t0
 			end
 			// @loc csg_fast.hydro:2266
-			t0 = mem64[stack + frame.l85]
+			t0 := r_s3
 			t1 = mem64[stack + frame.l57]
 			t0 *= t1
 			t0 = sext32(t0)
-			t1 = mem64[stack + frame.l81]
-			t0 += t1
+			t0 += r_s2
 			t0 = sext32(t0)
 			r_s0 := t0
 			// @loc csg_fast.hydro:2267
@@ -20763,13 +20973,11 @@ ray_grid_build:
 				goto .L366
 			end
 			// @loc csg_fast.hydro:2269
-			t0 = 0
-			mem64[stack + frame.l104] = t0
+			r_s2 = 0
 			// @loc csg_fast.hydro:2270
 			.L367:
-			t0 = mem64[stack + frame.l104]
-			t1 = mem64[stack + frame.l96]
-			if t0 >=s t1 then
+			t0 = mem64[stack + frame.l96]
+			if r_s2 >=s t0 then
 				goto .L368
 			end
 			// @loc csg_fast.hydro:2271
@@ -20777,27 +20985,24 @@ ray_grid_build:
 			t0 <<= 3
 			t1 = mem64[stack + frame.l46]
 			t0 += t1
-			r_s2 := t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:2272
 			t0 = mem64[stack + frame.l88]
-			mem32[r_s2] = t0
+			mem32[r_s3] = t0
 			// @loc csg_fast.hydro:2273
-			t0 = mem32[r_s3 + r_s0 * 4]
-			mem32[r_s2 + 4] = t0
+			t0 = mem32[r_s4 + r_s0 * 4]
+			mem32[r_s3 + 4] = t0
 			// @loc csg_fast.hydro:2274
 			t0 := r_s1
 			t0 += 1
-			t0:32 := t0:32
-			mem32[r_s3 + r_s0 * 4] = t0
+			mem32[r_s4 + r_s0 * 4] = t0
 			// @loc csg_fast.hydro:2275
 			r_s1 += 1
 			// @loc csg_fast.hydro:2276
 			r_s0 += 1
 			// @loc csg_fast.hydro:2277
-			t0 = mem64[stack + frame.l104]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l104] = t0
+			r_s2 += 1
+			r_s2 = sext32(r_s2)
 			goto .L367
 			.L368:
 			// @loc csg_fast.hydro:2279
@@ -22199,12 +22404,12 @@ ray_2d_x_brute:
 // @hydro-local ray_2d_x pz f64 csg_fast.hydro 2339 0 0 16 8 3
 // @hydro-local ray_2d_x nm const*NormMesh csg_fast.hydro 2339 0 0 24 8 3
 // @hydro-local ray_2d_x rg const*RayGrid csg_fast.hydro 2339 1 0 0 8 7
-// @hydro-local ray_2d_x ny i32 csg_fast.hydro 2340 0 0 32 4 2
-// @hydro-local ray_2d_x nz i32 csg_fast.hydro 2341 0 0 40 4 2
-// @hydro-local ray_2d_x fy f64 csg_fast.hydro 2342 0 0 48 8 2
-// @hydro-local ray_2d_x cy i32 csg_fast.hydro 2343 0 0 56 4 2
-// @hydro-local ray_2d_x fz f64 csg_fast.hydro 2346 0 0 64 8 2
-// @hydro-local ray_2d_x cz i32 csg_fast.hydro 2347 0 0 72 4 2
+// @hydro-local ray_2d_x ny i32 csg_fast.hydro 2340 2 1 0 4 6
+// @hydro-local ray_2d_x nz i32 csg_fast.hydro 2341 2 0 0 4 6
+// @hydro-local ray_2d_x fy f64 csg_fast.hydro 2342 0 0 32 8 2
+// @hydro-local ray_2d_x cy i32 csg_fast.hydro 2343 2 3 0 4 6
+// @hydro-local ray_2d_x fz f64 csg_fast.hydro 2346 0 0 40 8 2
+// @hydro-local ray_2d_x cz i32 csg_fast.hydro 2347 2 2 0 4 6
 // @hydro-local ray_2d_x cid usize csg_fast.hydro 2350 2 3 0 8 6
 // @hydro-local ray_2d_x cur u32 csg_fast.hydro 2352 2 2 0 4 6
 // @hydro-local ray_2d_x entries const*RayEntry csg_fast.hydro 2353 1 1 0 8 6
@@ -22219,7 +22424,7 @@ ray_2d_x_brute:
 // @hydro-local ray_2d_x u f64 csg_fast.hydro 2367 3 2 0 8 6
 // @hydro-local ray_2d_x v f64 csg_fast.hydro 2369 3 3 0 8 6
 // @hydro-local ray_2d_x cld const*RayCold csg_fast.hydro 2371 2 3 0 8 6
-// @hydro-local ray_2d_x hx f64 csg_fast.hydro 2372 0 0 80 8 2
+// @hydro-local ray_2d_x hx f64 csg_fast.hydro 2372 0 0 48 8 2
 // @hydro-local ray_2d_x t f64 csg_fast.hydro 2373 3 4 0 8 6
 // @loc csg_fast.hydro:2339
 align 4
@@ -22236,7 +22441,7 @@ ray_2d_x:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l25: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l0: u64, l2: u64, l3: u64, l7: u64, l9: u64, l25: u64), align 16
 			r_s0 := t0
 			mem64[stack + frame.l0] = a0
 			if_arch aarch64
@@ -22248,10 +22453,10 @@ ray_2d_x:
 			mem64[stack + frame.l3] = a3
 			// @loc csg_fast.hydro:2340
 			t0 = smem32[r_s0 + 32]
-			mem64[stack + frame.l5] = t0
+			r_s6 := t0
 			// @loc csg_fast.hydro:2341
 			t0 = smem32[r_s0 + 36]
-			mem64[stack + frame.l6] = t0
+			r_s5 := t0
 			// @loc csg_fast.hydro:2342
 			if_arch aarch64
 				fmov d0, d5
@@ -22296,8 +22501,9 @@ ray_2d_x:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l8] = t0
+			r_s8 := t0
 			// @loc csg_fast.hydro:2344
+			t0 := r_s8
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -22323,24 +22529,18 @@ ray_2d_x:
 				ucomisd xmm0, xmm1
 				jbe .L388
 			end
-			t0 = mem64[stack + frame.l8]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l8] = t0
+			r_s8 -= 1
+			r_s8 = sext32(r_s8)
 			.L388:
 			// @loc csg_fast.hydro:2345
-			t0 = mem64[stack + frame.l8]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l8] = t0
+			if r_s8 <s 0 then
+				r_s8 = 0
 			else
-				t0 = mem64[stack + frame.l8]
-				t1 = mem64[stack + frame.l5]
-				if t0 >=s t1 then
-					t0 = mem64[stack + frame.l5]
+				if r_s8 >=s r_s6 then
+					t0 := r_s6
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l8] = t0
+					r_s8 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2346
@@ -22388,8 +22588,9 @@ ray_2d_x:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l10] = t0
+			r_s7 := t0
 			// @loc csg_fast.hydro:2348
+			t0 := r_s7
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -22415,33 +22616,25 @@ ray_2d_x:
 				ucomisd xmm0, xmm1
 				jbe .L389
 			end
-			t0 = mem64[stack + frame.l10]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l10] = t0
+			r_s7 -= 1
+			r_s7 = sext32(r_s7)
 			.L389:
 			// @loc csg_fast.hydro:2349
-			t0 = mem64[stack + frame.l10]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l10] = t0
+			if r_s7 <s 0 then
+				r_s7 = 0
 			else
-				t0 = mem64[stack + frame.l10]
-				t1 = mem64[stack + frame.l6]
-				if t0 >=s t1 then
-					t0 = mem64[stack + frame.l6]
+				if r_s7 >=s r_s5 then
+					t0 := r_s5
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l10] = t0
+					r_s7 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2350
-			t0 = mem64[stack + frame.l10]
-			t1 = mem64[stack + frame.l5]
-			t0 *= t1
+			t0 := r_s7
+			t0 *= r_s6
 			t0 = sext32(t0)
-			t1 = mem64[stack + frame.l8]
-			t0 += t1
+			t0 += r_s8
 			t0 = sext32(t0)
 			r_s8 := t0
 			// @loc csg_fast.hydro:2352
@@ -23226,86 +23419,86 @@ tri_grid_next_stamp:
 // @hydro-local ray_parity_axis pz f64 csg_fast.hydro 2396 0 0 24 8 3
 // @hydro-local ray_parity_axis nm const*NormMesh csg_fast.hydro 2396 1 1 0 8 7
 // @hydro-local ray_parity_axis g *TriGrid csg_fast.hydro 2396 1 0 0 8 7
-// @hydro-local ray_parity_axis axis u32 csg_fast.hydro 2396 1 2 0 4 7
+// @hydro-local ray_parity_axis axis u32 csg_fast.hydro 2396 1 3 0 4 7
 // @hydro-local ray_parity_axis dx f64 csg_fast.hydro 2397 0 0 32 8 2
 // @hydro-local ray_parity_axis dy f64 csg_fast.hydro 2398 0 0 40 8 2
 // @hydro-local ray_parity_axis dz f64 csg_fast.hydro 2399 0 0 48 8 2
 // @hydro-local ray_parity_axis gx i32 csg_fast.hydro 2410 0 0 56 4 2
-// @hydro-local ray_parity_axis gy i32 csg_fast.hydro 2411 0 0 64 4 2
-// @hydro-local ray_parity_axis gz i32 csg_fast.hydro 2412 0 0 72 4 2
-// @hydro-local ray_parity_axis gxy i32 csg_fast.hydro 2413 0 0 80 4 2
-// @hydro-local ray_parity_axis fx0 f64 csg_fast.hydro 2415 0 0 88 8 2
-// @hydro-local ray_parity_axis cx0 i32 csg_fast.hydro 2416 0 0 96 4 2
-// @hydro-local ray_parity_axis fx1 f64 csg_fast.hydro 2418 0 0 104 8 2
-// @hydro-local ray_parity_axis cx1 i32 csg_fast.hydro 2419 0 0 112 4 2
-// @hydro-local ray_parity_axis fy0 f64 csg_fast.hydro 2422 0 0 120 8 2
-// @hydro-local ray_parity_axis cy0 i32 csg_fast.hydro 2423 0 0 128 4 2
-// @hydro-local ray_parity_axis fy1 f64 csg_fast.hydro 2425 0 0 136 8 2
-// @hydro-local ray_parity_axis cy1 i32 csg_fast.hydro 2426 0 0 144 4 2
-// @hydro-local ray_parity_axis fz0 f64 csg_fast.hydro 2429 0 0 152 8 2
-// @hydro-local ray_parity_axis cz0 i32 csg_fast.hydro 2430 0 0 160 4 2
-// @hydro-local ray_parity_axis fz1 f64 csg_fast.hydro 2432 0 0 168 8 2
-// @hydro-local ray_parity_axis cz1 i32 csg_fast.hydro 2433 0 0 176 4 2
-// @hydro-local ray_parity_axis stamp u32 csg_fast.hydro 2449 0 0 184 4 2
-// @hydro-local ray_parity_axis seen *u32 csg_fast.hydro 2450 0 0 192 8 2
-// @hydro-local ray_parity_axis cell_head const*u32 csg_fast.hydro 2451 0 0 200 8 2
-// @hydro-local ray_parity_axis entry_tri const*u32 csg_fast.hydro 2452 0 0 208 8 2
-// @hydro-local ray_parity_axis entry_next const*u32 csg_fast.hydro 2453 0 0 216 8 2
-// @hydro-local ray_parity_axis vx const*f64 csg_fast.hydro 2455 1 4 0 8 6
-// @hydro-local ray_parity_axis vy const*f64 csg_fast.hydro 2456 0 0 224 8 2
-// @hydro-local ray_parity_axis vz const*f64 csg_fast.hydro 2457 0 0 232 8 2
-// @hydro-local ray_parity_axis t0 const*u32 csg_fast.hydro 2458 0 0 240 8 2
-// @hydro-local ray_parity_axis t1 const*u32 csg_fast.hydro 2459 0 0 248 8 2
-// @hydro-local ray_parity_axis t2 const*u32 csg_fast.hydro 2460 0 0 256 8 2
-// @hydro-local ray_parity_axis tmin_x const*f64 csg_fast.hydro 2461 0 0 264 8 2
-// @hydro-local ray_parity_axis tmin_y const*f64 csg_fast.hydro 2462 0 0 272 8 2
-// @hydro-local ray_parity_axis tmin_z const*f64 csg_fast.hydro 2463 0 0 280 8 2
+// @hydro-local ray_parity_axis gy i32 csg_fast.hydro 2411 1 4 0 4 6
+// @hydro-local ray_parity_axis gz i32 csg_fast.hydro 2412 0 0 64 4 2
+// @hydro-local ray_parity_axis gxy i32 csg_fast.hydro 2413 0 0 72 4 2
+// @hydro-local ray_parity_axis fx0 f64 csg_fast.hydro 2415 0 0 80 8 2
+// @hydro-local ray_parity_axis cx0 i32 csg_fast.hydro 2416 0 0 88 4 2
+// @hydro-local ray_parity_axis fx1 f64 csg_fast.hydro 2418 0 0 96 8 2
+// @hydro-local ray_parity_axis cx1 i32 csg_fast.hydro 2419 0 0 104 4 2
+// @hydro-local ray_parity_axis fy0 f64 csg_fast.hydro 2422 0 0 112 8 2
+// @hydro-local ray_parity_axis cy0 i32 csg_fast.hydro 2423 0 0 120 4 2
+// @hydro-local ray_parity_axis fy1 f64 csg_fast.hydro 2425 0 0 128 8 2
+// @hydro-local ray_parity_axis cy1 i32 csg_fast.hydro 2426 0 0 136 4 2
+// @hydro-local ray_parity_axis fz0 f64 csg_fast.hydro 2429 0 0 144 8 2
+// @hydro-local ray_parity_axis cz0 i32 csg_fast.hydro 2430 1 2 0 4 6
+// @hydro-local ray_parity_axis fz1 f64 csg_fast.hydro 2432 0 0 152 8 2
+// @hydro-local ray_parity_axis cz1 i32 csg_fast.hydro 2433 0 0 160 4 2
+// @hydro-local ray_parity_axis stamp u32 csg_fast.hydro 2449 0 0 168 4 2
+// @hydro-local ray_parity_axis seen *u32 csg_fast.hydro 2450 0 0 176 8 2
+// @hydro-local ray_parity_axis cell_head const*u32 csg_fast.hydro 2451 0 0 184 8 2
+// @hydro-local ray_parity_axis entry_tri const*u32 csg_fast.hydro 2452 0 0 192 8 2
+// @hydro-local ray_parity_axis entry_next const*u32 csg_fast.hydro 2453 0 0 200 8 2
+// @hydro-local ray_parity_axis vx const*f64 csg_fast.hydro 2455 0 0 208 8 2
+// @hydro-local ray_parity_axis vy const*f64 csg_fast.hydro 2456 0 0 216 8 2
+// @hydro-local ray_parity_axis vz const*f64 csg_fast.hydro 2457 0 0 224 8 2
+// @hydro-local ray_parity_axis t0 const*u32 csg_fast.hydro 2458 0 0 232 8 2
+// @hydro-local ray_parity_axis t1 const*u32 csg_fast.hydro 2459 0 0 240 8 2
+// @hydro-local ray_parity_axis t2 const*u32 csg_fast.hydro 2460 0 0 248 8 2
+// @hydro-local ray_parity_axis tmin_x const*f64 csg_fast.hydro 2461 0 0 256 8 2
+// @hydro-local ray_parity_axis tmin_y const*f64 csg_fast.hydro 2462 0 0 264 8 2
+// @hydro-local ray_parity_axis tmin_z const*f64 csg_fast.hydro 2463 0 0 272 8 2
 // @hydro-local ray_parity_axis tmax_x const*f64 csg_fast.hydro 2464 1 0 0 8 6
-// @hydro-local ray_parity_axis tmax_y const*f64 csg_fast.hydro 2465 1 3 0 8 6
+// @hydro-local ray_parity_axis tmax_y const*f64 csg_fast.hydro 2465 1 4 0 8 6
 // @hydro-local ray_parity_axis tmax_z const*f64 csg_fast.hydro 2466 1 1 0 8 6
-// @hydro-local ray_parity_axis p_along f64 csg_fast.hydro 2468 0 0 288 8 2
-// @hydro-local ray_parity_axis tmax_a const*f64 csg_fast.hydro 2469 0 0 296 8 2
-// @hydro-local ray_parity_axis p_a f64 csg_fast.hydro 2470 0 0 304 8 2
-// @hydro-local ray_parity_axis min_a const*f64 csg_fast.hydro 2471 0 0 312 8 2
-// @hydro-local ray_parity_axis max_a const*f64 csg_fast.hydro 2472 0 0 320 8 2
-// @hydro-local ray_parity_axis p_b f64 csg_fast.hydro 2473 0 0 328 8 2
-// @hydro-local ray_parity_axis min_b const*f64 csg_fast.hydro 2474 0 0 336 8 2
-// @hydro-local ray_parity_axis max_b const*f64 csg_fast.hydro 2475 0 0 344 8 2
-// @hydro-local ray_parity_axis hits u32 csg_fast.hydro 2496 0 0 352 4 2
-// @hydro-local ray_parity_axis ambig u32 csg_fast.hydro 2497 0 0 360 4 2
-// @hydro-local ray_parity_axis cz i32 csg_fast.hydro 2499 0 0 368 4 2
-// @hydro-local ray_parity_axis cy i32 csg_fast.hydro 2501 0 0 376 4 2
-// @hydro-local ray_parity_axis row i32 csg_fast.hydro 2503 0 0 384 4 2
-// @hydro-local ray_parity_axis cx i32 csg_fast.hydro 2504 0 0 392 4 2
-// @hydro-local ray_parity_axis cur u32 csg_fast.hydro 2506 1 1 0 4 6
-// @hydro-local ray_parity_axis ei usize csg_fast.hydro 2508 1 2 0 8 6
+// @hydro-local ray_parity_axis p_along f64 csg_fast.hydro 2468 0 0 280 8 2
+// @hydro-local ray_parity_axis tmax_a const*f64 csg_fast.hydro 2469 0 0 288 8 2
+// @hydro-local ray_parity_axis p_a f64 csg_fast.hydro 2470 0 0 296 8 2
+// @hydro-local ray_parity_axis min_a const*f64 csg_fast.hydro 2471 0 0 304 8 2
+// @hydro-local ray_parity_axis max_a const*f64 csg_fast.hydro 2472 0 0 312 8 2
+// @hydro-local ray_parity_axis p_b f64 csg_fast.hydro 2473 0 0 320 8 2
+// @hydro-local ray_parity_axis min_b const*f64 csg_fast.hydro 2474 0 0 328 8 2
+// @hydro-local ray_parity_axis max_b const*f64 csg_fast.hydro 2475 0 0 336 8 2
+// @hydro-local ray_parity_axis hits u32 csg_fast.hydro 2496 0 0 344 4 2
+// @hydro-local ray_parity_axis ambig u32 csg_fast.hydro 2497 0 0 352 4 2
+// @hydro-local ray_parity_axis cz i32 csg_fast.hydro 2499 0 0 360 4 2
+// @hydro-local ray_parity_axis cy i32 csg_fast.hydro 2501 0 0 368 4 2
+// @hydro-local ray_parity_axis row i32 csg_fast.hydro 2503 0 0 376 4 2
+// @hydro-local ray_parity_axis cx i32 csg_fast.hydro 2504 1 1 0 4 6
+// @hydro-local ray_parity_axis cur u32 csg_fast.hydro 2506 1 2 0 4 6
+// @hydro-local ray_parity_axis ei usize csg_fast.hydro 2508 1 3 0 8 6
 // @hydro-local ray_parity_axis ti u32 csg_fast.hydro 2509 1 0 0 4 6
-// @hydro-local ray_parity_axis i0 u32 csg_fast.hydro 2520 1 2 0 4 6
-// @hydro-local ray_parity_axis i1 u32 csg_fast.hydro 2521 1 3 0 4 6
+// @hydro-local ray_parity_axis i0 u32 csg_fast.hydro 2520 1 3 0 4 6
+// @hydro-local ray_parity_axis i1 u32 csg_fast.hydro 2521 1 4 0 4 6
 // @hydro-local ray_parity_axis i2 u32 csg_fast.hydro 2522 1 0 0 4 6
-// @hydro-local ray_parity_axis x0 f64 csg_fast.hydro 2523 0 0 400 8 2
-// @hydro-local ray_parity_axis y0 f64 csg_fast.hydro 2523 0 0 408 8 2
-// @hydro-local ray_parity_axis z0 f64 csg_fast.hydro 2523 0 0 416 8 2
-// @hydro-local ray_parity_axis e1x f64 csg_fast.hydro 2524 0 0 424 8 2
-// @hydro-local ray_parity_axis e1y f64 csg_fast.hydro 2524 0 0 432 8 2
-// @hydro-local ray_parity_axis e1z f64 csg_fast.hydro 2524 0 0 440 8 2
-// @hydro-local ray_parity_axis e2x f64 csg_fast.hydro 2525 0 0 448 8 2
-// @hydro-local ray_parity_axis e2y f64 csg_fast.hydro 2525 0 0 456 8 2
-// @hydro-local ray_parity_axis e2z f64 csg_fast.hydro 2525 0 0 464 8 2
-// @hydro-local ray_parity_axis hx f64 csg_fast.hydro 2527 0 0 472 8 2
-// @hydro-local ray_parity_axis hy f64 csg_fast.hydro 2528 0 0 480 8 2
-// @hydro-local ray_parity_axis hz f64 csg_fast.hydro 2529 0 0 488 8 2
-// @hydro-local ray_parity_axis det f64 csg_fast.hydro 2530 0 0 496 8 2
-// @hydro-local ray_parity_axis inv_det f64 csg_fast.hydro 2535 0 0 504 8 2
-// @hydro-local ray_parity_axis sx f64 csg_fast.hydro 2536 0 0 512 8 2
-// @hydro-local ray_parity_axis sy f64 csg_fast.hydro 2536 0 0 520 8 2
-// @hydro-local ray_parity_axis sz f64 csg_fast.hydro 2536 0 0 528 8 2
-// @hydro-local ray_parity_axis u f64 csg_fast.hydro 2537 0 0 536 8 2
-// @hydro-local ray_parity_axis qx f64 csg_fast.hydro 2540 0 0 544 8 2
-// @hydro-local ray_parity_axis qy f64 csg_fast.hydro 2541 0 0 552 8 2
-// @hydro-local ray_parity_axis qz f64 csg_fast.hydro 2542 0 0 560 8 2
-// @hydro-local ray_parity_axis v f64 csg_fast.hydro 2543 0 0 568 8 2
-// @hydro-local ray_parity_axis t f64 csg_fast.hydro 2546 0 0 576 8 2
+// @hydro-local ray_parity_axis x0 f64 csg_fast.hydro 2523 0 0 384 8 2
+// @hydro-local ray_parity_axis y0 f64 csg_fast.hydro 2523 0 0 392 8 2
+// @hydro-local ray_parity_axis z0 f64 csg_fast.hydro 2523 0 0 400 8 2
+// @hydro-local ray_parity_axis e1x f64 csg_fast.hydro 2524 0 0 408 8 2
+// @hydro-local ray_parity_axis e1y f64 csg_fast.hydro 2524 0 0 416 8 2
+// @hydro-local ray_parity_axis e1z f64 csg_fast.hydro 2524 0 0 424 8 2
+// @hydro-local ray_parity_axis e2x f64 csg_fast.hydro 2525 0 0 432 8 2
+// @hydro-local ray_parity_axis e2y f64 csg_fast.hydro 2525 0 0 440 8 2
+// @hydro-local ray_parity_axis e2z f64 csg_fast.hydro 2525 0 0 448 8 2
+// @hydro-local ray_parity_axis hx f64 csg_fast.hydro 2527 0 0 456 8 2
+// @hydro-local ray_parity_axis hy f64 csg_fast.hydro 2528 0 0 464 8 2
+// @hydro-local ray_parity_axis hz f64 csg_fast.hydro 2529 0 0 472 8 2
+// @hydro-local ray_parity_axis det f64 csg_fast.hydro 2530 0 0 480 8 2
+// @hydro-local ray_parity_axis inv_det f64 csg_fast.hydro 2535 0 0 488 8 2
+// @hydro-local ray_parity_axis sx f64 csg_fast.hydro 2536 0 0 496 8 2
+// @hydro-local ray_parity_axis sy f64 csg_fast.hydro 2536 0 0 504 8 2
+// @hydro-local ray_parity_axis sz f64 csg_fast.hydro 2536 0 0 512 8 2
+// @hydro-local ray_parity_axis u f64 csg_fast.hydro 2537 0 0 520 8 2
+// @hydro-local ray_parity_axis qx f64 csg_fast.hydro 2540 0 0 528 8 2
+// @hydro-local ray_parity_axis qy f64 csg_fast.hydro 2541 0 0 536 8 2
+// @hydro-local ray_parity_axis qz f64 csg_fast.hydro 2542 0 0 544 8 2
+// @hydro-local ray_parity_axis v f64 csg_fast.hydro 2543 0 0 552 8 2
+// @hydro-local ray_parity_axis t f64 csg_fast.hydro 2546 0 0 560 8 2
 // @loc csg_fast.hydro:2396
 align 4
 ray_parity_axis:
@@ -23324,11 +23517,11 @@ ray_parity_axis:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64), align 16
 			r_s0 := t0
 			t0 := t1
 			t0:32 := t0:32
-			r_s2 := t0
+			r_s3 := t0
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -23373,7 +23566,7 @@ ray_parity_axis:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2400
-			if r_s2 == 1 then
+			if r_s3 == 1 then
 				// @loc csg_fast.hydro:2401
 				movi @t0, 4505631782955417093
 				if_arch aarch64
@@ -23415,7 +23608,7 @@ ray_parity_axis:
 				end
 			else
 				// @loc csg_fast.hydro:2404
-				if r_s2 == 2 then
+				if r_s3 == 2 then
 					// @loc csg_fast.hydro:2405
 					movi @t0, 4504045067817172892
 					if_arch aarch64
@@ -23462,14 +23655,13 @@ ray_parity_axis:
 			mem64[stack + frame.l9] = t0
 			// @loc csg_fast.hydro:2411
 			t0 = smem32[r_s0 + 40]
-			mem64[stack + frame.l10] = t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:2412
 			t0 = smem32[r_s0 + 44]
 			mem64[stack + frame.l11] = t0
 			// @loc csg_fast.hydro:2413
 			t0 = mem64[stack + frame.l9]
-			t1 = mem64[stack + frame.l10]
-			t0 *= t1
+			t0 *= r_s4
 			t0 = sext32(t0)
 			mem64[stack + frame.l12] = t0
 			// @loc csg_fast.hydro:2415
@@ -23770,9 +23962,8 @@ ray_parity_axis:
 				mem64[stack + frame.l18] = t0
 			else
 				t0 = mem64[stack + frame.l18]
-				t1 = mem64[stack + frame.l10]
-				if t0 >=s t1 then
-					t0 = mem64[stack + frame.l10]
+				if t0 >=s r_s4 then
+					t0 := r_s4
 					t0 -= 1
 					t0 = sext32(t0)
 					mem64[stack + frame.l18] = t0
@@ -23872,9 +24063,8 @@ ray_parity_axis:
 				mem64[stack + frame.l20] = t0
 			else
 				t0 = mem64[stack + frame.l20]
-				t1 = mem64[stack + frame.l10]
-				if t0 >=s t1 then
-					t0 = mem64[stack + frame.l10]
+				if t0 >=s r_s4 then
+					t0 := r_s4
 					t0 -= 1
 					t0 = sext32(t0)
 					mem64[stack + frame.l20] = t0
@@ -23936,7 +24126,8 @@ ray_parity_axis:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l22] = t0
+			r_s2 := t0
+			t0 := r_s2
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -23962,24 +24153,19 @@ ray_parity_axis:
 				ucomisd xmm0, xmm1
 				jbe .L407
 			end
-			t0 = mem64[stack + frame.l22]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l22] = t0
+			r_s2 -= 1
+			r_s2 = sext32(r_s2)
 			.L407:
 			// @loc csg_fast.hydro:2431
-			t0 = mem64[stack + frame.l22]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l22] = t0
+			if r_s2 <s 0 then
+				r_s2 = 0
 			else
-				t0 = mem64[stack + frame.l22]
-				t1 = mem64[stack + frame.l11]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l11]
+				if r_s2 >=s t0 then
 					t0 = mem64[stack + frame.l11]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l22] = t0
+					r_s2 := t0
 				end
 			end
 			// @loc csg_fast.hydro:2432
@@ -24085,7 +24271,7 @@ ray_parity_axis:
 				end
 			end
 			// @loc csg_fast.hydro:2436
-			if r_s2 == 0 then
+			if r_s3 == 0 then
 				// @loc csg_fast.hydro:2437
 				t0 = mem64[stack + frame.l9]
 				t0 -= 1
@@ -24093,9 +24279,9 @@ ray_parity_axis:
 				mem64[stack + frame.l16] = t0
 			else
 				// @loc csg_fast.hydro:2438
-				if r_s2 == 1 then
+				if r_s3 == 1 then
 					// @loc csg_fast.hydro:2439
-					t0 = mem64[stack + frame.l10]
+					t0 := r_s4
 					t0 -= 1
 					t0 = sext32(t0)
 					mem64[stack + frame.l20] = t0
@@ -24143,7 +24329,7 @@ ray_parity_axis:
 			mem64[stack + frame.l29] = t0
 			// @loc csg_fast.hydro:2455
 			t0 = mem64[r_s1]
-			r_s4 := t0
+			mem64[stack + frame.l30] = t0
 			// @loc csg_fast.hydro:2456
 			t0 = mem64[r_s1 + 8]
 			mem64[stack + frame.l31] = t0
@@ -24173,7 +24359,7 @@ ray_parity_axis:
 			r_s0 := t0
 			// @loc csg_fast.hydro:2465
 			t0 = mem64[r_s1 + 120]
-			r_s3 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:2466
 			t0 = mem64[r_s1 + 128]
 			r_s1 := t0
@@ -24210,7 +24396,7 @@ ray_parity_axis:
 			t0 = mem64[stack + frame.l37]
 			mem64[stack + frame.l45] = t0
 			// @loc csg_fast.hydro:2472
-			t0 := r_s3
+			t0 := r_s4
 			mem64[stack + frame.l46] = t0
 			// @loc csg_fast.hydro:2473
 			addr_stack @t1, frame.l2
@@ -24232,7 +24418,7 @@ ray_parity_axis:
 			t0 := r_s1
 			mem64[stack + frame.l49] = t0
 			// @loc csg_fast.hydro:2476
-			if r_s2 == 1 then
+			if r_s3 == 1 then
 				// @loc csg_fast.hydro:2477
 				addr_stack @t1, frame.l1
 				if_arch aarch64
@@ -24247,7 +24433,7 @@ ray_parity_axis:
 					movsd [@t1], xmm0
 				end
 				// @loc csg_fast.hydro:2478
-				t0 := r_s3
+				t0 := r_s4
 				mem64[stack + frame.l43] = t0
 				// @loc csg_fast.hydro:2479
 				addr_stack @t1, frame.l0
@@ -24289,7 +24475,7 @@ ray_parity_axis:
 				mem64[stack + frame.l49] = t0
 			else
 				// @loc csg_fast.hydro:2485
-				if r_s2 == 2 then
+				if r_s3 == 2 then
 					// @loc csg_fast.hydro:2486
 					addr_stack @t1, frame.l2
 					if_arch aarch64
@@ -24342,7 +24528,7 @@ ray_parity_axis:
 					t0 = mem64[stack + frame.l37]
 					mem64[stack + frame.l48] = t0
 					// @loc csg_fast.hydro:2493
-					t0 := r_s3
+					t0 := r_s4
 					mem64[stack + frame.l49] = t0
 				end
 			end
@@ -24353,7 +24539,7 @@ ray_parity_axis:
 			t0 = 0
 			mem64[stack + frame.l51] = t0
 			// @loc csg_fast.hydro:2499
-			t0 = mem64[stack + frame.l22]
+			t0 := r_s2
 			mem64[stack + frame.l52] = t0
 			// @loc csg_fast.hydro:2500
 			.L409:
@@ -24388,40 +24574,37 @@ ray_parity_axis:
 			t0 = sext32(t0)
 			mem64[stack + frame.l54] = t0
 			// @loc csg_fast.hydro:2504
-			t0 = mem64[stack + frame.l14]
-			mem64[stack + frame.l55] = t0
+			r_s1 = mem64[stack + frame.l14]
 			// @loc csg_fast.hydro:2505
 			.L413:
-			t0 = mem64[stack + frame.l55]
-			t1 = mem64[stack + frame.l16]
-			if t0 >s t1 then
+			t0 = mem64[stack + frame.l16]
+			if r_s1 >s t0 then
 				goto .L414
 			end
 			// @loc csg_fast.hydro:2506
 			t0 = mem64[stack + frame.l54]
-			t1 = mem64[stack + frame.l55]
-			t0 += t1
+			t0 += r_s1
 			t0 = sext32(t0)
 			t1 = mem64[stack + frame.l27]
 			t0 = mem32[t1 + t0 * 4]
-			r_s1 := t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:2507
 			.L415:
-			if r_s1 == 0 then
+			if r_s2 == 0 then
 				goto .L416
 			end
 			// @loc csg_fast.hydro:2508
-			t0 := r_s1
+			t0 := r_s2
 			t0:32 -= 1
-			r_s2 := t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:2509
 			t1 = mem64[stack + frame.l28]
-			t0 = mem32[t1 + r_s2 * 4]
+			t0 = mem32[t1 + r_s3 * 4]
 			r_s0 := t0
 			// @loc csg_fast.hydro:2510
 			t1 = mem64[stack + frame.l29]
-			t0 = mem32[t1 + r_s2 * 4]
-			r_s1 := t0
+			t0 = mem32[t1 + r_s3 * 4]
+			r_s2 := t0
 			// @loc csg_fast.hydro:2511
 			t1 = mem64[stack + frame.l26]
 			t0 = mem32[t1 + r_s0 * 4]
@@ -24682,20 +24865,21 @@ ray_parity_axis:
 			// @loc csg_fast.hydro:2520
 			t1 = mem64[stack + frame.l33]
 			t0 = mem32[t1 + r_s0 * 4]
-			r_s2 := t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:2521
 			t1 = mem64[stack + frame.l34]
 			t0 = mem32[t1 + r_s0 * 4]
-			r_s3 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:2522
 			t1 = mem64[stack + frame.l35]
 			t0 = mem32[t1 + r_s0 * 4]
 			r_s0 := t0
 			// @loc csg_fast.hydro:2523
+			t1 = mem64[stack + frame.l30]
 			if_arch aarch64
-				ldr d0, [@r_s4, @r_s2, lsl #3]
+				ldr d0, [@t1, @r_s3, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s4 + @r_s2 * 8]
+				movsd xmm0, [@t1 + @r_s3 * 8]
 			end
 			addr_stack @t1, frame.l62
 			if_arch aarch64
@@ -24705,9 +24889,9 @@ ray_parity_axis:
 			end
 			t1 = mem64[stack + frame.l31]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s2, lsl #3]
+				ldr d0, [@t1, @r_s3, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s2 * 8]
+				movsd xmm0, [@t1 + @r_s3 * 8]
 			end
 			addr_stack @t1, frame.l63
 			if_arch aarch64
@@ -24717,9 +24901,9 @@ ray_parity_axis:
 			end
 			t1 = mem64[stack + frame.l32]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s2, lsl #3]
+				ldr d0, [@t1, @r_s3, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s2 * 8]
+				movsd xmm0, [@t1 + @r_s3 * 8]
 			end
 			addr_stack @t1, frame.l64
 			if_arch aarch64
@@ -24728,10 +24912,11 @@ ray_parity_axis:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2524
+			t1 = mem64[stack + frame.l30]
 			if_arch aarch64
-				ldr d0, [@r_s4, @r_s3, lsl #3]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s4 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l62
 			if_arch aarch64
@@ -24752,9 +24937,9 @@ ray_parity_axis:
 			end
 			t1 = mem64[stack + frame.l31]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s3, lsl #3]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l63
 			if_arch aarch64
@@ -24775,9 +24960,9 @@ ray_parity_axis:
 			end
 			t1 = mem64[stack + frame.l32]
 			if_arch aarch64
-				ldr d0, [@t1, @r_s3, lsl #3]
+				ldr d0, [@t1, @r_s4, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s3 * 8]
+				movsd xmm0, [@t1 + @r_s4 * 8]
 			end
 			addr_stack @t1, frame.l64
 			if_arch aarch64
@@ -24797,10 +24982,11 @@ ray_parity_axis:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2525
+			t1 = mem64[stack + frame.l30]
 			if_arch aarch64
-				ldr d0, [@r_s4, @r_s0, lsl #3]
+				ldr d0, [@t1, @r_s0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s4 + @r_s0 * 8]
+				movsd xmm0, [@t1 + @r_s0 * 8]
 			end
 			addr_stack @t1, frame.l62
 			if_arch aarch64
@@ -26195,10 +26381,8 @@ ray_parity_axis:
 			goto .L415
 			.L416:
 			// @loc csg_fast.hydro:2556
-			t0 = mem64[stack + frame.l55]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l55] = t0
+			r_s1 += 1
+			r_s1 = sext32(r_s1)
 			goto .L413
 			.L414:
 			// @loc csg_fast.hydro:2558
@@ -26736,8 +26920,8 @@ point_in_mesh_grid:
 	end
 
 // @hydro-local oracle_ensure_grid orc *MeshOracle csg_fast.hydro 2591 1 0 0 8 7
-// @hydro-local oracle_ensure_grid oa Aabb3 csg_fast.hydro 2593 0 0 8 48 2
-// @hydro-local oracle_ensure_grid rc i64 csg_fast.hydro 2594 0 0 0 8 2
+// @hydro-local oracle_ensure_grid oa Aabb3 csg_fast.hydro 2593 0 0 0 48 2
+// @hydro-local oracle_ensure_grid rc i64 csg_fast.hydro 2594 1 1 0 8 6
 // @loc csg_fast.hydro:2591
 align 4
 oracle_ensure_grid:
@@ -26745,8 +26929,8 @@ oracle_ensure_grid:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, locals(l2: u64, l1: u8[48]), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(l1: u8[48]), align 16
 			r_s0 := a0
 			// @loc csg_fast.hydro:2592
 			t0 = mem64[r_s0 + 16]
@@ -26782,15 +26966,14 @@ oracle_ensure_grid:
 			a3 := t0
 			invoke tri_grid_build
 			t0 := r0
-			mem64[stack + frame.l2] = t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:2595
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l2]
+			if r_s1 ~= 0 then
+				t0 := r_s1
 				mem64[r_s0 + 80] = t0
 			end
 			// @loc csg_fast.hydro:2596
-			t0 = mem64[stack + frame.l2]
-			r0 := t0
+			r0 := r_s1
 			.L438:
 		end
 		ret
@@ -26809,16 +26992,16 @@ oracle_ensure_grid:
 // @hydro-local point_in_mesh_2d ba1 u32 csg_fast.hydro 2615 1 4 0 4 6
 // @hydro-local point_in_mesh_2d b2 u32 csg_fast.hydro 2617 1 3 0 4 6
 // @hydro-local point_in_mesh_2d ba2 u32 csg_fast.hydro 2617 1 4 0 4 6
-// @hydro-local point_in_mesh_2d grc0 i64 csg_fast.hydro 2619 0 0 32 8 2
-// @hydro-local point_in_mesh_2d oa Aabb3 csg_fast.hydro 2623 0 0 56 48 2
-// @hydro-local point_in_mesh_2d brc i64 csg_fast.hydro 2624 0 0 40 8 2
+// @hydro-local point_in_mesh_2d grc0 i64 csg_fast.hydro 2619 1 3 0 8 6
+// @hydro-local point_in_mesh_2d oa Aabb3 csg_fast.hydro 2623 0 0 32 48 2
+// @hydro-local point_in_mesh_2d brc i64 csg_fast.hydro 2624 1 3 0 8 6
 // @hydro-local point_in_mesh_2d in0 u32 csg_fast.hydro 2630 1 3 0 4 6
 // @hydro-local point_in_mesh_2d amb0 u32 csg_fast.hydro 2630 1 4 0 4 6
 // @hydro-local point_in_mesh_2d in1 u32 csg_fast.hydro 2632 1 3 0 4 6
 // @hydro-local point_in_mesh_2d amb1 u32 csg_fast.hydro 2632 1 4 0 4 6
 // @hydro-local point_in_mesh_2d in2 u32 csg_fast.hydro 2634 1 2 0 4 6
 // @hydro-local point_in_mesh_2d amb2 u32 csg_fast.hydro 2634 1 3 0 4 6
-// @hydro-local point_in_mesh_2d grc i64 csg_fast.hydro 2637 0 0 48 8 2
+// @hydro-local point_in_mesh_2d grc i64 csg_fast.hydro 2637 1 2 0 8 6
 // @loc csg_fast.hydro:2602
 align 4
 point_in_mesh_2d:
@@ -26827,7 +27010,7 @@ point_in_mesh_2d:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l13: u64, l15: u64, l22: u64, l14: u8[48]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l14: u8[48]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -27331,9 +27514,9 @@ point_in_mesh_2d:
 					a0 := r_s1
 					invoke oracle_ensure_grid
 					t0 := r0
-					mem64[stack + frame.l13] = t0
+					r_s3 := t0
 					// @loc csg_fast.hydro:2620
-					if t0 ~= 0 then
+					if r_s3 ~= 0 then
 						r0 = 0
 						goto .L439
 					end
@@ -27378,10 +27561,10 @@ point_in_mesh_2d:
 				a3 := t0
 				invoke ray_grid_build
 				t0 := r0
-				mem64[stack + frame.l15] = t0
+				r_s3 := t0
 				// @loc csg_fast.hydro:2625
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l15]
+				if r_s3 ~= 0 then
+					t0 := r_s3
 					mem64[r_s1 + 80] = t0
 					r0 = 0
 					goto .L439
@@ -27594,9 +27777,9 @@ point_in_mesh_2d:
 			a0 := r_s1
 			invoke oracle_ensure_grid
 			t0 := r0
-			mem64[stack + frame.l22] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:2638
-			if t0 ~= 0 then
+			if r_s2 ~= 0 then
 				r0 = 0
 				goto .L439
 			end
@@ -30145,9 +30328,9 @@ poly_finalize:
 // @hydro-local poly_maybe_halve pool *PolyPool csg_fast.hydro 2790 1 3 0 8 7
 // @hydro-local poly_maybe_halve idx u32 csg_fast.hydro 2790 1 1 0 4 7
 // @hydro-local poly_maybe_halve p *FastPoly csg_fast.hydro 2791 1 0 0 8 6
-// @hydro-local poly_maybe_halve rc i64 csg_fast.hydro 2793 0 0 16 8 2
+// @hydro-local poly_maybe_halve rc i64 csg_fast.hydro 2793 1 2 0 8 6
 // @hydro-local poly_maybe_halve nv u32 csg_fast.hydro 2797 1 4 0 4 6
-// @hydro-local poly_maybe_halve mid u32 csg_fast.hydro 2798 0 0 24 4 2
+// @hydro-local poly_maybe_halve mid u32 csg_fast.hydro 2798 0 0 16 4 2
 // @hydro-local poly_maybe_halve dst *FastPoly csg_fast.hydro 2799 1 2 0 8 6
 // @hydro-local poly_maybe_halve k u32 csg_fast.hydro 2803 1 1 0 4 4
 // @loc csg_fast.hydro:2790
@@ -30158,7 +30341,7 @@ poly_maybe_halve:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64), align 16
 			r_s3 := a0
 			r_s1:32 := a1:32
 			// @loc csg_fast.hydro:2791
@@ -30183,11 +30366,10 @@ poly_maybe_halve:
 			a1 := t0
 			invoke poly_pool_ensure
 			t0 := r0
-			mem64[stack + frame.l3] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:2794
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s2 ~= 0 then
+				r0 := r_s2
 				goto .L485
 			end
 			// @loc csg_fast.hydro:2796
@@ -30355,8 +30537,8 @@ poly_maybe_halve:
 // @hydro-local poly_split_by_plane b_idx u32 csg_fast.hydro 2902 0 0 232 4 2
 // @hydro-local poly_split_by_plane bp *FastPoly csg_fast.hydro 2903 0 0 240 8 2
 // @hydro-local poly_split_by_plane k u32 csg_fast.hydro 2909 1 0 0 4 4
-// @hydro-local poly_split_by_plane kn u32 csg_fast.hydro 2910 1 1 0 4 6
-// @hydro-local poly_split_by_plane ck i32 csg_fast.hydro 2912 0 0 248 4 2
+// @hydro-local poly_split_by_plane kn u32 csg_fast.hydro 2910 0 0 248 4 2
+// @hydro-local poly_split_by_plane ck i32 csg_fast.hydro 2912 1 1 0 4 6
 // @hydro-local poly_split_by_plane cn i32 csg_fast.hydro 2913 0 0 256 4 2
 // @hydro-local poly_split_by_plane xk f64 csg_fast.hydro 2915 0 0 264 8 2
 // @hydro-local poly_split_by_plane yk f64 csg_fast.hydro 2915 0 0 272 8 2
@@ -30372,7 +30554,7 @@ poly_split_by_plane:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l8: u64, l9: u64, l10: u64, l11: u64, l18: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l40: u64, l41: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l12: u8[128], l13: u8[64], l14: u8[128], l15: u8[128], l16: u8[128], l39: u8[440]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l8: u64, l9: u64, l10: u64, l11: u64, l18: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l40: u64, l41: u64, l43: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l12: u8[128], l13: u8[64], l14: u8[128], l15: u8[128], l16: u8[128], l39: u8[440]), align 16
 			mem64[stack + frame.l0] = a0
 			t0:32 := a1:32
 			mem64[stack + frame.l1] = t0
@@ -31586,19 +31768,22 @@ poly_split_by_plane:
 			// @loc csg_fast.hydro:2910
 			t0 := r_s0
 			t0:32 += 1
-			r_s1 := t0
+			mem64[stack + frame.l43] = t0
 			// @loc csg_fast.hydro:2911
-			t0 = mem64[stack + frame.l4]
-			if r_s1 == t0 then
-				r_s1 = 0
+			t1 = mem64[stack + frame.l4]
+			if t0 == t1 then
+				t0 = 0
+				mem64[stack + frame.l43] = t0
 			end
 			// @loc csg_fast.hydro:2912
 			addr_stack @t1, frame.l13
 			t0 = smem32[t1 + r_s0 * 4]
-			mem64[stack + frame.l44] = t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:2913
+			t0 = mem64[stack + frame.l43]
+			t0:32 := t0:32
 			addr_stack @t1, frame.l13
-			t0 = smem32[t1 + r_s1 * 4]
+			t0 = smem32[t1 + t0 * 4]
 			mem64[stack + frame.l45] = t0
 			// @loc csg_fast.hydro:2915
 			if_arch aarch64
@@ -31635,8 +31820,7 @@ poly_split_by_plane:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:2916
-			t0 = mem64[stack + frame.l44]
-			if t0 >=s 0 then
+			if r_s1 >=s 0 then
 				// @loc csg_fast.hydro:2917
 				addr_stack @t0, frame.l39
 				a0 := t0
@@ -31646,8 +31830,7 @@ poly_split_by_plane:
 				invoke poly_push_vert
 			end
 			// @loc csg_fast.hydro:2919
-			t0 = mem64[stack + frame.l44]
-			if t0 <=s 0 then
+			if r_s1 <=s 0 then
 				// @loc csg_fast.hydro:2920
 				a0 = mem64[stack + frame.l41]
 				a1 = mem64[stack + frame.l46]
@@ -31656,8 +31839,7 @@ poly_split_by_plane:
 				invoke poly_push_vert
 			end
 			// @loc csg_fast.hydro:2922
-			t0 = mem64[stack + frame.l44]
-			if t0 ~= 1 then
+			if r_s1 ~= 1 then
 				goto .L519
 			end
 			t0 = mem64[stack + frame.l45]
@@ -31666,9 +31848,8 @@ poly_split_by_plane:
 				goto .L518
 			end
 			.L519:
-			t0 = mem64[stack + frame.l44]
-			movi @t1, 18446744073709551615
-			if t0 ~= t1 then
+			movi @t0, 18446744073709551615
+			if r_s1 ~= t0 then
 				goto .L517
 			end
 			t0 = mem64[stack + frame.l45]
@@ -31994,45 +32175,45 @@ weld_init:
 // @hydro-local weld_add_vertex fx f64 csg_fast.hydro 2996 0 0 64 8 2
 // @hydro-local weld_add_vertex fy f64 csg_fast.hydro 2997 0 0 72 8 2
 // @hydro-local weld_add_vertex fz f64 csg_fast.hydro 2998 0 0 80 8 2
-// @hydro-local weld_add_vertex ix0 i64 csg_fast.hydro 2999 0 0 88 8 2
-// @hydro-local weld_add_vertex iy0 i64 csg_fast.hydro 3000 0 0 96 8 2
-// @hydro-local weld_add_vertex iz0 i64 csg_fast.hydro 3001 0 0 104 8 2
-// @hydro-local weld_add_vertex head *u32 csg_fast.hydro 3003 0 0 112 8 2
+// @hydro-local weld_add_vertex ix0 i64 csg_fast.hydro 2999 1 2 0 8 6
+// @hydro-local weld_add_vertex iy0 i64 csg_fast.hydro 3000 1 3 0 8 6
+// @hydro-local weld_add_vertex iz0 i64 csg_fast.hydro 3001 0 0 88 8 2
+// @hydro-local weld_add_vertex head *u32 csg_fast.hydro 3003 0 0 96 8 2
 // @hydro-local weld_add_vertex next_a *u32 csg_fast.hydro 3004 1 4 0 8 6
-// @hydro-local weld_add_vertex mask u64 csg_fast.hydro 3005 0 0 120 8 2
-// @hydro-local weld_add_vertex vx const*f64 csg_fast.hydro 3006 0 0 128 8 2
-// @hydro-local weld_add_vertex vy const*f64 csg_fast.hydro 3007 0 0 136 8 2
-// @hydro-local weld_add_vertex vz const*f64 csg_fast.hydro 3008 0 0 144 8 2
-// @hydro-local weld_add_vertex hb usize csg_fast.hydro 3011 0 0 152 8 2
+// @hydro-local weld_add_vertex mask u64 csg_fast.hydro 3005 0 0 104 8 2
+// @hydro-local weld_add_vertex vx const*f64 csg_fast.hydro 3006 0 0 112 8 2
+// @hydro-local weld_add_vertex vy const*f64 csg_fast.hydro 3007 0 0 120 8 2
+// @hydro-local weld_add_vertex vz const*f64 csg_fast.hydro 3008 0 0 128 8 2
+// @hydro-local weld_add_vertex hb usize csg_fast.hydro 3011 0 0 136 8 2
 // @hydro-local weld_add_vertex cur0 u32 csg_fast.hydro 3012 1 1 0 4 6
 // @hydro-local weld_add_vertex ui0 u32 csg_fast.hydro 3014 1 0 0 4 6
-// @hydro-local weld_add_vertex ex0 f64 csg_fast.hydro 3015 0 0 160 8 2
-// @hydro-local weld_add_vertex ey0 f64 csg_fast.hydro 3016 0 0 168 8 2
-// @hydro-local weld_add_vertex ez0 f64 csg_fast.hydro 3017 0 0 176 8 2
-// @hydro-local weld_add_vertex fracx f64 csg_fast.hydro 3025 0 0 184 8 2
-// @hydro-local weld_add_vertex fracy f64 csg_fast.hydro 3026 0 0 192 8 2
-// @hydro-local weld_add_vertex fracz f64 csg_fast.hydro 3027 0 0 200 8 2
-// @hydro-local weld_add_vertex sx i64 csg_fast.hydro 3028 0 0 208 8 2
-// @hydro-local weld_add_vertex nx u32 csg_fast.hydro 3028 0 0 216 4 2
-// @hydro-local weld_add_vertex sy i64 csg_fast.hydro 3031 0 0 224 8 2
-// @hydro-local weld_add_vertex ny u32 csg_fast.hydro 3031 0 0 232 4 2
-// @hydro-local weld_add_vertex sz i64 csg_fast.hydro 3034 0 0 240 8 2
-// @hydro-local weld_add_vertex nz u32 csg_fast.hydro 3034 0 0 248 4 2
-// @hydro-local weld_add_vertex dz u32 csg_fast.hydro 3038 0 0 256 4 0
-// @hydro-local weld_add_vertex hz u64 csg_fast.hydro 3039 0 0 264 8 2
-// @hydro-local weld_add_vertex dy u32 csg_fast.hydro 3040 0 0 272 4 0
+// @hydro-local weld_add_vertex ex0 f64 csg_fast.hydro 3015 0 0 144 8 2
+// @hydro-local weld_add_vertex ey0 f64 csg_fast.hydro 3016 0 0 152 8 2
+// @hydro-local weld_add_vertex ez0 f64 csg_fast.hydro 3017 0 0 160 8 2
+// @hydro-local weld_add_vertex fracx f64 csg_fast.hydro 3025 0 0 168 8 2
+// @hydro-local weld_add_vertex fracy f64 csg_fast.hydro 3026 0 0 176 8 2
+// @hydro-local weld_add_vertex fracz f64 csg_fast.hydro 3027 0 0 184 8 2
+// @hydro-local weld_add_vertex sx i64 csg_fast.hydro 3028 0 0 192 8 2
+// @hydro-local weld_add_vertex nx u32 csg_fast.hydro 3028 0 0 200 4 2
+// @hydro-local weld_add_vertex sy i64 csg_fast.hydro 3031 0 0 208 8 2
+// @hydro-local weld_add_vertex ny u32 csg_fast.hydro 3031 0 0 216 4 2
+// @hydro-local weld_add_vertex sz i64 csg_fast.hydro 3034 0 0 224 8 2
+// @hydro-local weld_add_vertex nz u32 csg_fast.hydro 3034 0 0 232 4 2
+// @hydro-local weld_add_vertex dz u32 csg_fast.hydro 3038 0 0 240 4 0
+// @hydro-local weld_add_vertex hz u64 csg_fast.hydro 3039 0 0 248 8 2
+// @hydro-local weld_add_vertex dy u32 csg_fast.hydro 3040 0 0 256 4 0
 // @hydro-local weld_add_vertex hyz u64 csg_fast.hydro 3041 1 3 0 8 6
 // @hydro-local weld_add_vertex dx u32 csg_fast.hydro 3042 1 2 0 4 4
 // @hydro-local weld_add_vertex b usize csg_fast.hydro 3043 1 0 0 8 6
 // @hydro-local weld_add_vertex cur u32 csg_fast.hydro 3044 1 1 0 4 6
 // @hydro-local weld_add_vertex ui u32 csg_fast.hydro 3046 1 0 0 4 6
-// @hydro-local weld_add_vertex ex f64 csg_fast.hydro 3047 0 0 280 8 2
-// @hydro-local weld_add_vertex ey f64 csg_fast.hydro 3048 0 0 288 8 2
-// @hydro-local weld_add_vertex ez f64 csg_fast.hydro 3049 0 0 296 8 2
-// @hydro-local weld_add_vertex vid i64 csg_fast.hydro 3061 0 0 304 8 2
+// @hydro-local weld_add_vertex ex f64 csg_fast.hydro 3047 0 0 264 8 2
+// @hydro-local weld_add_vertex ey f64 csg_fast.hydro 3048 0 0 272 8 2
+// @hydro-local weld_add_vertex ez f64 csg_fast.hydro 3049 0 0 280 8 2
+// @hydro-local weld_add_vertex vid i64 csg_fast.hydro 3061 1 2 0 8 6
 // @hydro-local weld_add_vertex v_u32 u32 csg_fast.hydro 3063 1 1 0 4 6
 // @hydro-local weld_add_vertex new_cap64 u64 csg_fast.hydro 3066 1 0 0 8 6
-// @hydro-local weld_add_vertex new_cap u32 csg_fast.hydro 3072 1 2 0 4 6
+// @hydro-local weld_add_vertex new_cap u32 csg_fast.hydro 3072 1 3 0 4 6
 // @hydro-local weld_add_vertex np *u8 csg_fast.hydro 3073 1 0 0 8 6
 // @loc csg_fast.hydro:2993
 align 4
@@ -32049,7 +32230,7 @@ weld_add_vertex:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l40: u64, l41: u64, l42: u64, l43: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l40: u64, l41: u64, l42: u64), align 16
 			mem64[stack + frame.l4] = t0
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
@@ -32169,7 +32350,8 @@ weld_add_vertex:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l8] = t0
+			r_s2 := t0
+			t0 := r_s2
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -32195,9 +32377,7 @@ weld_add_vertex:
 				ucomisd xmm0, xmm1
 				jbe .L524
 			end
-			t0 = mem64[stack + frame.l8]
-			t0 -= 1
-			mem64[stack + frame.l8] = t0
+			r_s2 -= 1
 			.L524:
 			// @loc csg_fast.hydro:3000
 			t0 = mem64[stack + frame.l6]
@@ -32208,7 +32388,8 @@ weld_add_vertex:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l9] = t0
+			r_s3 := t0
+			t0 := r_s3
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -32234,9 +32415,7 @@ weld_add_vertex:
 				ucomisd xmm0, xmm1
 				jbe .L525
 			end
-			t0 = mem64[stack + frame.l9]
-			t0 -= 1
-			mem64[stack + frame.l9] = t0
+			r_s3 -= 1
 			.L525:
 			// @loc csg_fast.hydro:3001
 			t0 = mem64[stack + frame.l7]
@@ -32302,11 +32481,11 @@ weld_add_vertex:
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l16] = t0
 			// @loc csg_fast.hydro:3011
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			movi @t1, 73856093
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s3
 			movi @t1, 19349663
 			t0 *= t1
 			t1 := t0
@@ -32503,7 +32682,7 @@ weld_add_vertex:
 			goto .L527
 			.L528:
 			// @loc csg_fast.hydro:3025
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -32535,7 +32714,7 @@ weld_add_vertex:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:3026
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s3
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -32599,7 +32778,7 @@ weld_add_vertex:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:3028
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			mem64[stack + frame.l26] = t0
 			t0 = 1
 			mem64[stack + frame.l27] = t0
@@ -32623,7 +32802,7 @@ weld_add_vertex:
 				ucomisd xmm1, xmm0
 				jbe .L530
 			end
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			t0 -= 1
 			mem64[stack + frame.l26] = t0
 			t0 = 2
@@ -32655,7 +32834,7 @@ weld_add_vertex:
 			.L532:
 			.L531:
 			// @loc csg_fast.hydro:3031
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s3
 			mem64[stack + frame.l28] = t0
 			t0 = 1
 			mem64[stack + frame.l29] = t0
@@ -32679,7 +32858,7 @@ weld_add_vertex:
 				ucomisd xmm1, xmm0
 				jbe .L533
 			end
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s3
 			t0 -= 1
 			mem64[stack + frame.l28] = t0
 			t0 = 2
@@ -33045,16 +33224,14 @@ weld_add_vertex:
 			a3 = mem64[stack + frame.l4]
 			invoke mesh_add_vert
 			t0 := r0
-			mem64[stack + frame.l43] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:3062
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l43]
-				r0 := t0
+			if r_s2 <s 0 then
+				r0 := r_s2
 				goto .L523
 			end
 			// @loc csg_fast.hydro:3063
-			t0 = mem64[stack + frame.l43]
-			t0:32 := t0:32
+			t0:32 := r_s2:32
 			r_s1 := t0
 			// @loc csg_fast.hydro:3065
 			t0 = mem64[stack + frame.l1]
@@ -33091,12 +33268,12 @@ weld_add_vertex:
 				end
 				// @loc csg_fast.hydro:3072
 				t0:32 := r_s0:32
-				r_s2 := t0
+				r_s3 := t0
 				// @loc csg_fast.hydro:3073
 				t0 = mem64[stack + frame.l1]
 				t0 = mem64[t0 + 16]
 				a0 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 <<= 2
 				a1 := t0
 				invoke arena_alloc
@@ -33131,7 +33308,7 @@ weld_add_vertex:
 				t0 = mem64[stack + frame.l1]
 				t0 += 32
 				t1 := t0
-				t0 := r_s2
+				t0 := r_s3
 				mem32[t1] = t0
 				// @loc csg_fast.hydro:3078
 				t0 = mem64[stack + frame.l1]
@@ -33154,8 +33331,7 @@ weld_add_vertex:
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc csg_fast.hydro:3083
-			t0 = mem64[stack + frame.l43]
-			r0 := t0
+			r0 := r_s2
 			.L523:
 		end
 		ret
@@ -33163,20 +33339,20 @@ weld_add_vertex:
 
 // @hydro-local emit_poly_welded mout *RegiEditMesh csg_fast.hydro 3086 0 0 16 8 3
 // @hydro-local emit_poly_welded wt *WeldTable csg_fast.hydro 3086 1 4 0 8 7
-// @hydro-local emit_poly_welded p const*FastPoly csg_fast.hydro 3086 1 2 0 8 7
+// @hydro-local emit_poly_welded p const*FastPoly csg_fast.hydro 3086 1 3 0 8 7
 // @hydro-local emit_poly_welded flip bool csg_fast.hydro 3086 0 0 24 1 3
 // @hydro-local emit_poly_welded nv u32 csg_fast.hydro 3087 0 0 32 4 2
-// @hydro-local emit_poly_welded vidx [16]u32 csg_fast.hydro 3090 0 0 64 64 2
+// @hydro-local emit_poly_welded vidx [16]u32 csg_fast.hydro 3090 0 0 56 64 2
 // @hydro-local emit_poly_welded n_out u32 csg_fast.hydro 3091 1 0 0 4 6
 // @hydro-local emit_poly_welded k u32 csg_fast.hydro 3092 1 1 0 4 4
-// @hydro-local emit_poly_welded vid i64 csg_fast.hydro 3093 0 0 40 8 2
-// @hydro-local emit_poly_welded u u32 csg_fast.hydro 3095 1 3 0 4 6
-// @hydro-local emit_poly_welded tag u16 csg_fast.hydro 3106 0 0 48 2 2
-// @hydro-local emit_poly_welded i0 u32 csg_fast.hydro 3107 1 3 0 4 6
-// @hydro-local emit_poly_welded k u32 csg_fast.hydro 3108 1 4 0 4 4
+// @hydro-local emit_poly_welded vid i64 csg_fast.hydro 3093 1 2 0 8 6
+// @hydro-local emit_poly_welded u u32 csg_fast.hydro 3095 1 2 0 4 6
+// @hydro-local emit_poly_welded tag u16 csg_fast.hydro 3106 0 0 40 2 2
+// @hydro-local emit_poly_welded i0 u32 csg_fast.hydro 3107 1 4 0 4 6
+// @hydro-local emit_poly_welded k u32 csg_fast.hydro 3108 0 0 48 4 0
 // @hydro-local emit_poly_welded i1 u32 csg_fast.hydro 3109 1 1 0 4 6
 // @hydro-local emit_poly_welded i2 u32 csg_fast.hydro 3110 1 2 0 4 6
-// @hydro-local emit_poly_welded rc i64 csg_fast.hydro 3112 0 0 56 8 2
+// @hydro-local emit_poly_welded rc i64 csg_fast.hydro 3112 1 3 0 8 6
 // @loc csg_fast.hydro:3086
 align 4
 emit_poly_welded:
@@ -33185,13 +33361,13 @@ emit_poly_welded:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l4: u64, l8: u64, l10: u64, l15: u64, l5: u8[64]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l4: u64, l10: u64, l12: u64, l5: u8[64]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			r_s4 := a1
-			r_s2 := a2
+			r_s3 := a2
 			mem64[stack + frame.l3] = a3
 			// @loc csg_fast.hydro:3087
-			t0 = mem32[r_s2]
+			t0 = mem32[r_s3]
 			mem64[stack + frame.l4] = t0
 			// @loc csg_fast.hydro:3088
 			if t0 <u 3 then
@@ -33214,7 +33390,7 @@ emit_poly_welded:
 			// @loc csg_fast.hydro:3093
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s4
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 56
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
@@ -33223,7 +33399,7 @@ emit_poly_welded:
 			t0 += t1
 			t0 = mem64[t0]
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 184
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
@@ -33232,7 +33408,7 @@ emit_poly_welded:
 			t0 += t1
 			t0 = mem64[t0]
 			a3 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 312
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
@@ -33249,17 +33425,15 @@ emit_poly_welded:
 			end
 			invoke weld_add_vertex
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:3094
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+			if r_s2 <s 0 then
+				r0 := r_s2
 				goto .L555
 			end
 			// @loc csg_fast.hydro:3095
-			t0 = mem64[stack + frame.l8]
-			t0:32 := t0:32
-			r_s3 := t0
+			t0:32 := r_s2:32
+			r_s2 := t0
 			// @loc csg_fast.hydro:3096
 			if r_s0 == 0 then
 				goto .L560
@@ -33268,12 +33442,12 @@ emit_poly_welded:
 			t0:32 -= 1
 			addr_stack @t1, frame.l5
 			t0 = mem32[t1 + t0 * 4]
-			if t0 == r_s3 then
+			if t0 == r_s2 then
 				goto .L559
 			end
 			.L560:
 			// @loc csg_fast.hydro:3097
-			t0 := r_s3
+			t0 := r_s2
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
 			// @loc csg_fast.hydro:3098
@@ -33310,55 +33484,57 @@ emit_poly_welded:
 				goto .L555
 			end
 			// @loc csg_fast.hydro:3106
-			t0 = mem16[r_s2 + 4]
+			t0 = mem16[r_s3 + 4]
 			mem64[stack + frame.l10] = t0
 			// @loc csg_fast.hydro:3107
 			addr_stack @t0, frame.l5
 			t0 = mem32[t0]
-			r_s3 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:3108
 			t0 = 1
-			r_s4 := t0
+			mem64[stack + frame.l12] = t0
 			t0 := r_s0
 			t0:32 -= 1
 			mem64[stack + frame.e0] = t0
 			.L563:
 			t1 = mem64[stack + frame.e0]
-			if r_s4 >=u t1 then
+			t0 = mem64[stack + frame.l12]
+			if t0 >=u t1 then
 				goto .L565
 			end
 			// @loc csg_fast.hydro:3109
+			t0 = mem64[stack + frame.l12]
+			t0:32 := t0:32
 			addr_stack @t1, frame.l5
-			t0 = mem32[t1 + r_s4 * 4]
+			t0 = mem32[t1 + t0 * 4]
 			r_s1 := t0
 			// @loc csg_fast.hydro:3110
-			t0 := r_s4
+			t0 = mem64[stack + frame.l12]
 			t0:32 += 1
 			addr_stack @t1, frame.l5
 			t0 = mem32[t1 + t0 * 4]
 			r_s2 := t0
 			// @loc csg_fast.hydro:3111
-			if r_s3 == r_s1 then
+			if r_s4 == r_s1 then
 				goto .L567
 			end
 			if r_s1 == r_s2 then
 				goto .L567
 			end
-			if r_s2 ~= r_s3 then
+			if r_s2 ~= r_s4 then
 				goto .L566
 			end
 			.L567:
 			goto .L564
 			.L566:
 			// @loc csg_fast.hydro:3112
-			t0 = 0
-			mem64[stack + frame.l15] = t0
+			r_s3 = 0
 			// @loc csg_fast.hydro:3113
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
 				// @loc csg_fast.hydro:3114
 				a0 = mem64[stack + frame.l0]
-				a1 := r_s3
+				a1 := r_s4
 				a2 := r_s2
 				a3 := r_s1
 				t0 = mem64[stack + frame.l10]
@@ -33371,11 +33547,11 @@ emit_poly_welded:
 				end
 				invoke mesh_add_tri
 				t0 := r0
-				mem64[stack + frame.l15] = t0
+				r_s3 := t0
 			else
 				// @loc csg_fast.hydro:3116
 				a0 = mem64[stack + frame.l0]
-				a1 := r_s3
+				a1 := r_s4
 				a2 := r_s1
 				a3 := r_s2
 				t0 = mem64[stack + frame.l10]
@@ -33388,17 +33564,17 @@ emit_poly_welded:
 				end
 				invoke mesh_add_tri
 				t0 := r0
-				mem64[stack + frame.l15] = t0
+				r_s3 := t0
 			end
 			// @loc csg_fast.hydro:3118
-			t0 = mem64[stack + frame.l15]
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			if r_s3 <s 0 then
+				r0 := r_s3
 				goto .L555
 			end
 			.L564:
-			r_s4:32 += 1
+			t0 = mem64[stack + frame.l12]
+			t0:32 += 1
+			mem64[stack + frame.l12] = t0
 			goto .L563
 			.L565:
 			// @loc csg_fast.hydro:3120
@@ -33408,24 +33584,24 @@ emit_poly_welded:
 		ret
 	end
 
-// @hydro-local emit_tri_welded mout *RegiEditMesh csg_fast.hydro 3123 1 2 0 8 7
-// @hydro-local emit_tri_welded wt *WeldTable csg_fast.hydro 3123 0 0 8 8 3
+// @hydro-local emit_tri_welded mout *RegiEditMesh csg_fast.hydro 3123 0 0 8 8 3
+// @hydro-local emit_tri_welded wt *WeldTable csg_fast.hydro 3123 0 0 16 8 3
 // @hydro-local emit_tri_welded nm const*NormMesh csg_fast.hydro 3123 1 0 0 8 7
-// @hydro-local emit_tri_welded ti u32 csg_fast.hydro 3123 0 0 16 4 3
-// @hydro-local emit_tri_welded flip bool csg_fast.hydro 3123 0 0 24 1 3
+// @hydro-local emit_tri_welded ti u32 csg_fast.hydro 3123 0 0 24 4 3
+// @hydro-local emit_tri_welded flip bool csg_fast.hydro 3123 0 0 32 1 3
 // @hydro-local emit_tri_welded vmap *i32 csg_fast.hydro 3123 1 1 0 8 7
 // @hydro-local emit_tri_welded i0 u32 csg_fast.hydro 3124 1 3 0 4 6
 // @hydro-local emit_tri_welded i1 u32 csg_fast.hydro 3125 1 4 0 4 6
-// @hydro-local emit_tri_welded i2 u32 csg_fast.hydro 3126 0 0 32 4 2
-// @hydro-local emit_tri_welded v0 i64 csg_fast.hydro 3128 0 0 40 8 2
-// @hydro-local emit_tri_welded v1 i64 csg_fast.hydro 3134 0 0 48 8 2
-// @hydro-local emit_tri_welded v2 i64 csg_fast.hydro 3140 0 0 56 8 2
+// @hydro-local emit_tri_welded i2 u32 csg_fast.hydro 3126 0 0 40 4 2
+// @hydro-local emit_tri_welded v0 i64 csg_fast.hydro 3128 1 2 0 8 6
+// @hydro-local emit_tri_welded v1 i64 csg_fast.hydro 3134 1 3 0 8 6
+// @hydro-local emit_tri_welded v2 i64 csg_fast.hydro 3140 1 4 0 8 6
 // @hydro-local emit_tri_welded u0 u32 csg_fast.hydro 3147 1 1 0 4 6
-// @hydro-local emit_tri_welded u1 u32 csg_fast.hydro 3148 1 3 0 4 6
-// @hydro-local emit_tri_welded u2 u32 csg_fast.hydro 3149 1 4 0 4 6
+// @hydro-local emit_tri_welded u1 u32 csg_fast.hydro 3148 1 2 0 4 6
+// @hydro-local emit_tri_welded u2 u32 csg_fast.hydro 3149 1 3 0 4 6
 // @hydro-local emit_tri_welded tag u16 csg_fast.hydro 3151 1 0 0 2 6
-// @hydro-local emit_tri_welded rc i64 csg_fast.hydro 3153 0 0 64 8 2
-// @hydro-local emit_tri_welded rc i64 csg_fast.hydro 3156 0 0 72 8 2
+// @hydro-local emit_tri_welded rc i64 csg_fast.hydro 3153 1 4 0 8 6
+// @hydro-local emit_tri_welded rc i64 csg_fast.hydro 3156 1 0 0 8 6
 // @loc csg_fast.hydro:3123
 align 4
 emit_tri_welded:
@@ -33444,11 +33620,11 @@ emit_tri_welded:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l4: u64, l8: u64, l9: u64, l10: u64, l11: u64, l16: u64, l17: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l3: u64, l4: u64, l8: u64), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s1 := t0
-			r_s2 := a0
+			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			r_s0 := a2
 			t0:32 := a3:32
@@ -33482,11 +33658,11 @@ emit_tri_welded:
 			mem64[stack + frame.l8] = t0
 			// @loc csg_fast.hydro:3128
 			t0 = smem32[r_s1 + r_s3 * 4]
-			mem64[stack + frame.l9] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:3129
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				// @loc csg_fast.hydro:3130
-				a0 := r_s2
+				a0 = mem64[stack + frame.l0]
 				a1 = mem64[stack + frame.l1]
 				t0 = mem64[r_s0]
 				t0 = mem64[t0 + r_s3 * 8]
@@ -33505,25 +33681,23 @@ emit_tri_welded:
 				end
 				invoke weld_add_vertex
 				t0 := r0
-				mem64[stack + frame.l9] = t0
+				r_s2 := t0
 				// @loc csg_fast.hydro:3131
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l9]
-					r0 := t0
+				if r_s2 <s 0 then
+					r0 := r_s2
 					goto .L568
 				end
 				// @loc csg_fast.hydro:3132
-				t0 = mem64[stack + frame.l9]
-				t0 = sext32(t0)
+				t0 := r_s2
 				mem32[r_s1 + r_s3 * 4] = t0
 			end
 			// @loc csg_fast.hydro:3134
 			t0 = smem32[r_s1 + r_s4 * 4]
-			mem64[stack + frame.l10] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:3135
-			if t0 <s 0 then
+			if r_s3 <s 0 then
 				// @loc csg_fast.hydro:3136
-				a0 := r_s2
+				a0 = mem64[stack + frame.l0]
 				a1 = mem64[stack + frame.l1]
 				t0 = mem64[r_s0]
 				t0 = mem64[t0 + r_s4 * 8]
@@ -33542,27 +33716,25 @@ emit_tri_welded:
 				end
 				invoke weld_add_vertex
 				t0 := r0
-				mem64[stack + frame.l10] = t0
+				r_s3 := t0
 				// @loc csg_fast.hydro:3137
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l10]
-					r0 := t0
+				if r_s3 <s 0 then
+					r0 := r_s3
 					goto .L568
 				end
 				// @loc csg_fast.hydro:3138
-				t0 = mem64[stack + frame.l10]
-				t0 = sext32(t0)
+				t0 := r_s3
 				mem32[r_s1 + r_s4 * 4] = t0
 			end
 			// @loc csg_fast.hydro:3140
 			t0 = mem64[stack + frame.l8]
 			t0:32 := t0:32
 			t0 = smem32[r_s1 + t0 * 4]
-			mem64[stack + frame.l11] = t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:3141
-			if t0 <s 0 then
+			if r_s4 <s 0 then
 				// @loc csg_fast.hydro:3142
-				a0 := r_s2
+				a0 = mem64[stack + frame.l0]
 				a1 = mem64[stack + frame.l1]
 				t0 = mem64[r_s0]
 				mem64[stack + frame.e0] = t0
@@ -33596,44 +33768,36 @@ emit_tri_welded:
 				end
 				invoke weld_add_vertex
 				t0 := r0
-				mem64[stack + frame.l11] = t0
+				r_s4 := t0
 				// @loc csg_fast.hydro:3143
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l11]
-					r0 := t0
+				if r_s4 <s 0 then
+					r0 := r_s4
 					goto .L568
 				end
 				// @loc csg_fast.hydro:3144
 				t0 = mem64[stack + frame.l8]
-				t0 <<= 2
-				t1 := r_s1
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l11]
-				t0 = sext32(t0)
-				t1 = mem64[stack + frame.e0]
-				mem32[t1] = t0
+				t0:32 := t0:32
+				t1 := t0
+				t0 := r_s4
+				mem32[r_s1 + t1 * 4] = t0
 			end
 			// @loc csg_fast.hydro:3147
-			t0 = mem64[stack + frame.l9]
-			t0:32 := t0:32
+			t0:32 := r_s2:32
 			r_s1 := t0
 			// @loc csg_fast.hydro:3148
-			t0 = mem64[stack + frame.l10]
-			t0:32 := t0:32
-			r_s3 := t0
+			t0:32 := r_s3:32
+			r_s2 := t0
 			// @loc csg_fast.hydro:3149
-			t0 = mem64[stack + frame.l11]
-			t0:32 := t0:32
-			r_s4 := t0
+			t0:32 := r_s4:32
+			r_s3 := t0
 			// @loc csg_fast.hydro:3150
-			if r_s1 == r_s3 then
+			if r_s1 == r_s2 then
 				goto .L570
 			end
-			if r_s3 == r_s4 then
+			if r_s2 == r_s3 then
 				goto .L570
 			end
-			if r_s4 ~= r_s1 then
+			if r_s3 ~= r_s1 then
 				goto .L569
 			end
 			.L570:
@@ -33653,9 +33817,31 @@ emit_tri_welded:
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
 				// @loc csg_fast.hydro:3153
-				a0 := r_s2
+				a0 = mem64[stack + frame.l0]
 				a1 := r_s1
-				a2 := r_s4
+				a2 := r_s3
+				a3 := r_s2
+				t0 := r_s0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke mesh_add_tri
+				t0 := r0
+				r_s4 := t0
+				// @loc csg_fast.hydro:3154
+				if r_s4 <s 0 then
+					r0 := r_s4
+					goto .L568
+				end
+			else
+				// @loc csg_fast.hydro:3156
+				a0 = mem64[stack + frame.l0]
+				a1 := r_s1
+				a2 := r_s2
 				a3 := r_s3
 				t0 := r_s0
 				if_abi win64_x64
@@ -33667,34 +33853,10 @@ emit_tri_welded:
 				end
 				invoke mesh_add_tri
 				t0 := r0
-				mem64[stack + frame.l16] = t0
-				// @loc csg_fast.hydro:3154
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l16]
-					r0 := t0
-					goto .L568
-				end
-			else
-				// @loc csg_fast.hydro:3156
-				a0 := r_s2
-				a1 := r_s1
-				a2 := r_s3
-				a3 := r_s4
-				t0 := r_s0
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
-				end
-				invoke mesh_add_tri
-				t0 := r0
-				mem64[stack + frame.l17] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:3157
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l17]
-					r0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L568
 				end
 			end
@@ -33943,7 +34105,6 @@ verify_watertight_manifold:
 				mem64[t1 + r_s0 * 8] = t0
 				// @loc csg_fast.hydro:3211
 				t0 := r_s1
-				t0 = zext8(t0)
 				mem8[r_s3 + r_s0] = t0
 				// @loc csg_fast.hydro:3212
 				goto .L579
@@ -33963,7 +34124,6 @@ verify_watertight_manifold:
 					// @loc csg_fast.hydro:3216
 					t0 := r_s4
 					t0:32 |= r_s1:32
-					t0 = zext8(t0)
 					mem8[r_s3 + r_s0] = t0
 					// @loc csg_fast.hydro:3217
 					t0 = mem64[stack + frame.l13]
@@ -34020,13 +34180,13 @@ verify_watertight_manifold:
 // @hydro-local plane_hash_key az f64 csg_fast.hydro 3273 3 4 0 8 6
 // @hydro-local plane_hash_key aw f64 csg_fast.hydro 3274 3 5 0 8 6
 // @hydro-local plane_hash_key fx f64 csg_fast.hydro 3278 0 0 40 8 2
-// @hydro-local plane_hash_key ix i64 csg_fast.hydro 3279 0 0 48 8 2
-// @hydro-local plane_hash_key fy f64 csg_fast.hydro 3280 0 0 56 8 2
-// @hydro-local plane_hash_key iy i64 csg_fast.hydro 3281 0 0 64 8 2
-// @hydro-local plane_hash_key fz f64 csg_fast.hydro 3282 0 0 72 8 2
-// @hydro-local plane_hash_key iz i64 csg_fast.hydro 3283 0 0 80 8 2
-// @hydro-local plane_hash_key fw f64 csg_fast.hydro 3284 0 0 88 8 2
-// @hydro-local plane_hash_key iw i64 csg_fast.hydro 3285 0 0 96 8 2
+// @hydro-local plane_hash_key ix i64 csg_fast.hydro 3279 2 3 0 8 6
+// @hydro-local plane_hash_key fy f64 csg_fast.hydro 3280 0 0 48 8 2
+// @hydro-local plane_hash_key iy i64 csg_fast.hydro 3281 2 2 0 8 6
+// @hydro-local plane_hash_key fz f64 csg_fast.hydro 3282 0 0 56 8 2
+// @hydro-local plane_hash_key iz i64 csg_fast.hydro 3283 2 1 0 8 6
+// @hydro-local plane_hash_key fw f64 csg_fast.hydro 3284 0 0 64 8 2
+// @hydro-local plane_hash_key iw i64 csg_fast.hydro 3285 2 0 0 8 6
 // @hydro-local plane_hash_key h u64 csg_fast.hydro 3286 2 3 0 8 6
 // @loc csg_fast.hydro:3270
 align 4
@@ -34035,8 +34195,8 @@ plane_hash_key:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s8 @ abi.arg3
-		frame locals(e0: u64, l0: u64, l1: u64, l2: u64, l3: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64), align 16
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e0: u64, l0: u64, l1: u64, l2: u64, l3: u64, l8: u64, l10: u64, l12: u64, l14: u64), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -34267,7 +34427,8 @@ plane_hash_key:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l9] = t0
+			r_s8 := t0
+			t0 := r_s8
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -34293,9 +34454,7 @@ plane_hash_key:
 				ucomisd xmm0, xmm1
 				jbe .L584
 			end
-			t0 = mem64[stack + frame.l9]
-			t0 -= 1
-			mem64[stack + frame.l9] = t0
+			r_s8 -= 1
 			.L584:
 			// @loc csg_fast.hydro:3280
 			if_arch aarch64
@@ -34340,7 +34499,8 @@ plane_hash_key:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l11] = t0
+			r_s7 := t0
+			t0 := r_s7
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -34366,9 +34526,7 @@ plane_hash_key:
 				ucomisd xmm0, xmm1
 				jbe .L585
 			end
-			t0 = mem64[stack + frame.l11]
-			t0 -= 1
-			mem64[stack + frame.l11] = t0
+			r_s7 -= 1
 			.L585:
 			// @loc csg_fast.hydro:3282
 			if_arch aarch64
@@ -34413,7 +34571,8 @@ plane_hash_key:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l13] = t0
+			r_s6 := t0
+			t0 := r_s6
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -34439,9 +34598,7 @@ plane_hash_key:
 				ucomisd xmm0, xmm1
 				jbe .L586
 			end
-			t0 = mem64[stack + frame.l13]
-			t0 -= 1
-			mem64[stack + frame.l13] = t0
+			r_s6 -= 1
 			.L586:
 			// @loc csg_fast.hydro:3284
 			if_arch aarch64
@@ -34486,7 +34643,8 @@ plane_hash_key:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l15] = t0
+			r_s5 := t0
+			t0 := r_s5
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -34512,28 +34670,26 @@ plane_hash_key:
 				ucomisd xmm0, xmm1
 				jbe .L587
 			end
-			t0 = mem64[stack + frame.l15]
-			t0 -= 1
-			mem64[stack + frame.l15] = t0
+			r_s5 -= 1
 			.L587:
 			// @loc csg_fast.hydro:3286
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s8
 			movi @t1, 11400714785074694791
 			t0 *= t1
 			r_s8 := t0
 			// @loc csg_fast.hydro:3287
-			t0 = mem64[stack + frame.l11]
+			t0 := r_s7
 			movi @t1, 14029467366897019727
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l13]
+			t0 := r_s6
 			movi @t1, 1609587929392839161
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l15]
+			t0 := r_s5
 			movi @t1, 9650029242287828579
 			t0 *= t1
 			t1 := t0
@@ -34559,14 +34715,14 @@ plane_hash_key:
 	end
 
 // @hydro-local poly_split_axis p const*FastPoly csg_fast.hydro 3296 1 0 0 8 7
-// @hydro-local poly_split_axis axis u32 csg_fast.hydro 3296 0 0 16 4 3
-// @hydro-local poly_split_axis val f64 csg_fast.hydro 3296 0 0 24 8 3
-// @hydro-local poly_split_axis lo *FastPoly csg_fast.hydro 3296 1 3 0 8 7
-// @hydro-local poly_split_axis hi *FastPoly csg_fast.hydro 3296 1 4 0 8 7
-// @hydro-local poly_split_axis nv u32 csg_fast.hydro 3297 0 0 32 4 2
-// @hydro-local poly_split_axis dists [16]f64 csg_fast.hydro 3300 0 0 152 128 2
+// @hydro-local poly_split_axis axis u32 csg_fast.hydro 3296 1 4 0 4 7
+// @hydro-local poly_split_axis val f64 csg_fast.hydro 3296 0 0 16 8 3
+// @hydro-local poly_split_axis lo *FastPoly csg_fast.hydro 3296 0 0 24 8 3
+// @hydro-local poly_split_axis hi *FastPoly csg_fast.hydro 3296 0 0 32 8 3
+// @hydro-local poly_split_axis nv u32 csg_fast.hydro 3297 0 0 40 4 2
+// @hydro-local poly_split_axis dists [16]f64 csg_fast.hydro 3300 0 0 136 128 2
 // @hydro-local poly_split_axis n_hi u32 csg_fast.hydro 3301 1 2 0 4 6
-// @hydro-local poly_split_axis n_lo u32 csg_fast.hydro 3302 0 0 40 4 2
+// @hydro-local poly_split_axis n_lo u32 csg_fast.hydro 3302 1 3 0 4 6
 // @hydro-local poly_split_axis k u32 csg_fast.hydro 3303 1 1 0 4 4
 // @hydro-local poly_split_axis c f64 csg_fast.hydro 3304 0 0 48 8 2
 // @hydro-local poly_split_axis d f64 csg_fast.hydro 3306 0 0 56 8 2
@@ -34574,15 +34730,15 @@ plane_hash_key:
 // @hydro-local poly_split_axis kn u32 csg_fast.hydro 3322 1 2 0 4 6
 // @hydro-local poly_split_axis dk f64 csg_fast.hydro 3324 0 0 64 8 2
 // @hydro-local poly_split_axis dn f64 csg_fast.hydro 3325 0 0 72 8 2
-// @hydro-local poly_split_axis ck i32 csg_fast.hydro 3326 0 0 80 4 2
-// @hydro-local poly_split_axis cn i32 csg_fast.hydro 3328 0 0 88 4 2
-// @hydro-local poly_split_axis xk f64 csg_fast.hydro 3331 0 0 96 8 2
-// @hydro-local poly_split_axis yk f64 csg_fast.hydro 3331 0 0 104 8 2
-// @hydro-local poly_split_axis zk f64 csg_fast.hydro 3331 0 0 112 8 2
-// @hydro-local poly_split_axis t f64 csg_fast.hydro 3335 0 0 120 8 2
-// @hydro-local poly_split_axis ix f64 csg_fast.hydro 3337 0 0 128 8 2
-// @hydro-local poly_split_axis iy f64 csg_fast.hydro 3338 0 0 136 8 2
-// @hydro-local poly_split_axis iz f64 csg_fast.hydro 3339 0 0 144 8 2
+// @hydro-local poly_split_axis ck i32 csg_fast.hydro 3326 1 3 0 4 6
+// @hydro-local poly_split_axis cn i32 csg_fast.hydro 3328 1 4 0 4 6
+// @hydro-local poly_split_axis xk f64 csg_fast.hydro 3331 0 0 80 8 2
+// @hydro-local poly_split_axis yk f64 csg_fast.hydro 3331 0 0 88 8 2
+// @hydro-local poly_split_axis zk f64 csg_fast.hydro 3331 0 0 96 8 2
+// @hydro-local poly_split_axis t f64 csg_fast.hydro 3335 0 0 104 8 2
+// @hydro-local poly_split_axis ix f64 csg_fast.hydro 3337 0 0 112 8 2
+// @hydro-local poly_split_axis iy f64 csg_fast.hydro 3338 0 0 120 8 2
+// @hydro-local poly_split_axis iz f64 csg_fast.hydro 3339 0 0 128 8 2
 // @loc csg_fast.hydro:3296
 align 4
 poly_split_axis:
@@ -34598,13 +34754,12 @@ poly_split_axis:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l5: u64, l8: u64, l10: u64, l11: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l6: u8[128]), align 16
-			r_s4 := t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l10: u64, l11: u64, l14: u64, l15: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l6: u8[128]), align 16
+			mem64[stack + frame.l4] = t0
 			r_s0 := a0
-			t0:32 := a1:32
-			mem64[stack + frame.l1] = t0
+			r_s4:32 := a1:32
 			mem64[stack + frame.l2] = a2
-			r_s3 := a3
+			mem64[stack + frame.l3] = a3
 			// @loc csg_fast.hydro:3297
 			t0 = mem32[r_s0]
 			mem64[stack + frame.l5] = t0
@@ -34617,8 +34772,7 @@ poly_split_axis:
 			// @loc csg_fast.hydro:3301
 			r_s2 = 0
 			// @loc csg_fast.hydro:3302
-			t0 = 0
-			mem64[stack + frame.l8] = t0
+			r_s3 = 0
 			// @loc csg_fast.hydro:3303
 			t0 = 0
 			r_s1 := t0
@@ -34650,8 +34804,7 @@ poly_split_axis:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:3305
-			t0 = mem64[stack + frame.l1]
-			if t0 == 1 then
+			if r_s4 == 1 then
 				t0 := r_s0
 				t0 += 184
 				mem64[stack + frame.e1] = t0
@@ -34672,8 +34825,7 @@ poly_split_axis:
 					movsd [@t1], xmm0
 				end
 			else
-				t0 = mem64[stack + frame.l1]
-				if t0 == 2 then
+				if r_s4 == 2 then
 					t0 := r_s0
 					t0 += 312
 					mem64[stack + frame.e1] = t0
@@ -34792,9 +34944,7 @@ poly_split_axis:
 				jbe .L594
 			end
 			// @loc csg_fast.hydro:3311
-			t0 = mem64[stack + frame.l8]
-			t0:32 += 1
-			mem64[stack + frame.l8] = t0
+			r_s3:32 += 1
 			.L594:
 			.L593:
 			.L590:
@@ -34805,8 +34955,7 @@ poly_split_axis:
 			if r_s2 == 0 then
 				goto .L596
 			end
-			t0 = mem64[stack + frame.l8]
-			if t0 ~= 0 then
+			if r_s3 ~= 0 then
 				goto .L595
 			end
 			.L596:
@@ -34814,17 +34963,27 @@ poly_split_axis:
 			goto .L588
 			.L595:
 			// @loc csg_fast.hydro:3316
+			t0 = mem64[stack + frame.l3]
+			t1 := t0
 			t0 = 0
-			mem32[r_s3] = t0
+			mem32[t1] = t0
 			// @loc csg_fast.hydro:3317
+			t0 = mem64[stack + frame.l3]
+			t0 += 4
+			t1 := t0
 			t0 = mem16[r_s0 + 4]
-			mem16[r_s3 + 4] = t0
+			mem16[t1] = t0
 			// @loc csg_fast.hydro:3318
+			t0 = mem64[stack + frame.l4]
+			t1 := t0
 			t0 = 0
-			mem32[r_s4] = t0
+			mem32[t1] = t0
 			// @loc csg_fast.hydro:3319
+			t0 = mem64[stack + frame.l4]
+			t0 += 4
+			t1 := t0
 			t0 = mem16[r_s0 + 4]
-			mem16[r_s4 + 4] = t0
+			mem16[t1] = t0
 			// @loc csg_fast.hydro:3321
 			t0 = 0
 			r_s1 := t0
@@ -34871,8 +35030,7 @@ poly_split_axis:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:3326
-			t0 = 0
-			mem64[stack + frame.l16] = t0
+			r_s3 = 0
 			// @loc csg_fast.hydro:3327
 			addr_stack @t1, frame.l14
 			if_arch aarch64
@@ -34893,8 +35051,7 @@ poly_split_axis:
 				ucomisd xmm0, xmm1
 				jbe .L600
 			end
-			t0 = 1
-			mem64[stack + frame.l16] = t0
+			r_s3 = 1
 			goto .L601
 			.L600:
 			addr_stack @t1, frame.l14
@@ -34940,13 +35097,11 @@ poly_split_axis:
 				ucomisd xmm1, xmm0
 				jbe .L602
 			end
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l16] = t0
+			movi @r_s3, 18446744073709551615
 			.L602:
 			.L601:
 			// @loc csg_fast.hydro:3328
-			t0 = 0
-			mem64[stack + frame.l17] = t0
+			r_s4 = 0
 			// @loc csg_fast.hydro:3329
 			addr_stack @t1, frame.l15
 			if_arch aarch64
@@ -34967,8 +35122,7 @@ poly_split_axis:
 				ucomisd xmm0, xmm1
 				jbe .L603
 			end
-			t0 = 1
-			mem64[stack + frame.l17] = t0
+			r_s4 = 1
 			goto .L604
 			.L603:
 			addr_stack @t1, frame.l15
@@ -35014,8 +35168,7 @@ poly_split_axis:
 				ucomisd xmm1, xmm0
 				jbe .L605
 			end
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l17] = t0
+			movi @r_s4, 18446744073709551615
 			.L605:
 			.L604:
 			// @loc csg_fast.hydro:3331
@@ -35077,41 +35230,35 @@ poly_split_axis:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:3332
-			t0 = mem64[stack + frame.l16]
-			if t0 <=s 0 then
-				a0 := r_s3
+			if r_s3 <=s 0 then
+				a0 = mem64[stack + frame.l3]
 				a1 = mem64[stack + frame.l18]
 				a2 = mem64[stack + frame.l19]
 				a3 = mem64[stack + frame.l20]
 				invoke poly_push_vert
 			end
 			// @loc csg_fast.hydro:3333
-			t0 = mem64[stack + frame.l16]
-			if t0 >=s 0 then
-				a0 := r_s4
+			if r_s3 >=s 0 then
+				a0 = mem64[stack + frame.l4]
 				a1 = mem64[stack + frame.l18]
 				a2 = mem64[stack + frame.l19]
 				a3 = mem64[stack + frame.l20]
 				invoke poly_push_vert
 			end
 			// @loc csg_fast.hydro:3334
-			t0 = mem64[stack + frame.l16]
-			if t0 ~= 1 then
+			if r_s3 ~= 1 then
 				goto .L608
 			end
-			t0 = mem64[stack + frame.l17]
-			movi @t1, 18446744073709551615
-			if t0 == t1 then
+			movi @t0, 18446744073709551615
+			if r_s4 == t0 then
 				goto .L607
 			end
 			.L608:
-			t0 = mem64[stack + frame.l16]
-			movi @t1, 18446744073709551615
-			if t0 ~= t1 then
+			movi @t0, 18446744073709551615
+			if r_s3 ~= t0 then
 				goto .L606
 			end
-			t0 = mem64[stack + frame.l17]
-			if t0 ~= 1 then
+			if r_s4 ~= 1 then
 				goto .L606
 			end
 			.L607:
@@ -35376,13 +35523,13 @@ poly_split_axis:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:3340
-			a0 := r_s3
+			a0 = mem64[stack + frame.l3]
 			a1 = mem64[stack + frame.l22]
 			a2 = mem64[stack + frame.l23]
 			a3 = mem64[stack + frame.l24]
 			invoke poly_push_vert
 			// @loc csg_fast.hydro:3341
-			a0 := r_s4
+			a0 = mem64[stack + frame.l4]
 			a1 = mem64[stack + frame.l22]
 			a2 = mem64[stack + frame.l23]
 			a3 = mem64[stack + frame.l24]
@@ -35393,17 +35540,19 @@ poly_split_axis:
 			goto .L597
 			.L599:
 			// @loc csg_fast.hydro:3345
-			a0 := r_s3
+			a0 = mem64[stack + frame.l3]
 			invoke poly_finalize
 			// @loc csg_fast.hydro:3346
-			a0 := r_s4
+			a0 = mem64[stack + frame.l4]
 			invoke poly_finalize
 			// @loc csg_fast.hydro:3347
-			t0 = mem32[r_s3]
+			t0 = mem64[stack + frame.l3]
+			t0 = mem32[t0]
 			if t0 <u 3 then
 				goto .L612
 			end
-			t0 = mem32[r_s4]
+			t0 = mem64[stack + frame.l4]
+			t0 = mem32[t0]
 			if t0 <u 3 then
 				goto .L612
 			end
@@ -35418,27 +35567,27 @@ poly_split_axis:
 		ret
 	end
 
-// @hydro-local split_leaf_into_pool out_pool *PolyPool csg_fast.hydro 3354 1 3 0 8 7
+// @hydro-local split_leaf_into_pool out_pool *PolyPool csg_fast.hydro 3354 1 4 0 8 7
 // @hydro-local split_leaf_into_pool p const*FastPoly csg_fast.hydro 3354 1 0 0 8 7
 // @hydro-local split_leaf_into_pool cand const*CandPlane csg_fast.hydro 3354 0 0 16 8 3
 // @hydro-local split_leaf_into_pool idx_arr const*u32 csg_fast.hydro 3354 0 0 24 8 3
 // @hydro-local split_leaf_into_pool off u32 csg_fast.hydro 3354 0 0 32 4 3
 // @hydro-local split_leaf_into_pool cnt u32 csg_fast.hydro 3354 0 0 40 4 3
 // @hydro-local split_leaf_into_pool base u32 csg_fast.hydro 3355 0 0 48 4 2
-// @hydro-local split_leaf_into_pool rc i64 csg_fast.hydro 3356 0 0 56 8 2
-// @hydro-local split_leaf_into_pool i u32 csg_fast.hydro 3361 0 0 64 4 0
+// @hydro-local split_leaf_into_pool rc i64 csg_fast.hydro 3356 1 3 0 8 6
+// @hydro-local split_leaf_into_pool i u32 csg_fast.hydro 3361 0 0 56 4 0
 // @hydro-local split_leaf_into_pool cp const*CandPlane csg_fast.hydro 3362 1 2 0 8 6
-// @hydro-local split_leaf_into_pool bmin_x f64 csg_fast.hydro 3363 0 0 72 8 2
-// @hydro-local split_leaf_into_pool bmax_x f64 csg_fast.hydro 3363 0 0 80 8 2
-// @hydro-local split_leaf_into_pool bmin_y f64 csg_fast.hydro 3364 0 0 88 8 2
-// @hydro-local split_leaf_into_pool bmax_y f64 csg_fast.hydro 3364 0 0 96 8 2
-// @hydro-local split_leaf_into_pool bmin_z f64 csg_fast.hydro 3365 0 0 104 8 2
-// @hydro-local split_leaf_into_pool bmax_z f64 csg_fast.hydro 3365 0 0 112 8 2
-// @hydro-local split_leaf_into_pool cnx f64 csg_fast.hydro 3366 0 0 120 8 2
-// @hydro-local split_leaf_into_pool cny f64 csg_fast.hydro 3366 0 0 128 8 2
-// @hydro-local split_leaf_into_pool cnz f64 csg_fast.hydro 3366 0 0 136 8 2
-// @hydro-local split_leaf_into_pool cw f64 csg_fast.hydro 3366 0 0 144 8 2
-// @hydro-local split_leaf_into_pool nx_neg bool csg_fast.hydro 3367 1 4 0 1 6
+// @hydro-local split_leaf_into_pool bmin_x f64 csg_fast.hydro 3363 0 0 64 8 2
+// @hydro-local split_leaf_into_pool bmax_x f64 csg_fast.hydro 3363 0 0 72 8 2
+// @hydro-local split_leaf_into_pool bmin_y f64 csg_fast.hydro 3364 0 0 80 8 2
+// @hydro-local split_leaf_into_pool bmax_y f64 csg_fast.hydro 3364 0 0 88 8 2
+// @hydro-local split_leaf_into_pool bmin_z f64 csg_fast.hydro 3365 0 0 96 8 2
+// @hydro-local split_leaf_into_pool bmax_z f64 csg_fast.hydro 3365 0 0 104 8 2
+// @hydro-local split_leaf_into_pool cnx f64 csg_fast.hydro 3366 0 0 112 8 2
+// @hydro-local split_leaf_into_pool cny f64 csg_fast.hydro 3366 0 0 120 8 2
+// @hydro-local split_leaf_into_pool cnz f64 csg_fast.hydro 3366 0 0 128 8 2
+// @hydro-local split_leaf_into_pool cw f64 csg_fast.hydro 3366 0 0 136 8 2
+// @hydro-local split_leaf_into_pool nx_neg bool csg_fast.hydro 3367 0 0 144 1 2
 // @hydro-local split_leaf_into_pool ny_neg bool csg_fast.hydro 3367 0 0 152 1 2
 // @hydro-local split_leaf_into_pool nz_neg bool csg_fast.hydro 3367 0 0 160 1 2
 // @hydro-local split_leaf_into_pool cur_end u32 csg_fast.hydro 3368 0 0 168 4 2
@@ -35468,35 +35617,34 @@ split_leaf_into_pool:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64), align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			t0:32 := t0:32
 			mem64[stack + frame.l5] = t0
-			r_s3 := a0
+			r_s4 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
 			// @loc csg_fast.hydro:3355
-			t0 = mem32[r_s3 + 16]
+			t0 = mem32[r_s4 + 16]
 			mem64[stack + frame.l6] = t0
 			// @loc csg_fast.hydro:3356
-			a0 := r_s3
+			a0 := r_s4
 			t0 = mem64[stack + frame.l6]
 			t0:32 += 1
 			a1 := t0
 			invoke poly_pool_ensure
 			t0 := r0
-			mem64[stack + frame.l7] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:3357
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l7]
-				r0 := t0
+			if r_s3 ~= 0 then
+				r0 := r_s3
 				goto .L613
 			end
 			// @loc csg_fast.hydro:3358
-			t0 = mem64[r_s3]
+			t0 = mem64[r_s4]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l6]
 			t1 = 440
@@ -35509,7 +35657,7 @@ split_leaf_into_pool:
 			// @loc csg_fast.hydro:3359
 			t0 = mem64[stack + frame.l6]
 			t0:32 += 1
-			mem32[r_s3 + 16] = t0
+			mem32[r_s4 + 16] = t0
 			// @loc csg_fast.hydro:3361
 			t0 = 0
 			mem64[stack + frame.l8] = t0
@@ -35671,7 +35819,7 @@ split_leaf_into_pool:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			r_s4 := t0
+			mem64[stack + frame.l20] = t0
 			t0 = mem64[stack + frame.l17]
 			t1 = 0
 			if_arch aarch64
@@ -35703,7 +35851,7 @@ split_leaf_into_pool:
 			end
 			mem64[stack + frame.l22] = t0
 			// @loc csg_fast.hydro:3368
-			t0 = mem32[r_s3 + 16]
+			t0 = mem32[r_s4 + 16]
 			mem64[stack + frame.l23] = t0
 			// @loc csg_fast.hydro:3369
 			r_s1 = mem64[stack + frame.l6]
@@ -35714,7 +35862,7 @@ split_leaf_into_pool:
 				goto .L618
 			end
 			// @loc csg_fast.hydro:3371
-			t0 = mem64[r_s3]
+			t0 = mem64[r_s4]
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
 			t1 = 440
@@ -35863,7 +36011,8 @@ split_leaf_into_pool:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:3374
-			if r_s4 ~= 0 then
+			t0 = mem64[stack + frame.l20]
+			if t0 ~= 0 then
 				t0 = mem64[r_s0 + 8]
 				if_arch aarch64
 					fmov d0, @t0
@@ -36211,16 +36360,15 @@ split_leaf_into_pool:
 				jbe .L620
 			end
 			// @loc csg_fast.hydro:3380
-			a0 := r_s3
+			a0 := r_s4
 			a1 := r_s1
 			a2 := r_s2
 			invoke poly_split_by_plane
 			t0 := r0
-			mem64[stack + frame.l7] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:3381
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l7]
-				r0 := t0
+			if r_s3 ~= 0 then
+				r0 := r_s3
 				goto .L613
 			end
 			.L620:
@@ -36247,51 +36395,51 @@ split_leaf_into_pool:
 // @hydro-local split_poly_dnc n_cand u32 csg_fast.hydro 3391 1 1 0 4 7
 // @hydro-local split_poly_dnc out_pool *PolyPool csg_fast.hydro 3392 0 0 8 8 2
 // @hydro-local split_poly_dnc dnc_pool *PolyPool csg_fast.hydro 3393 0 0 16 8 2
-// @hydro-local split_poly_dnc irc i64 csg_fast.hydro 3395 0 0 24 8 2
+// @hydro-local split_poly_dnc irc i64 csg_fast.hydro 3395 1 2 0 8 6
 // @hydro-local split_poly_dnc dnc_p *u8 csg_fast.hydro 3399 1 2 0 8 6
-// @hydro-local split_poly_dnc cand const*CandPlane csg_fast.hydro 3403 0 0 32 8 2
+// @hydro-local split_poly_dnc cand const*CandPlane csg_fast.hydro 3403 0 0 24 8 2
 // @hydro-local split_poly_dnc idx_buf *u32 csg_fast.hydro 3404 1 3 0 8 6
-// @hydro-local split_poly_dnc idx_cap u32 csg_fast.hydro 3405 0 0 40 4 2
+// @hydro-local split_poly_dnc idx_cap u32 csg_fast.hydro 3405 0 0 32 4 2
 // @hydro-local split_poly_dnc i u32 csg_fast.hydro 3411 1 0 0 4 4
-// @hydro-local split_poly_dnc stack [64]DncFrame csg_fast.hydro 3415 0 0 280 1024 2
+// @hydro-local split_poly_dnc stack [64]DncFrame csg_fast.hydro 3415 0 0 256 1024 2
 // @hydro-local split_poly_dnc sp u32 csg_fast.hydro 3420 1 4 0 4 6
-// @hydro-local split_poly_dnc p_idx u32 csg_fast.hydro 3424 0 0 48 4 2
-// @hydro-local split_poly_dnc off u32 csg_fast.hydro 3425 0 0 56 4 2
-// @hydro-local split_poly_dnc cnt u32 csg_fast.hydro 3426 0 0 64 4 2
-// @hydro-local split_poly_dnc depth u32 csg_fast.hydro 3427 0 0 72 4 2
-// @hydro-local split_poly_dnc rc i64 csg_fast.hydro 3430 0 0 80 8 2
-// @hydro-local split_poly_dnc rc i64 csg_fast.hydro 3438 0 0 88 8 2
-// @hydro-local split_poly_dnc mmin_x f64 csg_fast.hydro 3444 0 0 96 8 2
-// @hydro-local split_poly_dnc mmax_x f64 csg_fast.hydro 3444 0 0 104 8 2
-// @hydro-local split_poly_dnc mmin_y f64 csg_fast.hydro 3445 0 0 112 8 2
-// @hydro-local split_poly_dnc mmax_y f64 csg_fast.hydro 3445 0 0 120 8 2
-// @hydro-local split_poly_dnc mmin_z f64 csg_fast.hydro 3446 0 0 128 8 2
-// @hydro-local split_poly_dnc mmax_z f64 csg_fast.hydro 3446 0 0 136 8 2
+// @hydro-local split_poly_dnc p_idx u32 csg_fast.hydro 3424 0 0 40 4 2
+// @hydro-local split_poly_dnc off u32 csg_fast.hydro 3425 0 0 48 4 2
+// @hydro-local split_poly_dnc cnt u32 csg_fast.hydro 3426 0 0 56 4 2
+// @hydro-local split_poly_dnc depth u32 csg_fast.hydro 3427 0 0 64 4 2
+// @hydro-local split_poly_dnc rc i64 csg_fast.hydro 3430 1 0 0 8 6
+// @hydro-local split_poly_dnc rc i64 csg_fast.hydro 3438 1 0 0 8 6
+// @hydro-local split_poly_dnc mmin_x f64 csg_fast.hydro 3444 0 0 72 8 2
+// @hydro-local split_poly_dnc mmax_x f64 csg_fast.hydro 3444 0 0 80 8 2
+// @hydro-local split_poly_dnc mmin_y f64 csg_fast.hydro 3445 0 0 88 8 2
+// @hydro-local split_poly_dnc mmax_y f64 csg_fast.hydro 3445 0 0 96 8 2
+// @hydro-local split_poly_dnc mmin_z f64 csg_fast.hydro 3446 0 0 104 8 2
+// @hydro-local split_poly_dnc mmax_z f64 csg_fast.hydro 3446 0 0 112 8 2
 // @hydro-local split_poly_dnc i u32 csg_fast.hydro 3447 1 1 0 4 4
 // @hydro-local split_poly_dnc cp const*CandPlane csg_fast.hydro 3448 1 0 0 8 6
-// @hydro-local split_poly_dnc mx f64 csg_fast.hydro 3449 0 0 144 8 2
-// @hydro-local split_poly_dnc my f64 csg_fast.hydro 3450 0 0 152 8 2
-// @hydro-local split_poly_dnc mz f64 csg_fast.hydro 3451 0 0 160 8 2
-// @hydro-local split_poly_dnc sx f64 csg_fast.hydro 3460 0 0 168 8 2
-// @hydro-local split_poly_dnc sy f64 csg_fast.hydro 3461 0 0 176 8 2
-// @hydro-local split_poly_dnc sz f64 csg_fast.hydro 3462 0 0 184 8 2
+// @hydro-local split_poly_dnc mx f64 csg_fast.hydro 3449 0 0 120 8 2
+// @hydro-local split_poly_dnc my f64 csg_fast.hydro 3450 0 0 128 8 2
+// @hydro-local split_poly_dnc mz f64 csg_fast.hydro 3451 0 0 136 8 2
+// @hydro-local split_poly_dnc sx f64 csg_fast.hydro 3460 0 0 144 8 2
+// @hydro-local split_poly_dnc sy f64 csg_fast.hydro 3461 0 0 152 8 2
+// @hydro-local split_poly_dnc sz f64 csg_fast.hydro 3462 0 0 160 8 2
 // @hydro-local split_poly_dnc axis u32 csg_fast.hydro 3463 1 0 0 4 6
-// @hydro-local split_poly_dnc mid f64 csg_fast.hydro 3464 0 0 192 8 2
-// @hydro-local split_poly_dnc rc i64 csg_fast.hydro 3473 0 0 200 8 2
-// @hydro-local split_poly_dnc lo_idx u32 csg_fast.hydro 3475 0 0 208 4 2
-// @hydro-local split_poly_dnc hi_idx u32 csg_fast.hydro 3476 0 0 216 4 2
+// @hydro-local split_poly_dnc mid f64 csg_fast.hydro 3464 0 0 168 8 2
+// @hydro-local split_poly_dnc rc i64 csg_fast.hydro 3473 0 0 176 8 2
+// @hydro-local split_poly_dnc lo_idx u32 csg_fast.hydro 3475 0 0 184 4 2
+// @hydro-local split_poly_dnc hi_idx u32 csg_fast.hydro 3476 0 0 192 4 2
 // @hydro-local split_poly_dnc did u32 csg_fast.hydro 3477 1 0 0 4 6
 // @hydro-local split_poly_dnc lo_p const*FastPoly csg_fast.hydro 3485 1 1 0 8 6
 // @hydro-local split_poly_dnc hi_p const*FastPoly csg_fast.hydro 3486 1 2 0 8 6
-// @hydro-local split_poly_dnc lo_off u32 csg_fast.hydro 3487 0 0 224 4 2
-// @hydro-local split_poly_dnc lo_cnt u32 csg_fast.hydro 3488 0 0 232 4 2
-// @hydro-local split_poly_dnc i u32 csg_fast.hydro 3489 0 0 240 4 0
-// @hydro-local split_poly_dnc ci u32 csg_fast.hydro 3490 0 0 248 4 2
+// @hydro-local split_poly_dnc lo_off u32 csg_fast.hydro 3487 0 0 200 4 2
+// @hydro-local split_poly_dnc lo_cnt u32 csg_fast.hydro 3488 0 0 208 4 2
+// @hydro-local split_poly_dnc i u32 csg_fast.hydro 3489 0 0 216 4 0
+// @hydro-local split_poly_dnc ci u32 csg_fast.hydro 3490 0 0 224 4 2
 // @hydro-local split_poly_dnc cp const*CandPlane csg_fast.hydro 3491 1 0 0 8 6
-// @hydro-local split_poly_dnc hi_off u32 csg_fast.hydro 3497 0 0 256 4 2
+// @hydro-local split_poly_dnc hi_off u32 csg_fast.hydro 3497 0 0 232 4 2
 // @hydro-local split_poly_dnc hi_cnt u32 csg_fast.hydro 3498 1 1 0 4 6
-// @hydro-local split_poly_dnc i u32 csg_fast.hydro 3499 0 0 264 4 0
-// @hydro-local split_poly_dnc ci u32 csg_fast.hydro 3500 0 0 272 4 2
+// @hydro-local split_poly_dnc i u32 csg_fast.hydro 3499 0 0 240 4 0
+// @hydro-local split_poly_dnc ci u32 csg_fast.hydro 3500 0 0 248 4 2
 // @hydro-local split_poly_dnc cp const*CandPlane csg_fast.hydro 3501 1 0 0 8 6
 // @loc csg_fast.hydro:3391
 align 4
@@ -36301,7 +36449,7 @@ split_poly_dnc:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l5: u64, l7: u64, l9: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l36: u64, l37: u64, l41: u64, l42: u64, l43: u64, l44: u64, l46: u64, l48: u64, l49: u64, l11: u8[1024]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l7: u64, l9: u64, l13: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l36: u64, l37: u64, l41: u64, l42: u64, l43: u64, l44: u64, l46: u64, l48: u64, l49: u64, l11: u8[1024]), outargs 48, align 16
 			r_s0 := a0
 			r_s4 := a1
 			r_s1:32 := a2:32
@@ -36321,11 +36469,10 @@ split_poly_dnc:
 				a2 = 64
 				invoke poly_pool_init
 				t0 := r0
-				mem64[stack + frame.l5] = t0
+				r_s2 := t0
 				// @loc csg_fast.hydro:3396
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+				if r_s2 ~= 0 then
+					r0 := r_s2
 					goto .L621
 				end
 			end
@@ -36502,11 +36649,10 @@ split_poly_dnc:
 				a1 := t0
 				invoke poly_pool_ensure
 				t0 := r0
-				mem64[stack + frame.l17] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:3431
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l17]
-					r0 := t0
+				if r_s0 ~= 0 then
+					r0 := r_s0
 					goto .L621
 				end
 				// @loc csg_fast.hydro:3432
@@ -36602,11 +36748,10 @@ split_poly_dnc:
 			end
 			invoke split_leaf_into_pool
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:3439
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L621
 			end
 			// @loc csg_fast.hydro:3440
@@ -37966,204 +38111,204 @@ split_poly_dnc:
 // @hydro-local run_clip_pass amax_y f64 csg_fast.hydro 3588 0 0 424 8 2
 // @hydro-local run_clip_pass amax_z f64 csg_fast.hydro 3589 0 0 432 8 2
 // @hydro-local run_clip_pass keep_out bool csg_fast.hydro 3593 1 1 0 1 6
-// @hydro-local run_clip_pass rc i64 csg_fast.hydro 3600 0 0 440 8 2
-// @hydro-local run_clip_pass na_x f64 csg_fast.hydro 3607 0 0 448 8 2
-// @hydro-local run_clip_pass na_y f64 csg_fast.hydro 3608 0 0 456 8 2
-// @hydro-local run_clip_pass na_z f64 csg_fast.hydro 3609 0 0 464 8 2
-// @hydro-local run_clip_pass wa f64 csg_fast.hydro 3610 0 0 472 8 2
-// @hydro-local run_clip_pass edges_ready bool csg_fast.hydro 3613 0 0 480 1 2
-// @hydro-local run_clip_pass en0x f64 csg_fast.hydro 3614 0 0 488 8 2
-// @hydro-local run_clip_pass en0y f64 csg_fast.hydro 3614 0 0 496 8 2
-// @hydro-local run_clip_pass en0z f64 csg_fast.hydro 3614 0 0 504 8 2
-// @hydro-local run_clip_pass en1x f64 csg_fast.hydro 3615 0 0 512 8 2
-// @hydro-local run_clip_pass en1y f64 csg_fast.hydro 3615 0 0 520 8 2
-// @hydro-local run_clip_pass en1z f64 csg_fast.hydro 3615 0 0 528 8 2
-// @hydro-local run_clip_pass en2x f64 csg_fast.hydro 3616 0 0 536 8 2
-// @hydro-local run_clip_pass en2y f64 csg_fast.hydro 3616 0 0 544 8 2
-// @hydro-local run_clip_pass en2z f64 csg_fast.hydro 3616 0 0 552 8 2
-// @hydro-local run_clip_pass fx0 f64 csg_fast.hydro 3618 0 0 560 8 2
-// @hydro-local run_clip_pass cx0 i32 csg_fast.hydro 3619 0 0 568 4 2
-// @hydro-local run_clip_pass fx1 f64 csg_fast.hydro 3621 0 0 576 8 2
-// @hydro-local run_clip_pass cx1 i32 csg_fast.hydro 3622 0 0 584 4 2
-// @hydro-local run_clip_pass fy0 f64 csg_fast.hydro 3624 0 0 592 8 2
-// @hydro-local run_clip_pass cy0 i32 csg_fast.hydro 3625 0 0 600 4 2
-// @hydro-local run_clip_pass fy1 f64 csg_fast.hydro 3627 0 0 608 8 2
-// @hydro-local run_clip_pass cy1 i32 csg_fast.hydro 3628 0 0 616 4 2
-// @hydro-local run_clip_pass fz0 f64 csg_fast.hydro 3630 0 0 624 8 2
-// @hydro-local run_clip_pass cz0 i32 csg_fast.hydro 3631 0 0 632 4 2
-// @hydro-local run_clip_pass fz1 f64 csg_fast.hydro 3633 0 0 640 8 2
-// @hydro-local run_clip_pass cz1 i32 csg_fast.hydro 3634 0 0 648 4 2
-// @hydro-local run_clip_pass stamp u32 csg_fast.hydro 3637 0 0 656 4 2
+// @hydro-local run_clip_pass rc i64 csg_fast.hydro 3600 1 1 0 8 6
+// @hydro-local run_clip_pass na_x f64 csg_fast.hydro 3607 0 0 440 8 2
+// @hydro-local run_clip_pass na_y f64 csg_fast.hydro 3608 0 0 448 8 2
+// @hydro-local run_clip_pass na_z f64 csg_fast.hydro 3609 0 0 456 8 2
+// @hydro-local run_clip_pass wa f64 csg_fast.hydro 3610 0 0 464 8 2
+// @hydro-local run_clip_pass edges_ready bool csg_fast.hydro 3613 0 0 472 1 2
+// @hydro-local run_clip_pass en0x f64 csg_fast.hydro 3614 0 0 480 8 2
+// @hydro-local run_clip_pass en0y f64 csg_fast.hydro 3614 0 0 488 8 2
+// @hydro-local run_clip_pass en0z f64 csg_fast.hydro 3614 0 0 496 8 2
+// @hydro-local run_clip_pass en1x f64 csg_fast.hydro 3615 0 0 504 8 2
+// @hydro-local run_clip_pass en1y f64 csg_fast.hydro 3615 0 0 512 8 2
+// @hydro-local run_clip_pass en1z f64 csg_fast.hydro 3615 0 0 520 8 2
+// @hydro-local run_clip_pass en2x f64 csg_fast.hydro 3616 0 0 528 8 2
+// @hydro-local run_clip_pass en2y f64 csg_fast.hydro 3616 0 0 536 8 2
+// @hydro-local run_clip_pass en2z f64 csg_fast.hydro 3616 0 0 544 8 2
+// @hydro-local run_clip_pass fx0 f64 csg_fast.hydro 3618 0 0 552 8 2
+// @hydro-local run_clip_pass cx0 i32 csg_fast.hydro 3619 0 0 560 4 2
+// @hydro-local run_clip_pass fx1 f64 csg_fast.hydro 3621 0 0 568 8 2
+// @hydro-local run_clip_pass cx1 i32 csg_fast.hydro 3622 0 0 576 4 2
+// @hydro-local run_clip_pass fy0 f64 csg_fast.hydro 3624 0 0 584 8 2
+// @hydro-local run_clip_pass cy0 i32 csg_fast.hydro 3625 0 0 592 4 2
+// @hydro-local run_clip_pass fy1 f64 csg_fast.hydro 3627 0 0 600 8 2
+// @hydro-local run_clip_pass cy1 i32 csg_fast.hydro 3628 0 0 608 4 2
+// @hydro-local run_clip_pass fz0 f64 csg_fast.hydro 3630 0 0 616 8 2
+// @hydro-local run_clip_pass cz0 i32 csg_fast.hydro 3631 1 1 0 4 6
+// @hydro-local run_clip_pass fz1 f64 csg_fast.hydro 3633 0 0 624 8 2
+// @hydro-local run_clip_pass cz1 i32 csg_fast.hydro 3634 0 0 632 4 2
+// @hydro-local run_clip_pass stamp u32 csg_fast.hydro 3637 0 0 640 4 2
 // @hydro-local run_clip_pass n_cand u32 csg_fast.hydro 3645 1 3 0 4 6
-// @hydro-local run_clip_pass n_cop u32 csg_fast.hydro 3646 0 0 664 4 2
-// @hydro-local run_clip_pass cand_hash_ready bool csg_fast.hydro 3647 0 0 672 1 2
-// @hydro-local run_clip_pass cz i32 csg_fast.hydro 3649 0 0 680 4 2
-// @hydro-local run_clip_pass cy i32 csg_fast.hydro 3651 0 0 688 4 2
-// @hydro-local run_clip_pass row i32 csg_fast.hydro 3653 0 0 696 4 2
-// @hydro-local run_clip_pass cx i32 csg_fast.hydro 3654 0 0 704 4 2
-// @hydro-local run_clip_pass cur u32 csg_fast.hydro 3656 0 0 712 4 2
+// @hydro-local run_clip_pass n_cop u32 csg_fast.hydro 3646 0 0 648 4 2
+// @hydro-local run_clip_pass cand_hash_ready bool csg_fast.hydro 3647 0 0 656 1 2
+// @hydro-local run_clip_pass cz i32 csg_fast.hydro 3649 0 0 664 4 2
+// @hydro-local run_clip_pass cy i32 csg_fast.hydro 3651 0 0 672 4 2
+// @hydro-local run_clip_pass row i32 csg_fast.hydro 3653 0 0 680 4 2
+// @hydro-local run_clip_pass cx i32 csg_fast.hydro 3654 0 0 688 4 2
+// @hydro-local run_clip_pass cur u32 csg_fast.hydro 3656 0 0 696 4 2
 // @hydro-local run_clip_pass ei_g usize csg_fast.hydro 3658 1 4 0 8 6
 // @hydro-local run_clip_pass tb u32 csg_fast.hydro 3659 1 1 0 4 6
-// @hydro-local run_clip_pass nb_x f64 csg_fast.hydro 3670 0 0 720 8 2
-// @hydro-local run_clip_pass nb_y f64 csg_fast.hydro 3671 0 0 728 8 2
-// @hydro-local run_clip_pass nb_z f64 csg_fast.hydro 3672 0 0 736 8 2
-// @hydro-local run_clip_pass wb f64 csg_fast.hydro 3673 0 0 744 8 2
-// @hydro-local run_clip_pass e0 f64 csg_fast.hydro 3674 0 0 752 8 2
-// @hydro-local run_clip_pass e1 f64 csg_fast.hydro 3675 0 0 760 8 2
-// @hydro-local run_clip_pass e2 f64 csg_fast.hydro 3676 0 0 768 8 2
+// @hydro-local run_clip_pass nb_x f64 csg_fast.hydro 3670 0 0 704 8 2
+// @hydro-local run_clip_pass nb_y f64 csg_fast.hydro 3671 0 0 712 8 2
+// @hydro-local run_clip_pass nb_z f64 csg_fast.hydro 3672 0 0 720 8 2
+// @hydro-local run_clip_pass wb f64 csg_fast.hydro 3673 0 0 728 8 2
+// @hydro-local run_clip_pass e0 f64 csg_fast.hydro 3674 0 0 736 8 2
+// @hydro-local run_clip_pass e1 f64 csg_fast.hydro 3675 0 0 744 8 2
+// @hydro-local run_clip_pass e2 f64 csg_fast.hydro 3676 0 0 752 8 2
 // @hydro-local run_clip_pass bi0 u32 csg_fast.hydro 3682 1 4 0 4 6
-// @hydro-local run_clip_pass bi1 u32 csg_fast.hydro 3683 0 0 776 4 2
-// @hydro-local run_clip_pass bi2 u32 csg_fast.hydro 3684 0 0 784 4 2
-// @hydro-local run_clip_pass bx0 f64 csg_fast.hydro 3685 0 0 792 8 2
-// @hydro-local run_clip_pass by0 f64 csg_fast.hydro 3685 0 0 800 8 2
-// @hydro-local run_clip_pass bz0 f64 csg_fast.hydro 3685 0 0 808 8 2
-// @hydro-local run_clip_pass bx1 f64 csg_fast.hydro 3686 0 0 816 8 2
-// @hydro-local run_clip_pass by1 f64 csg_fast.hydro 3686 0 0 824 8 2
-// @hydro-local run_clip_pass bz1 f64 csg_fast.hydro 3686 0 0 832 8 2
-// @hydro-local run_clip_pass bx2 f64 csg_fast.hydro 3687 0 0 840 8 2
-// @hydro-local run_clip_pass by2 f64 csg_fast.hydro 3687 0 0 848 8 2
-// @hydro-local run_clip_pass bz2 f64 csg_fast.hydro 3687 0 0 856 8 2
-// @hydro-local run_clip_pass d0 f64 csg_fast.hydro 3688 0 0 864 8 2
-// @hydro-local run_clip_pass d1 f64 csg_fast.hydro 3689 0 0 872 8 2
-// @hydro-local run_clip_pass d2 f64 csg_fast.hydro 3690 0 0 880 8 2
-// @hydro-local run_clip_pass ndot f64 csg_fast.hydro 3696 0 0 888 8 2
-// @hydro-local run_clip_pass sx [4]f64 csg_fast.hydro 3704 0 0 1792 32 2
-// @hydro-local run_clip_pass sy [4]f64 csg_fast.hydro 3705 0 0 1824 32 2
-// @hydro-local run_clip_pass sz [4]f64 csg_fast.hydro 3706 0 0 1856 32 2
+// @hydro-local run_clip_pass bi1 u32 csg_fast.hydro 3683 0 0 760 4 2
+// @hydro-local run_clip_pass bi2 u32 csg_fast.hydro 3684 0 0 768 4 2
+// @hydro-local run_clip_pass bx0 f64 csg_fast.hydro 3685 0 0 776 8 2
+// @hydro-local run_clip_pass by0 f64 csg_fast.hydro 3685 0 0 784 8 2
+// @hydro-local run_clip_pass bz0 f64 csg_fast.hydro 3685 0 0 792 8 2
+// @hydro-local run_clip_pass bx1 f64 csg_fast.hydro 3686 0 0 800 8 2
+// @hydro-local run_clip_pass by1 f64 csg_fast.hydro 3686 0 0 808 8 2
+// @hydro-local run_clip_pass bz1 f64 csg_fast.hydro 3686 0 0 816 8 2
+// @hydro-local run_clip_pass bx2 f64 csg_fast.hydro 3687 0 0 824 8 2
+// @hydro-local run_clip_pass by2 f64 csg_fast.hydro 3687 0 0 832 8 2
+// @hydro-local run_clip_pass bz2 f64 csg_fast.hydro 3687 0 0 840 8 2
+// @hydro-local run_clip_pass d0 f64 csg_fast.hydro 3688 0 0 848 8 2
+// @hydro-local run_clip_pass d1 f64 csg_fast.hydro 3689 0 0 856 8 2
+// @hydro-local run_clip_pass d2 f64 csg_fast.hydro 3690 0 0 864 8 2
+// @hydro-local run_clip_pass ndot f64 csg_fast.hydro 3696 0 0 872 8 2
+// @hydro-local run_clip_pass sx [4]f64 csg_fast.hydro 3704 0 0 1744 32 2
+// @hydro-local run_clip_pass sy [4]f64 csg_fast.hydro 3705 0 0 1776 32 2
+// @hydro-local run_clip_pass sz [4]f64 csg_fast.hydro 3706 0 0 1808 32 2
 // @hydro-local run_clip_pass nsp u32 csg_fast.hydro 3707 1 1 0 4 6
-// @hydro-local run_clip_pass t f64 csg_fast.hydro 3718 0 0 896 8 2
-// @hydro-local run_clip_pass t f64 csg_fast.hydro 3725 0 0 904 8 2
-// @hydro-local run_clip_pass t f64 csg_fast.hydro 3732 0 0 912 8 2
-// @hydro-local run_clip_pass p0x f64 csg_fast.hydro 3740 0 0 920 8 2
-// @hydro-local run_clip_pass p0y f64 csg_fast.hydro 3740 0 0 928 8 2
-// @hydro-local run_clip_pass p0z f64 csg_fast.hydro 3740 0 0 936 8 2
-// @hydro-local run_clip_pass p1x f64 csg_fast.hydro 3741 0 0 944 8 2
-// @hydro-local run_clip_pass p1y f64 csg_fast.hydro 3741 0 0 952 8 2
-// @hydro-local run_clip_pass p1z f64 csg_fast.hydro 3741 0 0 960 8 2
-// @hydro-local run_clip_pass e0x f64 csg_fast.hydro 3747 0 0 968 8 2
-// @hydro-local run_clip_pass e0y f64 csg_fast.hydro 3747 0 0 976 8 2
-// @hydro-local run_clip_pass e0z f64 csg_fast.hydro 3747 0 0 984 8 2
-// @hydro-local run_clip_pass il0 f64 csg_fast.hydro 3751 0 0 992 8 2
-// @hydro-local run_clip_pass e1x f64 csg_fast.hydro 3754 0 0 1000 8 2
-// @hydro-local run_clip_pass e1y f64 csg_fast.hydro 3754 0 0 1008 8 2
-// @hydro-local run_clip_pass e1z f64 csg_fast.hydro 3754 0 0 1016 8 2
-// @hydro-local run_clip_pass il1 f64 csg_fast.hydro 3758 0 0 1024 8 2
-// @hydro-local run_clip_pass e2x f64 csg_fast.hydro 3761 0 0 1032 8 2
-// @hydro-local run_clip_pass e2y f64 csg_fast.hydro 3761 0 0 1040 8 2
-// @hydro-local run_clip_pass e2z f64 csg_fast.hydro 3761 0 0 1048 8 2
-// @hydro-local run_clip_pass il2 f64 csg_fast.hydro 3765 0 0 1056 8 2
-// @hydro-local run_clip_pass tmin f64 csg_fast.hydro 3771 0 0 1064 8 2
-// @hydro-local run_clip_pass tmax f64 csg_fast.hydro 3772 0 0 1072 8 2
-// @hydro-local run_clip_pass f0 f64 csg_fast.hydro 3773 0 0 1080 8 2
-// @hydro-local run_clip_pass f1 f64 csg_fast.hydro 3774 0 0 1088 8 2
-// @hydro-local run_clip_pass th f64 csg_fast.hydro 3777 0 0 1096 8 2
-// @hydro-local run_clip_pass th f64 csg_fast.hydro 3780 0 0 1104 8 2
-// @hydro-local run_clip_pass th f64 csg_fast.hydro 3789 0 0 1112 8 2
-// @hydro-local run_clip_pass th f64 csg_fast.hydro 3792 0 0 1120 8 2
-// @hydro-local run_clip_pass th f64 csg_fast.hydro 3801 0 0 1128 8 2
-// @hydro-local run_clip_pass th f64 csg_fast.hydro 3804 0 0 1136 8 2
-// @hydro-local run_clip_pass c0x f64 csg_fast.hydro 3810 0 0 1144 8 2
-// @hydro-local run_clip_pass c0y f64 csg_fast.hydro 3811 0 0 1152 8 2
-// @hydro-local run_clip_pass c0z f64 csg_fast.hydro 3812 0 0 1160 8 2
-// @hydro-local run_clip_pass c1x f64 csg_fast.hydro 3813 0 0 1168 8 2
-// @hydro-local run_clip_pass c1y f64 csg_fast.hydro 3814 0 0 1176 8 2
-// @hydro-local run_clip_pass c1z f64 csg_fast.hydro 3815 0 0 1184 8 2
-// @hydro-local run_clip_pass ldx f64 csg_fast.hydro 3817 0 0 1192 8 2
-// @hydro-local run_clip_pass ldy f64 csg_fast.hydro 3818 0 0 1200 8 2
-// @hydro-local run_clip_pass ldz f64 csg_fast.hydro 3819 0 0 1208 8 2
-// @hydro-local run_clip_pass ldl2 f64 csg_fast.hydro 3820 0 0 1216 8 2
-// @hydro-local run_clip_pass inv_ldl f64 csg_fast.hydro 3823 0 0 1224 8 2
-// @hydro-local run_clip_pass u0 f64 csg_fast.hydro 3827 0 0 1232 8 2
-// @hydro-local run_clip_pass u1 f64 csg_fast.hydro 3828 0 0 1240 8 2
-// @hydro-local run_clip_pass umin f64 csg_fast.hydro 3829 0 0 1248 8 2
-// @hydro-local run_clip_pass umax f64 csg_fast.hydro 3829 0 0 1256 8 2
-// @hydro-local run_clip_pass smin_x f64 csg_fast.hydro 3833 0 0 1264 8 2
-// @hydro-local run_clip_pass smax_x f64 csg_fast.hydro 3833 0 0 1272 8 2
-// @hydro-local run_clip_pass smin_y f64 csg_fast.hydro 3836 0 0 1280 8 2
-// @hydro-local run_clip_pass smax_y f64 csg_fast.hydro 3836 0 0 1288 8 2
-// @hydro-local run_clip_pass smin_z f64 csg_fast.hydro 3839 0 0 1296 8 2
-// @hydro-local run_clip_pass smax_z f64 csg_fast.hydro 3839 0 0 1304 8 2
+// @hydro-local run_clip_pass t f64 csg_fast.hydro 3718 0 0 880 8 2
+// @hydro-local run_clip_pass t f64 csg_fast.hydro 3725 0 0 888 8 2
+// @hydro-local run_clip_pass t f64 csg_fast.hydro 3732 0 0 896 8 2
+// @hydro-local run_clip_pass p0x f64 csg_fast.hydro 3740 0 0 904 8 2
+// @hydro-local run_clip_pass p0y f64 csg_fast.hydro 3740 0 0 912 8 2
+// @hydro-local run_clip_pass p0z f64 csg_fast.hydro 3740 0 0 920 8 2
+// @hydro-local run_clip_pass p1x f64 csg_fast.hydro 3741 0 0 928 8 2
+// @hydro-local run_clip_pass p1y f64 csg_fast.hydro 3741 0 0 936 8 2
+// @hydro-local run_clip_pass p1z f64 csg_fast.hydro 3741 0 0 944 8 2
+// @hydro-local run_clip_pass e0x f64 csg_fast.hydro 3747 0 0 952 8 2
+// @hydro-local run_clip_pass e0y f64 csg_fast.hydro 3747 0 0 960 8 2
+// @hydro-local run_clip_pass e0z f64 csg_fast.hydro 3747 0 0 968 8 2
+// @hydro-local run_clip_pass il0 f64 csg_fast.hydro 3751 0 0 976 8 2
+// @hydro-local run_clip_pass e1x f64 csg_fast.hydro 3754 0 0 984 8 2
+// @hydro-local run_clip_pass e1y f64 csg_fast.hydro 3754 0 0 992 8 2
+// @hydro-local run_clip_pass e1z f64 csg_fast.hydro 3754 0 0 1000 8 2
+// @hydro-local run_clip_pass il1 f64 csg_fast.hydro 3758 0 0 1008 8 2
+// @hydro-local run_clip_pass e2x f64 csg_fast.hydro 3761 0 0 1016 8 2
+// @hydro-local run_clip_pass e2y f64 csg_fast.hydro 3761 0 0 1024 8 2
+// @hydro-local run_clip_pass e2z f64 csg_fast.hydro 3761 0 0 1032 8 2
+// @hydro-local run_clip_pass il2 f64 csg_fast.hydro 3765 0 0 1040 8 2
+// @hydro-local run_clip_pass tmin f64 csg_fast.hydro 3771 0 0 1048 8 2
+// @hydro-local run_clip_pass tmax f64 csg_fast.hydro 3772 0 0 1056 8 2
+// @hydro-local run_clip_pass f0 f64 csg_fast.hydro 3773 0 0 1064 8 2
+// @hydro-local run_clip_pass f1 f64 csg_fast.hydro 3774 0 0 1072 8 2
+// @hydro-local run_clip_pass th f64 csg_fast.hydro 3777 0 0 1080 8 2
+// @hydro-local run_clip_pass th f64 csg_fast.hydro 3780 0 0 1088 8 2
+// @hydro-local run_clip_pass th f64 csg_fast.hydro 3789 0 0 1096 8 2
+// @hydro-local run_clip_pass th f64 csg_fast.hydro 3792 0 0 1104 8 2
+// @hydro-local run_clip_pass th f64 csg_fast.hydro 3801 0 0 1112 8 2
+// @hydro-local run_clip_pass th f64 csg_fast.hydro 3804 0 0 1120 8 2
+// @hydro-local run_clip_pass c0x f64 csg_fast.hydro 3810 0 0 1128 8 2
+// @hydro-local run_clip_pass c0y f64 csg_fast.hydro 3811 0 0 1136 8 2
+// @hydro-local run_clip_pass c0z f64 csg_fast.hydro 3812 0 0 1144 8 2
+// @hydro-local run_clip_pass c1x f64 csg_fast.hydro 3813 0 0 1152 8 2
+// @hydro-local run_clip_pass c1y f64 csg_fast.hydro 3814 0 0 1160 8 2
+// @hydro-local run_clip_pass c1z f64 csg_fast.hydro 3815 0 0 1168 8 2
+// @hydro-local run_clip_pass ldx f64 csg_fast.hydro 3817 0 0 1176 8 2
+// @hydro-local run_clip_pass ldy f64 csg_fast.hydro 3818 0 0 1184 8 2
+// @hydro-local run_clip_pass ldz f64 csg_fast.hydro 3819 0 0 1192 8 2
+// @hydro-local run_clip_pass ldl2 f64 csg_fast.hydro 3820 0 0 1200 8 2
+// @hydro-local run_clip_pass inv_ldl f64 csg_fast.hydro 3823 0 0 1208 8 2
+// @hydro-local run_clip_pass u0 f64 csg_fast.hydro 3827 0 0 1216 8 2
+// @hydro-local run_clip_pass u1 f64 csg_fast.hydro 3828 0 0 1224 8 2
+// @hydro-local run_clip_pass umin f64 csg_fast.hydro 3829 0 0 1232 8 2
+// @hydro-local run_clip_pass umax f64 csg_fast.hydro 3829 0 0 1240 8 2
+// @hydro-local run_clip_pass smin_x f64 csg_fast.hydro 3833 0 0 1248 8 2
+// @hydro-local run_clip_pass smax_x f64 csg_fast.hydro 3833 0 0 1256 8 2
+// @hydro-local run_clip_pass smin_y f64 csg_fast.hydro 3836 0 0 1264 8 2
+// @hydro-local run_clip_pass smax_y f64 csg_fast.hydro 3836 0 0 1272 8 2
+// @hydro-local run_clip_pass smin_z f64 csg_fast.hydro 3839 0 0 1280 8 2
+// @hydro-local run_clip_pass smax_z f64 csg_fast.hydro 3839 0 0 1288 8 2
 // @hydro-local run_clip_pass ch_key_b usize csg_fast.hydro 3848 1 4 0 8 6
-// @hydro-local run_clip_pass ch_i32_b usize csg_fast.hydro 3849 0 0 1312 8 2
+// @hydro-local run_clip_pass ch_i32_b usize csg_fast.hydro 3849 0 0 1296 8 2
 // @hydro-local run_clip_pass ch_raw *u8 csg_fast.hydro 3850 1 1 0 8 6
-// @hydro-local run_clip_pass ch_gb *u8 csg_fast.hydro 3852 0 0 1320 8 2
+// @hydro-local run_clip_pass ch_gb *u8 csg_fast.hydro 3852 0 0 1304 8 2
 // @hydro-local run_clip_pass bk u32 csg_fast.hydro 3865 1 1 0 4 4
-// @hydro-local run_clip_pass bkey u64 csg_fast.hydro 3866 0 0 1328 8 2
+// @hydro-local run_clip_pass bkey u64 csg_fast.hydro 3866 0 0 1312 8 2
 // @hydro-local run_clip_pass bslot u64 csg_fast.hydro 3867 1 4 0 8 6
 // @hydro-local run_clip_pass bslot_i usize csg_fast.hydro 3871 1 4 0 8 6
-// @hydro-local run_clip_pass merged bool csg_fast.hydro 3888 0 0 1336 1 2
-// @hydro-local run_clip_pass pkey u64 csg_fast.hydro 3889 0 0 1344 8 2
+// @hydro-local run_clip_pass merged bool csg_fast.hydro 3888 0 0 1320 1 2
+// @hydro-local run_clip_pass pkey u64 csg_fast.hydro 3889 0 0 1328 8 2
 // @hydro-local run_clip_pass hslot_i usize csg_fast.hydro 3890 1 4 0 8 6
 // @hydro-local run_clip_pass hslot u64 csg_fast.hydro 3893 1 1 0 8 6
-// @hydro-local run_clip_pass chain_k i32 csg_fast.hydro 3904 0 0 1352 4 2
+// @hydro-local run_clip_pass chain_k i32 csg_fast.hydro 3904 0 0 1336 4 2
 // @hydro-local run_clip_pass k u32 csg_fast.hydro 3906 1 1 0 4 6
-// @hydro-local run_clip_pass pd f64 csg_fast.hydro 3907 0 0 1360 8 2
-// @hydro-local run_clip_pass same_plane bool csg_fast.hydro 3908 0 0 1368 1 2
-// @hydro-local run_clip_pass dw f64 csg_fast.hydro 3910 0 0 1376 8 2
-// @hydro-local run_clip_pass dw f64 csg_fast.hydro 3913 0 0 1384 8 2
-// @hydro-local run_clip_pass ku0 f64 csg_fast.hydro 3917 0 0 1392 8 2
-// @hydro-local run_clip_pass ku1 f64 csg_fast.hydro 3918 0 0 1400 8 2
-// @hydro-local run_clip_pass kumin f64 csg_fast.hydro 3919 0 0 1408 8 2
-// @hydro-local run_clip_pass kumax f64 csg_fast.hydro 3919 0 0 1416 8 2
+// @hydro-local run_clip_pass pd f64 csg_fast.hydro 3907 0 0 1344 8 2
+// @hydro-local run_clip_pass same_plane bool csg_fast.hydro 3908 0 0 1352 1 2
+// @hydro-local run_clip_pass dw f64 csg_fast.hydro 3910 0 0 1360 8 2
+// @hydro-local run_clip_pass dw f64 csg_fast.hydro 3913 0 0 1368 8 2
+// @hydro-local run_clip_pass ku0 f64 csg_fast.hydro 3917 0 0 1376 8 2
+// @hydro-local run_clip_pass ku1 f64 csg_fast.hydro 3918 0 0 1384 8 2
+// @hydro-local run_clip_pass kumin f64 csg_fast.hydro 3919 0 0 1392 8 2
+// @hydro-local run_clip_pass kumax f64 csg_fast.hydro 3919 0 0 1400 8 2
 // @hydro-local run_clip_pass k u32 csg_fast.hydro 3937 1 1 0 4 4
-// @hydro-local run_clip_pass pd f64 csg_fast.hydro 3938 0 0 1424 8 2
-// @hydro-local run_clip_pass same_plane bool csg_fast.hydro 3939 0 0 1432 1 2
-// @hydro-local run_clip_pass dw f64 csg_fast.hydro 3941 0 0 1440 8 2
-// @hydro-local run_clip_pass dw f64 csg_fast.hydro 3944 0 0 1448 8 2
-// @hydro-local run_clip_pass ku0 f64 csg_fast.hydro 3948 0 0 1456 8 2
-// @hydro-local run_clip_pass ku1 f64 csg_fast.hydro 3949 0 0 1464 8 2
-// @hydro-local run_clip_pass kumin f64 csg_fast.hydro 3950 0 0 1472 8 2
-// @hydro-local run_clip_pass kumax f64 csg_fast.hydro 3950 0 0 1480 8 2
-// @hydro-local run_clip_pass cent_x f64 csg_fast.hydro 4004 0 0 1488 8 2
-// @hydro-local run_clip_pass cent_y f64 csg_fast.hydro 4005 0 0 1496 8 2
-// @hydro-local run_clip_pass cent_z f64 csg_fast.hydro 4006 0 0 1504 8 2
+// @hydro-local run_clip_pass pd f64 csg_fast.hydro 3938 0 0 1408 8 2
+// @hydro-local run_clip_pass same_plane bool csg_fast.hydro 3939 0 0 1416 1 2
+// @hydro-local run_clip_pass dw f64 csg_fast.hydro 3941 0 0 1424 8 2
+// @hydro-local run_clip_pass dw f64 csg_fast.hydro 3944 0 0 1432 8 2
+// @hydro-local run_clip_pass ku0 f64 csg_fast.hydro 3948 0 0 1440 8 2
+// @hydro-local run_clip_pass ku1 f64 csg_fast.hydro 3949 0 0 1448 8 2
+// @hydro-local run_clip_pass kumin f64 csg_fast.hydro 3950 0 0 1456 8 2
+// @hydro-local run_clip_pass kumax f64 csg_fast.hydro 3950 0 0 1464 8 2
+// @hydro-local run_clip_pass cent_x f64 csg_fast.hydro 4004 0 0 1472 8 2
+// @hydro-local run_clip_pass cent_y f64 csg_fast.hydro 4005 0 0 1480 8 2
+// @hydro-local run_clip_pass cent_z f64 csg_fast.hydro 4006 0 0 1488 8 2
 // @hydro-local run_clip_pass inside bool csg_fast.hydro 4007 1 4 0 1 6
 // @hydro-local run_clip_pass keep bool csg_fast.hydro 4008 1 1 0 1 6
-// @hydro-local run_clip_pass rc i64 csg_fast.hydro 4015 0 0 1512 8 2
-// @hydro-local run_clip_pass seed FastPoly csg_fast.hydro 4022 0 0 1888 440 2
-// @hydro-local run_clip_pass drc i64 csg_fast.hydro 4033 0 0 1520 8 2
-// @hydro-local run_clip_pass ci u32 csg_fast.hydro 4038 0 0 1528 4 0
-// @hydro-local run_clip_pass cp const*CandPlane csg_fast.hydro 4039 0 0 1536 8 2
-// @hydro-local run_clip_pass bmin_x f64 csg_fast.hydro 4040 0 0 1544 8 2
-// @hydro-local run_clip_pass bmax_x f64 csg_fast.hydro 4041 0 0 1552 8 2
-// @hydro-local run_clip_pass bmin_y f64 csg_fast.hydro 4042 0 0 1560 8 2
-// @hydro-local run_clip_pass bmax_y f64 csg_fast.hydro 4043 0 0 1568 8 2
-// @hydro-local run_clip_pass bmin_z f64 csg_fast.hydro 4044 0 0 1576 8 2
-// @hydro-local run_clip_pass bmax_z f64 csg_fast.hydro 4045 0 0 1584 8 2
-// @hydro-local run_clip_pass cnx f64 csg_fast.hydro 4046 0 0 1592 8 2
-// @hydro-local run_clip_pass cny f64 csg_fast.hydro 4046 0 0 1600 8 2
-// @hydro-local run_clip_pass cnz f64 csg_fast.hydro 4046 0 0 1608 8 2
-// @hydro-local run_clip_pass cw f64 csg_fast.hydro 4046 0 0 1616 8 2
-// @hydro-local run_clip_pass nx_neg bool csg_fast.hydro 4047 0 0 1624 1 2
-// @hydro-local run_clip_pass ny_neg bool csg_fast.hydro 4047 0 0 1632 1 2
-// @hydro-local run_clip_pass nz_neg bool csg_fast.hydro 4047 0 0 1640 1 2
-// @hydro-local run_clip_pass cur_cnt u32 csg_fast.hydro 4049 0 0 1648 4 2
+// @hydro-local run_clip_pass rc i64 csg_fast.hydro 4015 1 1 0 8 6
+// @hydro-local run_clip_pass seed FastPoly csg_fast.hydro 4022 0 0 1840 440 2
+// @hydro-local run_clip_pass drc i64 csg_fast.hydro 4033 1 1 0 8 6
+// @hydro-local run_clip_pass ci u32 csg_fast.hydro 4038 0 0 1496 4 0
+// @hydro-local run_clip_pass cp const*CandPlane csg_fast.hydro 4039 0 0 1504 8 2
+// @hydro-local run_clip_pass bmin_x f64 csg_fast.hydro 4040 0 0 1512 8 2
+// @hydro-local run_clip_pass bmax_x f64 csg_fast.hydro 4041 0 0 1520 8 2
+// @hydro-local run_clip_pass bmin_y f64 csg_fast.hydro 4042 0 0 1528 8 2
+// @hydro-local run_clip_pass bmax_y f64 csg_fast.hydro 4043 0 0 1536 8 2
+// @hydro-local run_clip_pass bmin_z f64 csg_fast.hydro 4044 0 0 1544 8 2
+// @hydro-local run_clip_pass bmax_z f64 csg_fast.hydro 4045 0 0 1552 8 2
+// @hydro-local run_clip_pass cnx f64 csg_fast.hydro 4046 0 0 1560 8 2
+// @hydro-local run_clip_pass cny f64 csg_fast.hydro 4046 0 0 1568 8 2
+// @hydro-local run_clip_pass cnz f64 csg_fast.hydro 4046 0 0 1576 8 2
+// @hydro-local run_clip_pass cw f64 csg_fast.hydro 4046 0 0 1584 8 2
+// @hydro-local run_clip_pass nx_neg bool csg_fast.hydro 4047 0 0 1592 1 2
+// @hydro-local run_clip_pass ny_neg bool csg_fast.hydro 4047 0 0 1600 1 2
+// @hydro-local run_clip_pass nz_neg bool csg_fast.hydro 4047 0 0 1608 1 2
+// @hydro-local run_clip_pass cur_cnt u32 csg_fast.hydro 4049 0 0 1616 4 2
 // @hydro-local run_clip_pass pi u32 csg_fast.hydro 4050 1 4 0 4 4
 // @hydro-local run_clip_pass pp *FastPoly csg_fast.hydro 4051 1 1 0 8 6
-// @hydro-local run_clip_pass xhi f64 csg_fast.hydro 4055 0 0 1656 8 2
-// @hydro-local run_clip_pass xlo f64 csg_fast.hydro 4055 0 0 1664 8 2
-// @hydro-local run_clip_pass yhi f64 csg_fast.hydro 4057 0 0 1672 8 2
-// @hydro-local run_clip_pass ylo f64 csg_fast.hydro 4057 0 0 1680 8 2
-// @hydro-local run_clip_pass zhi f64 csg_fast.hydro 4059 0 0 1688 8 2
-// @hydro-local run_clip_pass zlo f64 csg_fast.hydro 4059 0 0 1696 8 2
-// @hydro-local run_clip_pass rc i64 csg_fast.hydro 4063 0 0 1704 8 2
-// @hydro-local run_clip_pass final_cnt u32 csg_fast.hydro 4070 0 0 1712 4 2
-// @hydro-local run_clip_pass pi u32 csg_fast.hydro 4071 0 0 1720 4 0
+// @hydro-local run_clip_pass xhi f64 csg_fast.hydro 4055 0 0 1624 8 2
+// @hydro-local run_clip_pass xlo f64 csg_fast.hydro 4055 0 0 1632 8 2
+// @hydro-local run_clip_pass yhi f64 csg_fast.hydro 4057 0 0 1640 8 2
+// @hydro-local run_clip_pass ylo f64 csg_fast.hydro 4057 0 0 1648 8 2
+// @hydro-local run_clip_pass zhi f64 csg_fast.hydro 4059 0 0 1656 8 2
+// @hydro-local run_clip_pass zlo f64 csg_fast.hydro 4059 0 0 1664 8 2
+// @hydro-local run_clip_pass rc i64 csg_fast.hydro 4063 1 1 0 8 6
+// @hydro-local run_clip_pass final_cnt u32 csg_fast.hydro 4070 0 0 1672 4 2
+// @hydro-local run_clip_pass pi u32 csg_fast.hydro 4071 0 0 1680 4 0
 // @hydro-local run_clip_pass pp const*FastPoly csg_fast.hydro 4072 1 3 0 8 6
 // @hydro-local run_clip_pass nv u32 csg_fast.hydro 4073 1 4 0 4 6
-// @hydro-local run_clip_pass cx_s f64 csg_fast.hydro 4077 0 0 1728 8 2
-// @hydro-local run_clip_pass cy_s f64 csg_fast.hydro 4078 0 0 1736 8 2
-// @hydro-local run_clip_pass cz_s f64 csg_fast.hydro 4079 0 0 1744 8 2
+// @hydro-local run_clip_pass cx_s f64 csg_fast.hydro 4077 0 0 1688 8 2
+// @hydro-local run_clip_pass cy_s f64 csg_fast.hydro 4078 0 0 1696 8 2
+// @hydro-local run_clip_pass cz_s f64 csg_fast.hydro 4079 0 0 1704 8 2
 // @hydro-local run_clip_pass k u32 csg_fast.hydro 4080 1 1 0 4 4
-// @hydro-local run_clip_pass inv_nv f64 csg_fast.hydro 4085 0 0 1752 8 2
-// @hydro-local run_clip_pass is_coplanar bool csg_fast.hydro 4091 0 0 1760 1 2
-// @hydro-local run_clip_pass same_dir bool csg_fast.hydro 4092 0 0 1768 1 2
+// @hydro-local run_clip_pass inv_nv f64 csg_fast.hydro 4085 0 0 1712 8 2
+// @hydro-local run_clip_pass is_coplanar bool csg_fast.hydro 4091 0 0 1720 1 2
+// @hydro-local run_clip_pass same_dir bool csg_fast.hydro 4092 0 0 1728 1 2
 // @hydro-local run_clip_pass k u32 csg_fast.hydro 4094 1 4 0 4 4
 // @hydro-local run_clip_pass tb u32 csg_fast.hydro 4095 1 1 0 4 6
-// @hydro-local run_clip_pass nd f64 csg_fast.hydro 4101 0 0 1776 8 2
+// @hydro-local run_clip_pass nd f64 csg_fast.hydro 4101 0 0 1736 8 2
 // @hydro-local run_clip_pass keep bool csg_fast.hydro 4108 1 1 0 1 6
 // @hydro-local run_clip_pass inside bool csg_fast.hydro 4123 1 4 0 1 6
-// @hydro-local run_clip_pass rc i64 csg_fast.hydro 4132 0 0 1784 8 2
+// @hydro-local run_clip_pass rc i64 csg_fast.hydro 4132 1 1 0 8 6
 // @loc csg_fast.hydro:3530
 align 4
 run_clip_pass:
@@ -38172,7 +38317,7 @@ run_clip_pass:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l1: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l163: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l171: u64, l172: u64, l173: u64, l175: u64, l177: u64, l179: u64, l182: u64, l183: u64, l186: u64, l188: u64, l189: u64, l190: u64, l191: u64, l192: u64, l193: u64, l194: u64, l195: u64, l197: u64, l198: u64, l199: u64, l200: u64, l201: u64, l202: u64, l203: u64, l204: u64, l205: u64, l206: u64, l207: u64, l210: u64, l212: u64, l213: u64, l214: u64, l215: u64, l216: u64, l217: u64, l218: u64, l219: u64, l220: u64, l221: u64, l222: u64, l223: u64, l224: u64, l225: u64, l226: u64, l227: u64, l228: u64, l231: u64, l232: u64, l233: u64, l234: u64, l235: u64, l236: u64, l237: u64, l238: u64, l239: u64, l242: u64, l243: u64, l244: u64, l246: u64, l247: u64, l248: u64, l251: u64, l254: u64, l118: u8[32], l119: u8[32], l120: u8[32], l211: u8[440]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l1: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l82: u64, l83: u64, l84: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l163: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l171: u64, l172: u64, l173: u64, l175: u64, l177: u64, l179: u64, l182: u64, l183: u64, l186: u64, l188: u64, l189: u64, l190: u64, l191: u64, l192: u64, l193: u64, l194: u64, l195: u64, l197: u64, l198: u64, l199: u64, l200: u64, l201: u64, l202: u64, l203: u64, l204: u64, l205: u64, l206: u64, l207: u64, l213: u64, l214: u64, l215: u64, l216: u64, l217: u64, l218: u64, l219: u64, l220: u64, l221: u64, l222: u64, l223: u64, l224: u64, l225: u64, l226: u64, l227: u64, l228: u64, l231: u64, l232: u64, l233: u64, l234: u64, l235: u64, l236: u64, l238: u64, l239: u64, l242: u64, l243: u64, l244: u64, l246: u64, l247: u64, l248: u64, l251: u64, l118: u8[32], l119: u8[32], l120: u8[32], l211: u8[440]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			// @loc csg_fast.hydro:3531
 			t0 := a0
@@ -38975,11 +39120,10 @@ run_clip_pass:
 				end
 				invoke emit_tri_welded
 				t0 := r0
-				mem64[stack + frame.l57] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:3601
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l57]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L650
 				end
 			end
@@ -39745,7 +39889,8 @@ run_clip_pass:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l81] = t0
+			r_s1 := t0
+			t0 := r_s1
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -39771,24 +39916,19 @@ run_clip_pass:
 				ucomisd xmm0, xmm1
 				jbe .L664
 			end
-			t0 = mem64[stack + frame.l81]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l81] = t0
+			r_s1 -= 1
+			r_s1 = sext32(r_s1)
 			.L664:
 			// @loc csg_fast.hydro:3632
-			t0 = mem64[stack + frame.l81]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l81] = t0
+			if r_s1 <s 0 then
+				r_s1 = 0
 			else
-				t0 = mem64[stack + frame.l81]
-				t1 = mem64[stack + frame.l23]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l23]
+				if r_s1 >=s t0 then
 					t0 = mem64[stack + frame.l23]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l81] = t0
+					r_s1 := t0
 				end
 			end
 			// @loc csg_fast.hydro:3633
@@ -39977,7 +40117,7 @@ run_clip_pass:
 			t0 = 0
 			mem64[stack + frame.l87] = t0
 			// @loc csg_fast.hydro:3649
-			t0 = mem64[stack + frame.l81]
+			t0 := r_s1
 			mem64[stack + frame.l88] = t0
 			// @loc csg_fast.hydro:3650
 			.L667:
@@ -47204,7 +47344,6 @@ run_clip_pass:
 			if t0 <s 0 then
 				// @loc csg_fast.hydro:3880
 				t0 := r_s1
-				t0 = sext32(t0)
 				t1 = mem64[stack + frame.l13]
 				mem32[t1 + r_s4 * 4] = t0
 			else
@@ -47214,15 +47353,12 @@ run_clip_pass:
 				t0 <<= 2
 				t1 = mem64[stack + frame.l16]
 				t0 += t1
-				mem64[stack + frame.e2] = t0
+				t1 := t0
 				t0 := r_s1
-				t0 = sext32(t0)
-				t1 = mem64[stack + frame.e2]
 				mem32[t1] = t0
 			end
 			// @loc csg_fast.hydro:3884
 			t0 := r_s1
-			t0 = sext32(t0)
 			t1 = mem64[stack + frame.l14]
 			mem32[t1 + r_s4 * 4] = t0
 			.L739:
@@ -49787,7 +49923,6 @@ run_clip_pass:
 				if t0 <s 0 then
 					// @loc csg_fast.hydro:3985
 					t0 := r_s3
-					t0 = sext32(t0)
 					t1 = mem64[stack + frame.l13]
 					mem32[t1 + r_s4 * 4] = t0
 				else
@@ -49797,15 +49932,12 @@ run_clip_pass:
 					t0 <<= 2
 					t1 = mem64[stack + frame.l16]
 					t0 += t1
-					mem64[stack + frame.e1] = t0
+					t1 := t0
 					t0 := r_s3
-					t0 = sext32(t0)
-					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
 				end
 				// @loc csg_fast.hydro:3989
 				t0 := r_s3
-				t0 = sext32(t0)
 				t1 = mem64[stack + frame.l14]
 				mem32[t1 + r_s4 * 4] = t0
 				// @loc csg_fast.hydro:3990
@@ -50164,11 +50296,10 @@ run_clip_pass:
 				end
 				invoke emit_tri_welded
 				t0 := r0
-				mem64[stack + frame.l210] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:4016
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l210]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L650
 				end
 			end
@@ -50330,11 +50461,10 @@ run_clip_pass:
 				a2 := r_s3
 				invoke split_poly_dnc
 				t0 := r0
-				mem64[stack + frame.l212] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:4034
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l212]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L650
 				end
 			else
@@ -51092,11 +51222,10 @@ run_clip_pass:
 				a2 = mem64[stack + frame.l214]
 				invoke poly_split_by_plane
 				t0 := r0
-				mem64[stack + frame.l237] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:4064
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l237]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L650
 				end
 				.L791:
@@ -51891,11 +52020,10 @@ run_clip_pass:
 				a3 = mem64[stack + frame.l35]
 				invoke emit_poly_welded
 				t0 := r0
-				mem64[stack + frame.l254] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:4133
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l254]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L650
 				end
 			end
@@ -52082,7 +52210,7 @@ gb_reserve:
 
 // @hydro-local gb_take b *GrowBuf csg_fast.hydro 4186 1 0 0 8 7
 // @hydro-local gb_take n usize csg_fast.hydro 4186 1 1 0 8 7
-// @hydro-local gb_take rc i64 csg_fast.hydro 4187 0 0 0 8 2
+// @hydro-local gb_take rc i64 csg_fast.hydro 4187 1 2 0 8 6
 // @hydro-local gb_take p *u8 csg_fast.hydro 4189 1 2 0 8 6
 // @loc csg_fast.hydro:4186
 align 4
@@ -52092,7 +52220,7 @@ gb_take:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc csg_fast.hydro:4187
@@ -52100,9 +52228,9 @@ gb_take:
 			a1 := r_s1
 			invoke gb_reserve
 			t0 := r0
-			mem64[stack + frame.l2] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:4188
-			if t0 ~= 0 then
+			if r_s2 ~= 0 then
 				t0 = 0
 				r0 := t0
 				goto .L827
@@ -53098,12 +53226,12 @@ tri_indices_area_ok:
 		ret
 	end
 
-// @hydro-local weld_index_cached mout *RegiEditMesh csg_fast.hydro 4233 1 3 0 8 7
-// @hydro-local weld_index_cached wt *WeldTable csg_fast.hydro 4233 1 4 0 8 7
-// @hydro-local weld_index_cached nm const*NormMesh csg_fast.hydro 4233 1 1 0 8 7
-// @hydro-local weld_index_cached vi u32 csg_fast.hydro 4233 1 0 0 4 7
-// @hydro-local weld_index_cached vmap *i32 csg_fast.hydro 4233 1 2 0 8 7
-// @hydro-local weld_index_cached v0 i64 csg_fast.hydro 4234 0 0 0 8 2
+// @hydro-local weld_index_cached mout *RegiEditMesh csg_fast.hydro 4233 1 4 0 8 7
+// @hydro-local weld_index_cached wt *WeldTable csg_fast.hydro 4233 0 0 0 8 3
+// @hydro-local weld_index_cached nm const*NormMesh csg_fast.hydro 4233 1 2 0 8 7
+// @hydro-local weld_index_cached vi u32 csg_fast.hydro 4233 1 1 0 4 7
+// @hydro-local weld_index_cached vmap *i32 csg_fast.hydro 4233 1 3 0 8 7
+// @hydro-local weld_index_cached v0 i64 csg_fast.hydro 4234 1 0 0 8 6
 // @loc csg_fast.hydro:4233
 align 4
 weld_index_cached:
@@ -53119,28 +53247,28 @@ weld_index_cached:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64), outargs 48, align 16
-			r_s2 := t0
-			r_s3 := a0
-			r_s4 := a1
-			r_s1 := a2
-			r_s0:32 := a3:32
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64), outargs 48, align 16
+			r_s3 := t0
+			r_s4 := a0
+			mem64[stack + frame.l1] = a1
+			r_s2 := a2
+			r_s1:32 := a3:32
 			// @loc csg_fast.hydro:4234
-			t0 = smem32[r_s2 + r_s0 * 4]
-			mem64[stack + frame.l5] = t0
+			t0 = smem32[r_s3 + r_s1 * 4]
+			r_s0 := t0
 			// @loc csg_fast.hydro:4235
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc csg_fast.hydro:4236
-				a0 := r_s3
-				a1 := r_s4
-				t0 = mem64[r_s1]
-				t0 = mem64[t0 + r_s0 * 8]
+				a0 := r_s4
+				a1 = mem64[stack + frame.l1]
+				t0 = mem64[r_s2]
+				t0 = mem64[t0 + r_s1 * 8]
 				a2 := t0
-				t0 = mem64[r_s1 + 8]
-				t0 = mem64[t0 + r_s0 * 8]
+				t0 = mem64[r_s2 + 8]
+				t0 = mem64[t0 + r_s1 * 8]
 				a3 := t0
-				t0 = mem64[r_s1 + 16]
-				t0 = mem64[t0 + r_s0 * 8]
+				t0 = mem64[r_s2 + 16]
+				t0 = mem64[t0 + r_s1 * 8]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -53150,21 +53278,18 @@ weld_index_cached:
 				end
 				invoke weld_add_vertex
 				t0 := r0
-				mem64[stack + frame.l5] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:4237
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L831
 				end
 				// @loc csg_fast.hydro:4238
-				t0 = mem64[stack + frame.l5]
-				t0 = sext32(t0)
-				mem32[r_s2 + r_s0 * 4] = t0
+				t0 := r_s0
+				mem32[r_s3 + r_s1 * 4] = t0
 			end
 			// @loc csg_fast.hydro:4240
-			t0 = mem64[stack + frame.l5]
-			r0 := t0
+			r0 := r_s0
 			.L831:
 		end
 		ret
@@ -53174,13 +53299,13 @@ weld_index_cached:
 // @hydro-local emit_tri_pts_es a const*P3 csg_fast.hydro 4243 1 1 0 8 7
 // @hydro-local emit_tri_pts_es b const*P3 csg_fast.hydro 4243 1 2 0 8 7
 // @hydro-local emit_tri_pts_es c const*P3 csg_fast.hydro 4243 1 3 0 8 7
-// @hydro-local emit_tri_pts_es v0 i64 csg_fast.hydro 4244 0 0 0 8 2
-// @hydro-local emit_tri_pts_es v1 i64 csg_fast.hydro 4246 0 0 8 8 2
-// @hydro-local emit_tri_pts_es v2 i64 csg_fast.hydro 4248 0 0 16 8 2
+// @hydro-local emit_tri_pts_es v0 i64 csg_fast.hydro 4244 1 1 0 8 6
+// @hydro-local emit_tri_pts_es v1 i64 csg_fast.hydro 4246 1 2 0 8 6
+// @hydro-local emit_tri_pts_es v2 i64 csg_fast.hydro 4248 1 3 0 8 6
 // @hydro-local emit_tri_pts_es u0 u32 csg_fast.hydro 4250 1 1 0 4 6
 // @hydro-local emit_tri_pts_es u1 u32 csg_fast.hydro 4251 1 2 0 4 6
 // @hydro-local emit_tri_pts_es u2 u32 csg_fast.hydro 4252 1 3 0 4 6
-// @hydro-local emit_tri_pts_es rc i64 csg_fast.hydro 4254 0 0 24 8 2
+// @hydro-local emit_tri_pts_es rc i64 csg_fast.hydro 4254 1 4 0 8 6
 // @loc csg_fast.hydro:4243
 align 4
 emit_tri_pts_es:
@@ -53188,8 +53313,8 @@ emit_tri_pts_es:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l4: u64, l5: u64, l6: u64, l10: u64), outargs 48, align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
@@ -53213,11 +53338,10 @@ emit_tri_pts_es:
 			end
 			invoke weld_add_vertex
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:4245
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s1 <s 0 then
+				r0 := r_s1
 				goto .L832
 			end
 			// @loc csg_fast.hydro:4246
@@ -53239,11 +53363,10 @@ emit_tri_pts_es:
 			end
 			invoke weld_add_vertex
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:4247
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s2 <s 0 then
+				r0 := r_s2
 				goto .L832
 			end
 			// @loc csg_fast.hydro:4248
@@ -53265,24 +53388,20 @@ emit_tri_pts_es:
 			end
 			invoke weld_add_vertex
 			t0 := r0
-			mem64[stack + frame.l6] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:4249
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l6]
-				r0 := t0
+			if r_s3 <s 0 then
+				r0 := r_s3
 				goto .L832
 			end
 			// @loc csg_fast.hydro:4250
-			t0 = mem64[stack + frame.l4]
-			t0:32 := t0:32
+			t0:32 := r_s1:32
 			r_s1 := t0
 			// @loc csg_fast.hydro:4251
-			t0 = mem64[stack + frame.l5]
-			t0:32 := t0:32
+			t0:32 := r_s2:32
 			r_s2 := t0
 			// @loc csg_fast.hydro:4252
-			t0 = mem64[stack + frame.l6]
-			t0:32 := t0:32
+			t0:32 := r_s3:32
 			r_s3 := t0
 			// @loc csg_fast.hydro:4253
 			if r_s1 == r_s2 then
@@ -53299,8 +53418,7 @@ emit_tri_pts_es:
 			goto .L832
 			.L833:
 			// @loc csg_fast.hydro:4254
-			t0 = 0
-			mem64[stack + frame.l10] = t0
+			r_s4 = 0
 			// @loc csg_fast.hydro:4255
 			t0 = mem8[r_s0 + 20]
 			if t0 ~= 0 then
@@ -53320,7 +53438,7 @@ emit_tri_pts_es:
 				end
 				invoke mesh_add_tri
 				t0 := r0
-				mem64[stack + frame.l10] = t0
+				r_s4 := t0
 			else
 				// @loc csg_fast.hydro:4258
 				t0 = mem64[r_s0]
@@ -53338,13 +53456,11 @@ emit_tri_pts_es:
 				end
 				invoke mesh_add_tri
 				t0 := r0
-				mem64[stack + frame.l10] = t0
+				r_s4 := t0
 			end
 			// @loc csg_fast.hydro:4260
-			t0 = mem64[stack + frame.l10]
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l10]
-				r0 := t0
+			if r_s4 <s 0 then
+				r0 := r_s4
 				goto .L832
 			end
 			// @loc csg_fast.hydro:4261
@@ -55066,7 +55182,7 @@ merge_try:
 // @hydro-local extract_planar_faces mkeys *u64 csg_fast.hydro 4768 0 0 744 8 2
 // @hydro-local extract_planar_faces mnode *u32 csg_fast.hydro 4769 0 0 752 8 2
 // @hydro-local extract_planar_faces used_slot *u32 csg_fast.hydro 4770 0 0 760 8 2
-// @hydro-local extract_planar_faces mc FaceMergeCtx csg_fast.hydro 4771 0 0 1832 152 2
+// @hydro-local extract_planar_faces mc FaceMergeCtx csg_fast.hydro 4771 0 0 1824 152 2
 // @hydro-local extract_planar_faces vstamp u32 csg_fast.hydro 4774 0 0 768 4 2
 // @hydro-local extract_planar_faces grp u32 csg_fast.hydro 4775 0 0 776 4 2
 // @hydro-local extract_planar_faces rep u32 csg_fast.hydro 4781 0 0 784 4 2
@@ -55076,113 +55192,113 @@ merge_try:
 // @hydro-local extract_planar_faces r0 u32 csg_fast.hydro 4808 0 0 792 4 2
 // @hydro-local extract_planar_faces r1 u32 csg_fast.hydro 4808 0 0 800 4 2
 // @hydro-local extract_planar_faces r2 u32 csg_fast.hydro 4808 0 0 808 4 2
-// @hydro-local extract_planar_faces sh_ek i32 csg_fast.hydro 4809 0 0 816 4 2
-// @hydro-local extract_planar_faces va u32 csg_fast.hydro 4814 1 3 0 4 6
+// @hydro-local extract_planar_faces sh_ek i32 csg_fast.hydro 4809 1 3 0 4 6
+// @hydro-local extract_planar_faces va u32 csg_fast.hydro 4814 0 0 816 4 2
 // @hydro-local extract_planar_faces vb u32 csg_fast.hydro 4814 0 0 824 4 2
 // @hydro-local extract_planar_faces c1 u32 csg_fast.hydro 4814 0 0 832 4 2
 // @hydro-local extract_planar_faces q0 u32 csg_fast.hydro 4820 0 0 840 4 2
 // @hydro-local extract_planar_faces q1 u32 csg_fast.hydro 4820 0 0 848 4 2
 // @hydro-local extract_planar_faces q2 u32 csg_fast.hydro 4820 0 0 856 4 2
-// @hydro-local extract_planar_faces opp_ok bool csg_fast.hydro 4822 0 0 864 1 2
+// @hydro-local extract_planar_faces opp_ok bool csg_fast.hydro 4822 1 3 0 1 6
 // @hydro-local extract_planar_faces c2 u32 csg_fast.hydro 4823 1 1 0 4 6
 // @hydro-local extract_planar_faces p0 u32 csg_fast.hydro 4832 1 3 0 4 6
-// @hydro-local extract_planar_faces p1x u32 csg_fast.hydro 4832 0 0 872 4 2
-// @hydro-local extract_planar_faces p2x u32 csg_fast.hydro 4833 0 0 880 4 2
-// @hydro-local extract_planar_faces p3x u32 csg_fast.hydro 4833 0 0 888 4 2
-// @hydro-local extract_planar_faces nxq f64 csg_fast.hydro 4834 0 0 896 8 2
-// @hydro-local extract_planar_faces nyq f64 csg_fast.hydro 4835 0 0 904 8 2
-// @hydro-local extract_planar_faces nzq f64 csg_fast.hydro 4836 0 0 912 8 2
-// @hydro-local extract_planar_faces px0 f64 csg_fast.hydro 4837 0 0 920 8 2
-// @hydro-local extract_planar_faces py0 f64 csg_fast.hydro 4837 0 0 928 8 2
-// @hydro-local extract_planar_faces pz0 f64 csg_fast.hydro 4837 0 0 936 8 2
-// @hydro-local extract_planar_faces px1 f64 csg_fast.hydro 4838 0 0 944 8 2
-// @hydro-local extract_planar_faces py1 f64 csg_fast.hydro 4838 0 0 952 8 2
-// @hydro-local extract_planar_faces pz1 f64 csg_fast.hydro 4838 0 0 960 8 2
-// @hydro-local extract_planar_faces px2 f64 csg_fast.hydro 4839 0 0 968 8 2
-// @hydro-local extract_planar_faces py2 f64 csg_fast.hydro 4839 0 0 976 8 2
-// @hydro-local extract_planar_faces pz2 f64 csg_fast.hydro 4839 0 0 984 8 2
-// @hydro-local extract_planar_faces px3 f64 csg_fast.hydro 4840 0 0 992 8 2
-// @hydro-local extract_planar_faces py3 f64 csg_fast.hydro 4840 0 0 1000 8 2
-// @hydro-local extract_planar_faces pz3 f64 csg_fast.hydro 4840 0 0 1008 8 2
-// @hydro-local extract_planar_faces b0x f64 csg_fast.hydro 4841 0 0 1016 8 2
-// @hydro-local extract_planar_faces b0y f64 csg_fast.hydro 4841 0 0 1024 8 2
-// @hydro-local extract_planar_faces b0z f64 csg_fast.hydro 4841 0 0 1032 8 2
-// @hydro-local extract_planar_faces b1x f64 csg_fast.hydro 4842 0 0 1040 8 2
-// @hydro-local extract_planar_faces b1y f64 csg_fast.hydro 4842 0 0 1048 8 2
-// @hydro-local extract_planar_faces b1z f64 csg_fast.hydro 4842 0 0 1056 8 2
-// @hydro-local extract_planar_faces b2x f64 csg_fast.hydro 4843 0 0 1064 8 2
-// @hydro-local extract_planar_faces b2y f64 csg_fast.hydro 4843 0 0 1072 8 2
-// @hydro-local extract_planar_faces b2z f64 csg_fast.hydro 4843 0 0 1080 8 2
-// @hydro-local extract_planar_faces b3x f64 csg_fast.hydro 4844 0 0 1088 8 2
-// @hydro-local extract_planar_faces b3y f64 csg_fast.hydro 4844 0 0 1096 8 2
-// @hydro-local extract_planar_faces b3z f64 csg_fast.hydro 4844 0 0 1104 8 2
-// @hydro-local extract_planar_faces crx f64 csg_fast.hydro 4845 0 0 1112 8 2
-// @hydro-local extract_planar_faces cry f64 csg_fast.hydro 4846 0 0 1120 8 2
-// @hydro-local extract_planar_faces crz f64 csg_fast.hydro 4847 0 0 1128 8 2
+// @hydro-local extract_planar_faces p1x u32 csg_fast.hydro 4832 0 0 864 4 2
+// @hydro-local extract_planar_faces p2x u32 csg_fast.hydro 4833 0 0 872 4 2
+// @hydro-local extract_planar_faces p3x u32 csg_fast.hydro 4833 0 0 880 4 2
+// @hydro-local extract_planar_faces nxq f64 csg_fast.hydro 4834 0 0 888 8 2
+// @hydro-local extract_planar_faces nyq f64 csg_fast.hydro 4835 0 0 896 8 2
+// @hydro-local extract_planar_faces nzq f64 csg_fast.hydro 4836 0 0 904 8 2
+// @hydro-local extract_planar_faces px0 f64 csg_fast.hydro 4837 0 0 912 8 2
+// @hydro-local extract_planar_faces py0 f64 csg_fast.hydro 4837 0 0 920 8 2
+// @hydro-local extract_planar_faces pz0 f64 csg_fast.hydro 4837 0 0 928 8 2
+// @hydro-local extract_planar_faces px1 f64 csg_fast.hydro 4838 0 0 936 8 2
+// @hydro-local extract_planar_faces py1 f64 csg_fast.hydro 4838 0 0 944 8 2
+// @hydro-local extract_planar_faces pz1 f64 csg_fast.hydro 4838 0 0 952 8 2
+// @hydro-local extract_planar_faces px2 f64 csg_fast.hydro 4839 0 0 960 8 2
+// @hydro-local extract_planar_faces py2 f64 csg_fast.hydro 4839 0 0 968 8 2
+// @hydro-local extract_planar_faces pz2 f64 csg_fast.hydro 4839 0 0 976 8 2
+// @hydro-local extract_planar_faces px3 f64 csg_fast.hydro 4840 0 0 984 8 2
+// @hydro-local extract_planar_faces py3 f64 csg_fast.hydro 4840 0 0 992 8 2
+// @hydro-local extract_planar_faces pz3 f64 csg_fast.hydro 4840 0 0 1000 8 2
+// @hydro-local extract_planar_faces b0x f64 csg_fast.hydro 4841 0 0 1008 8 2
+// @hydro-local extract_planar_faces b0y f64 csg_fast.hydro 4841 0 0 1016 8 2
+// @hydro-local extract_planar_faces b0z f64 csg_fast.hydro 4841 0 0 1024 8 2
+// @hydro-local extract_planar_faces b1x f64 csg_fast.hydro 4842 0 0 1032 8 2
+// @hydro-local extract_planar_faces b1y f64 csg_fast.hydro 4842 0 0 1040 8 2
+// @hydro-local extract_planar_faces b1z f64 csg_fast.hydro 4842 0 0 1048 8 2
+// @hydro-local extract_planar_faces b2x f64 csg_fast.hydro 4843 0 0 1056 8 2
+// @hydro-local extract_planar_faces b2y f64 csg_fast.hydro 4843 0 0 1064 8 2
+// @hydro-local extract_planar_faces b2z f64 csg_fast.hydro 4843 0 0 1072 8 2
+// @hydro-local extract_planar_faces b3x f64 csg_fast.hydro 4844 0 0 1080 8 2
+// @hydro-local extract_planar_faces b3y f64 csg_fast.hydro 4844 0 0 1088 8 2
+// @hydro-local extract_planar_faces b3z f64 csg_fast.hydro 4844 0 0 1096 8 2
+// @hydro-local extract_planar_faces crx f64 csg_fast.hydro 4845 0 0 1104 8 2
+// @hydro-local extract_planar_faces cry f64 csg_fast.hydro 4846 0 0 1112 8 2
+// @hydro-local extract_planar_faces crz f64 csg_fast.hydro 4847 0 0 1120 8 2
 // @hydro-local extract_planar_faces convex_q bool csg_fast.hydro 4848 1 1 0 1 6
 // @hydro-local extract_planar_faces fq *PlanarFace csg_fast.hydro 4868 1 1 0 8 6
-// @hydro-local extract_planar_faces mnx f64 csg_fast.hydro 4873 0 0 1136 8 2
-// @hydro-local extract_planar_faces mxx f64 csg_fast.hydro 4873 0 0 1144 8 2
-// @hydro-local extract_planar_faces mny f64 csg_fast.hydro 4877 0 0 1152 8 2
-// @hydro-local extract_planar_faces mxy f64 csg_fast.hydro 4877 0 0 1160 8 2
-// @hydro-local extract_planar_faces mnz f64 csg_fast.hydro 4881 0 0 1168 8 2
-// @hydro-local extract_planar_faces mxz f64 csg_fast.hydro 4881 0 0 1176 8 2
-// @hydro-local extract_planar_faces stamp u32 csg_fast.hydro 4908 0 0 1184 4 2
+// @hydro-local extract_planar_faces mnx f64 csg_fast.hydro 4873 0 0 1128 8 2
+// @hydro-local extract_planar_faces mxx f64 csg_fast.hydro 4873 0 0 1136 8 2
+// @hydro-local extract_planar_faces mny f64 csg_fast.hydro 4877 0 0 1144 8 2
+// @hydro-local extract_planar_faces mxy f64 csg_fast.hydro 4877 0 0 1152 8 2
+// @hydro-local extract_planar_faces mnz f64 csg_fast.hydro 4881 0 0 1160 8 2
+// @hydro-local extract_planar_faces mxz f64 csg_fast.hydro 4881 0 0 1168 8 2
+// @hydro-local extract_planar_faces stamp u32 csg_fast.hydro 4908 0 0 1176 4 2
 // @hydro-local extract_planar_faces nbe u32 csg_fast.hydro 4909 1 1 0 4 6
-// @hydro-local extract_planar_faces ok bool csg_fast.hydro 4910 0 0 1192 1 2
-// @hydro-local extract_planar_faces ti_cur u32 csg_fast.hydro 4911 0 0 1200 4 2
-// @hydro-local extract_planar_faces i0 u32 csg_fast.hydro 4913 0 0 1208 4 2
-// @hydro-local extract_planar_faces i1 u32 csg_fast.hydro 4914 0 0 1216 4 2
-// @hydro-local extract_planar_faces i2 u32 csg_fast.hydro 4915 0 0 1224 4 2
+// @hydro-local extract_planar_faces ok bool csg_fast.hydro 4910 0 0 1184 1 2
+// @hydro-local extract_planar_faces ti_cur u32 csg_fast.hydro 4911 0 0 1192 4 2
+// @hydro-local extract_planar_faces i0 u32 csg_fast.hydro 4913 0 0 1200 4 2
+// @hydro-local extract_planar_faces i1 u32 csg_fast.hydro 4914 0 0 1208 4 2
+// @hydro-local extract_planar_faces i2 u32 csg_fast.hydro 4915 0 0 1216 4 2
 // @hydro-local extract_planar_faces ek u64 csg_fast.hydro 4916 1 3 0 8 4
-// @hydro-local extract_planar_faces va u32 csg_fast.hydro 4917 0 0 1232 4 2
-// @hydro-local extract_planar_faces vb u32 csg_fast.hydro 4918 0 0 1240 4 2
-// @hydro-local extract_planar_faces twin u32 csg_fast.hydro 4925 0 0 1248 4 2
-// @hydro-local extract_planar_faces internal bool csg_fast.hydro 4926 0 0 1256 1 2
+// @hydro-local extract_planar_faces va u32 csg_fast.hydro 4917 0 0 1224 4 2
+// @hydro-local extract_planar_faces vb u32 csg_fast.hydro 4918 0 0 1232 4 2
+// @hydro-local extract_planar_faces twin u32 csg_fast.hydro 4925 0 0 1240 4 2
+// @hydro-local extract_planar_faces internal bool csg_fast.hydro 4926 0 0 1248 1 2
 // @hydro-local extract_planar_faces bi u32 csg_fast.hydro 4942 1 3 0 4 6
-// @hydro-local extract_planar_faces a u32 csg_fast.hydro 4944 0 0 1264 4 2
-// @hydro-local extract_planar_faces b u32 csg_fast.hydro 4945 0 0 1272 4 2
-// @hydro-local extract_planar_faces a u32 csg_fast.hydro 4972 0 0 1280 4 2
-// @hydro-local extract_planar_faces b u32 csg_fast.hydro 4973 0 0 1288 4 2
-// @hydro-local extract_planar_faces startv u32 csg_fast.hydro 4980 0 0 1296 4 2
-// @hydro-local extract_planar_faces curv u32 csg_fast.hydro 4981 0 0 1304 4 2
+// @hydro-local extract_planar_faces a u32 csg_fast.hydro 4944 0 0 1256 4 2
+// @hydro-local extract_planar_faces b u32 csg_fast.hydro 4945 0 0 1264 4 2
+// @hydro-local extract_planar_faces a u32 csg_fast.hydro 4972 0 0 1272 4 2
+// @hydro-local extract_planar_faces b u32 csg_fast.hydro 4973 0 0 1280 4 2
+// @hydro-local extract_planar_faces startv u32 csg_fast.hydro 4980 0 0 1288 4 2
+// @hydro-local extract_planar_faces curv u32 csg_fast.hydro 4981 0 0 1296 4 2
 // @hydro-local extract_planar_faces n u32 csg_fast.hydro 4982 1 3 0 4 6
-// @hydro-local extract_planar_faces nx f64 csg_fast.hydro 4991 0 0 1312 8 2
-// @hydro-local extract_planar_faces ny f64 csg_fast.hydro 4992 0 0 1320 8 2
-// @hydro-local extract_planar_faces nz f64 csg_fast.hydro 4993 0 0 1328 8 2
-// @hydro-local extract_planar_faces conv bool csg_fast.hydro 4994 0 0 1336 1 2
-// @hydro-local extract_planar_faces ci u32 csg_fast.hydro 4995 0 0 1344 4 2
+// @hydro-local extract_planar_faces nx f64 csg_fast.hydro 4991 0 0 1304 8 2
+// @hydro-local extract_planar_faces ny f64 csg_fast.hydro 4992 0 0 1312 8 2
+// @hydro-local extract_planar_faces nz f64 csg_fast.hydro 4993 0 0 1320 8 2
+// @hydro-local extract_planar_faces conv bool csg_fast.hydro 4994 0 0 1328 1 2
+// @hydro-local extract_planar_faces ci u32 csg_fast.hydro 4995 0 0 1336 4 2
 // @hydro-local extract_planar_faces ip u32 csg_fast.hydro 4997 1 1 0 4 6
-// @hydro-local extract_planar_faces inx u32 csg_fast.hydro 4998 0 0 1352 4 2
-// @hydro-local extract_planar_faces ia u32 csg_fast.hydro 4999 0 0 1360 4 2
+// @hydro-local extract_planar_faces inx u32 csg_fast.hydro 4998 0 0 1344 4 2
+// @hydro-local extract_planar_faces ia u32 csg_fast.hydro 4999 0 0 1352 4 2
 // @hydro-local extract_planar_faces ib u32 csg_fast.hydro 5000 1 1 0 4 6
-// @hydro-local extract_planar_faces ic u32 csg_fast.hydro 5001 0 0 1368 4 2
-// @hydro-local extract_planar_faces bax f64 csg_fast.hydro 5002 0 0 1376 8 2
-// @hydro-local extract_planar_faces bay f64 csg_fast.hydro 5003 0 0 1384 8 2
-// @hydro-local extract_planar_faces baz f64 csg_fast.hydro 5004 0 0 1392 8 2
-// @hydro-local extract_planar_faces bcx f64 csg_fast.hydro 5005 0 0 1400 8 2
-// @hydro-local extract_planar_faces bcy f64 csg_fast.hydro 5006 0 0 1408 8 2
-// @hydro-local extract_planar_faces bcz f64 csg_fast.hydro 5007 0 0 1416 8 2
-// @hydro-local extract_planar_faces crx f64 csg_fast.hydro 5008 0 0 1424 8 2
-// @hydro-local extract_planar_faces cry f64 csg_fast.hydro 5009 0 0 1432 8 2
-// @hydro-local extract_planar_faces crz f64 csg_fast.hydro 5010 0 0 1440 8 2
-// @hydro-local extract_planar_faces cr f64 csg_fast.hydro 5011 0 0 1448 8 2
-// @hydro-local extract_planar_faces f *PlanarFace csg_fast.hydro 5019 0 0 1456 8 2
+// @hydro-local extract_planar_faces ic u32 csg_fast.hydro 5001 0 0 1360 4 2
+// @hydro-local extract_planar_faces bax f64 csg_fast.hydro 5002 0 0 1368 8 2
+// @hydro-local extract_planar_faces bay f64 csg_fast.hydro 5003 0 0 1376 8 2
+// @hydro-local extract_planar_faces baz f64 csg_fast.hydro 5004 0 0 1384 8 2
+// @hydro-local extract_planar_faces bcx f64 csg_fast.hydro 5005 0 0 1392 8 2
+// @hydro-local extract_planar_faces bcy f64 csg_fast.hydro 5006 0 0 1400 8 2
+// @hydro-local extract_planar_faces bcz f64 csg_fast.hydro 5007 0 0 1408 8 2
+// @hydro-local extract_planar_faces crx f64 csg_fast.hydro 5008 0 0 1416 8 2
+// @hydro-local extract_planar_faces cry f64 csg_fast.hydro 5009 0 0 1424 8 2
+// @hydro-local extract_planar_faces crz f64 csg_fast.hydro 5010 0 0 1432 8 2
+// @hydro-local extract_planar_faces cr f64 csg_fast.hydro 5011 0 0 1440 8 2
+// @hydro-local extract_planar_faces f *PlanarFace csg_fast.hydro 5019 0 0 1448 8 2
 // @hydro-local extract_planar_faces v0i u32 csg_fast.hydro 5024 1 1 0 4 6
-// @hydro-local extract_planar_faces x0 f64 csg_fast.hydro 5025 0 0 1464 8 2
-// @hydro-local extract_planar_faces y0 f64 csg_fast.hydro 5026 0 0 1472 8 2
-// @hydro-local extract_planar_faces z0 f64 csg_fast.hydro 5027 0 0 1480 8 2
-// @hydro-local extract_planar_faces minx f64 csg_fast.hydro 5029 0 0 1488 8 2
-// @hydro-local extract_planar_faces maxx f64 csg_fast.hydro 5029 0 0 1496 8 2
-// @hydro-local extract_planar_faces miny f64 csg_fast.hydro 5030 0 0 1504 8 2
-// @hydro-local extract_planar_faces maxy f64 csg_fast.hydro 5030 0 0 1512 8 2
-// @hydro-local extract_planar_faces minz f64 csg_fast.hydro 5031 0 0 1520 8 2
-// @hydro-local extract_planar_faces maxz f64 csg_fast.hydro 5031 0 0 1528 8 2
+// @hydro-local extract_planar_faces x0 f64 csg_fast.hydro 5025 0 0 1456 8 2
+// @hydro-local extract_planar_faces y0 f64 csg_fast.hydro 5026 0 0 1464 8 2
+// @hydro-local extract_planar_faces z0 f64 csg_fast.hydro 5027 0 0 1472 8 2
+// @hydro-local extract_planar_faces minx f64 csg_fast.hydro 5029 0 0 1480 8 2
+// @hydro-local extract_planar_faces maxx f64 csg_fast.hydro 5029 0 0 1488 8 2
+// @hydro-local extract_planar_faces miny f64 csg_fast.hydro 5030 0 0 1496 8 2
+// @hydro-local extract_planar_faces maxy f64 csg_fast.hydro 5030 0 0 1504 8 2
+// @hydro-local extract_planar_faces minz f64 csg_fast.hydro 5031 0 0 1512 8 2
+// @hydro-local extract_planar_faces maxz f64 csg_fast.hydro 5031 0 0 1520 8 2
 // @hydro-local extract_planar_faces ei u32 csg_fast.hydro 5032 1 1 0 4 6
-// @hydro-local extract_planar_faces vi u32 csg_fast.hydro 5034 0 0 1536 4 2
-// @hydro-local extract_planar_faces x f64 csg_fast.hydro 5036 0 0 1544 8 2
-// @hydro-local extract_planar_faces y f64 csg_fast.hydro 5037 0 0 1552 8 2
-// @hydro-local extract_planar_faces z f64 csg_fast.hydro 5038 0 0 1560 8 2
+// @hydro-local extract_planar_faces vi u32 csg_fast.hydro 5034 0 0 1528 4 2
+// @hydro-local extract_planar_faces x f64 csg_fast.hydro 5036 0 0 1536 8 2
+// @hydro-local extract_planar_faces y f64 csg_fast.hydro 5037 0 0 1544 8 2
+// @hydro-local extract_planar_faces z f64 csg_fast.hydro 5038 0 0 1552 8 2
 // @hydro-local extract_planar_faces c3_64 u64 csg_fast.hydro 5062 1 1 0 8 6
 // @hydro-local extract_planar_faces cv_p *u8 csg_fast.hydro 5065 1 1 0 8 6
 // @hydro-local extract_planar_faces cn_p *u8 csg_fast.hydro 5068 1 1 0 8 6
@@ -55198,50 +55314,50 @@ merge_try:
 // @hydro-local extract_planar_faces mkeys_p *u8 csg_fast.hydro 5095 1 3 0 8 6
 // @hydro-local extract_planar_faces mnode_p *u8 csg_fast.hydro 5098 1 3 0 8 6
 // @hydro-local extract_planar_faces used_p *u8 csg_fast.hydro 5101 1 3 0 8 6
-// @hydro-local extract_planar_faces ngt u32 csg_fast.hydro 5112 0 0 1568 4 2
+// @hydro-local extract_planar_faces ngt u32 csg_fast.hydro 5112 0 0 1560 4 2
 // @hydro-local extract_planar_faces gt_cur u32 csg_fast.hydro 5113 1 1 0 4 6
-// @hydro-local extract_planar_faces gj u32 csg_fast.hydro 5124 0 0 1576 4 2
+// @hydro-local extract_planar_faces gj u32 csg_fast.hydro 5124 0 0 1568 4 2
 // @hydro-local extract_planar_faces tj u32 csg_fast.hydro 5126 1 1 0 4 6
-// @hydro-local extract_planar_faces a u32 csg_fast.hydro 5127 0 0 1584 4 2
-// @hydro-local extract_planar_faces b u32 csg_fast.hydro 5128 0 0 1592 4 2
-// @hydro-local extract_planar_faces c u32 csg_fast.hydro 5129 0 0 1600 4 2
-// @hydro-local extract_planar_faces c0 u32 csg_fast.hydro 5130 0 0 1608 4 2
+// @hydro-local extract_planar_faces a u32 csg_fast.hydro 5127 0 0 1576 4 2
+// @hydro-local extract_planar_faces b u32 csg_fast.hydro 5128 0 0 1584 4 2
+// @hydro-local extract_planar_faces c u32 csg_fast.hydro 5129 0 0 1592 4 2
+// @hydro-local extract_planar_faces c0 u32 csg_fast.hydro 5130 0 0 1600 4 2
 // @hydro-local extract_planar_faces c1 u32 csg_fast.hydro 5131 1 1 0 4 6
 // @hydro-local extract_planar_faces c2 u32 csg_fast.hydro 5132 1 3 0 4 6
 // @hydro-local extract_planar_faces ek2 u32 csg_fast.hydro 5139 1 3 0 4 6
-// @hydro-local extract_planar_faces node u32 csg_fast.hydro 5141 0 0 1616 4 2
+// @hydro-local extract_planar_faces node u32 csg_fast.hydro 5141 0 0 1608 4 2
 // @hydro-local extract_planar_faces va u32 csg_fast.hydro 5142 1 1 0 4 6
-// @hydro-local extract_planar_faces vb u32 csg_fast.hydro 5143 0 0 1624 4 2
-// @hydro-local extract_planar_faces key u64 csg_fast.hydro 5144 0 0 1632 8 2
+// @hydro-local extract_planar_faces vb u32 csg_fast.hydro 5143 0 0 1616 4 2
+// @hydro-local extract_planar_faces key u64 csg_fast.hydro 5144 0 0 1624 8 2
 // @hydro-local extract_planar_faces slot usize csg_fast.hydro 5145 1 1 0 8 6
-// @hydro-local extract_planar_faces changed bool csg_fast.hydro 5157 0 0 1640 1 2
+// @hydro-local extract_planar_faces changed bool csg_fast.hydro 5157 0 0 1632 1 2
 // @hydro-local extract_planar_faces pid u32 csg_fast.hydro 5160 1 1 0 4 6
-// @hydro-local extract_planar_faces progress bool csg_fast.hydro 5163 0 0 1648 1 2
-// @hydro-local extract_planar_faces headn u32 csg_fast.hydro 5167 0 0 1656 4 2
+// @hydro-local extract_planar_faces progress bool csg_fast.hydro 5163 0 0 1640 1 2
+// @hydro-local extract_planar_faces headn u32 csg_fast.hydro 5167 0 0 1648 4 2
 // @hydro-local extract_planar_faces cur u32 csg_fast.hydro 5168 1 3 0 4 6
-// @hydro-local extract_planar_faces va u32 csg_fast.hydro 5171 0 0 1664 4 2
-// @hydro-local extract_planar_faces vb u32 csg_fast.hydro 5172 0 0 1672 4 2
-// @hydro-local extract_planar_faces revkey u64 csg_fast.hydro 5173 0 0 1680 8 2
-// @hydro-local extract_planar_faces dn u32 csg_fast.hydro 5174 0 0 1688 4 2
-// @hydro-local extract_planar_faces qid u32 csg_fast.hydro 5176 0 0 1696 4 2
-// @hydro-local extract_planar_faces epid u32 csg_fast.hydro 5194 0 0 1704 4 2
-// @hydro-local extract_planar_faces foff u32 csg_fast.hydro 5197 0 0 1712 4 2
+// @hydro-local extract_planar_faces va u32 csg_fast.hydro 5171 0 0 1656 4 2
+// @hydro-local extract_planar_faces vb u32 csg_fast.hydro 5172 0 0 1664 4 2
+// @hydro-local extract_planar_faces revkey u64 csg_fast.hydro 5173 0 0 1672 8 2
+// @hydro-local extract_planar_faces dn u32 csg_fast.hydro 5174 0 0 1680 4 2
+// @hydro-local extract_planar_faces qid u32 csg_fast.hydro 5176 0 0 1688 4 2
+// @hydro-local extract_planar_faces epid u32 csg_fast.hydro 5194 0 0 1696 4 2
+// @hydro-local extract_planar_faces foff u32 csg_fast.hydro 5197 0 0 1704 4 2
 // @hydro-local extract_planar_faces node u32 csg_fast.hydro 5198 1 3 0 4 6
-// @hydro-local extract_planar_faces vcnt u32 csg_fast.hydro 5199 0 0 1720 4 2
-// @hydro-local extract_planar_faces minx f64 csg_fast.hydro 5200 0 0 1728 8 2
-// @hydro-local extract_planar_faces maxx f64 csg_fast.hydro 5200 0 0 1736 8 2
-// @hydro-local extract_planar_faces miny f64 csg_fast.hydro 5201 0 0 1744 8 2
-// @hydro-local extract_planar_faces maxy f64 csg_fast.hydro 5201 0 0 1752 8 2
-// @hydro-local extract_planar_faces minz f64 csg_fast.hydro 5202 0 0 1760 8 2
-// @hydro-local extract_planar_faces maxz f64 csg_fast.hydro 5202 0 0 1768 8 2
-// @hydro-local extract_planar_faces first_x f64 csg_fast.hydro 5203 0 0 1776 8 2
-// @hydro-local extract_planar_faces first_y f64 csg_fast.hydro 5204 0 0 1784 8 2
-// @hydro-local extract_planar_faces first_z f64 csg_fast.hydro 5205 0 0 1792 8 2
-// @hydro-local extract_planar_faces safe u32 csg_fast.hydro 5206 0 0 1800 4 2
+// @hydro-local extract_planar_faces vcnt u32 csg_fast.hydro 5199 0 0 1712 4 2
+// @hydro-local extract_planar_faces minx f64 csg_fast.hydro 5200 0 0 1720 8 2
+// @hydro-local extract_planar_faces maxx f64 csg_fast.hydro 5200 0 0 1728 8 2
+// @hydro-local extract_planar_faces miny f64 csg_fast.hydro 5201 0 0 1736 8 2
+// @hydro-local extract_planar_faces maxy f64 csg_fast.hydro 5201 0 0 1744 8 2
+// @hydro-local extract_planar_faces minz f64 csg_fast.hydro 5202 0 0 1752 8 2
+// @hydro-local extract_planar_faces maxz f64 csg_fast.hydro 5202 0 0 1760 8 2
+// @hydro-local extract_planar_faces first_x f64 csg_fast.hydro 5203 0 0 1768 8 2
+// @hydro-local extract_planar_faces first_y f64 csg_fast.hydro 5204 0 0 1776 8 2
+// @hydro-local extract_planar_faces first_z f64 csg_fast.hydro 5205 0 0 1784 8 2
+// @hydro-local extract_planar_faces safe u32 csg_fast.hydro 5206 0 0 1792 4 2
 // @hydro-local extract_planar_faces vi u32 csg_fast.hydro 5208 1 1 0 4 6
-// @hydro-local extract_planar_faces x f64 csg_fast.hydro 5214 0 0 1808 8 2
-// @hydro-local extract_planar_faces y f64 csg_fast.hydro 5215 0 0 1816 8 2
-// @hydro-local extract_planar_faces z f64 csg_fast.hydro 5216 0 0 1824 8 2
+// @hydro-local extract_planar_faces x f64 csg_fast.hydro 5214 0 0 1800 8 2
+// @hydro-local extract_planar_faces y f64 csg_fast.hydro 5215 0 0 1808 8 2
+// @hydro-local extract_planar_faces z f64 csg_fast.hydro 5216 0 0 1816 8 2
 // @hydro-local extract_planar_faces f *PlanarFace csg_fast.hydro 5230 1 1 0 8 6
 // @hydro-local extract_planar_faces clr u32 csg_fast.hydro 5248 1 1 0 4 6
 // @hydro-local extract_planar_faces s usize csg_fast.hydro 5250 1 3 0 8 6
@@ -55253,7 +55369,7 @@ extract_planar_faces:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l27: u64, l32: u64, l34: u64, l35: u64, l36: u64, l37: u64, l40: u64, l45: u64, l47: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l65: u64, l66: u64, l70: u64, l73: u64, l74: u64, l75: u64, l77: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l95: u64, l98: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l107: u64, l109: u64, l111: u64, l113: u64, l115: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l124: u64, l131: u64, l132: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l145: u64, l146: u64, l147: u64, l151: u64, l152: u64, l153: u64, l154: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l171: u64, l172: u64, l173: u64, l174: u64, l175: u64, l176: u64, l177: u64, l178: u64, l179: u64, l180: u64, l181: u64, l182: u64, l183: u64, l184: u64, l185: u64, l186: u64, l187: u64, l188: u64, l189: u64, l190: u64, l191: u64, l192: u64, l193: u64, l194: u64, l195: u64, l196: u64, l199: u64, l200: u64, l201: u64, l202: u64, l203: u64, l204: u64, l205: u64, l207: u64, l208: u64, l209: u64, l210: u64, l211: u64, l213: u64, l214: u64, l215: u64, l216: u64, l218: u64, l219: u64, l220: u64, l221: u64, l222: u64, l223: u64, l225: u64, l226: u64, l227: u64, l228: u64, l229: u64, l231: u64, l232: u64, l234: u64, l235: u64, l236: u64, l237: u64, l238: u64, l239: u64, l240: u64, l241: u64, l242: u64, l243: u64, l244: u64, l245: u64, l247: u64, l248: u64, l249: u64, l250: u64, l251: u64, l252: u64, l253: u64, l254: u64, l255: u64, l257: u64, l258: u64, l259: u64, l260: u64, l276: u64, l278: u64, l280: u64, l281: u64, l282: u64, l283: u64, l287: u64, l289: u64, l290: u64, l292: u64, l294: u64, l295: u64, l297: u64, l298: u64, l299: u64, l300: u64, l301: u64, l302: u64, l303: u64, l305: u64, l306: u64, l307: u64, l308: u64, l309: u64, l310: u64, l311: u64, l312: u64, l313: u64, l314: u64, l315: u64, l317: u64, l318: u64, l319: u64, l144: u8[152]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l27: u64, l32: u64, l34: u64, l35: u64, l36: u64, l37: u64, l40: u64, l45: u64, l47: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l65: u64, l66: u64, l70: u64, l73: u64, l74: u64, l75: u64, l77: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l95: u64, l98: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l107: u64, l109: u64, l111: u64, l113: u64, l115: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l124: u64, l131: u64, l132: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l145: u64, l146: u64, l147: u64, l151: u64, l152: u64, l153: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l171: u64, l172: u64, l173: u64, l174: u64, l175: u64, l176: u64, l177: u64, l178: u64, l179: u64, l180: u64, l181: u64, l182: u64, l183: u64, l184: u64, l185: u64, l186: u64, l187: u64, l188: u64, l189: u64, l190: u64, l191: u64, l192: u64, l193: u64, l194: u64, l195: u64, l196: u64, l199: u64, l200: u64, l201: u64, l202: u64, l203: u64, l204: u64, l205: u64, l207: u64, l208: u64, l209: u64, l210: u64, l211: u64, l213: u64, l214: u64, l215: u64, l216: u64, l218: u64, l219: u64, l220: u64, l221: u64, l222: u64, l223: u64, l225: u64, l226: u64, l227: u64, l228: u64, l229: u64, l231: u64, l232: u64, l234: u64, l235: u64, l236: u64, l237: u64, l238: u64, l239: u64, l240: u64, l241: u64, l242: u64, l243: u64, l244: u64, l245: u64, l247: u64, l248: u64, l249: u64, l250: u64, l251: u64, l252: u64, l253: u64, l254: u64, l255: u64, l257: u64, l258: u64, l259: u64, l260: u64, l276: u64, l278: u64, l280: u64, l281: u64, l282: u64, l283: u64, l287: u64, l289: u64, l290: u64, l292: u64, l294: u64, l295: u64, l297: u64, l298: u64, l299: u64, l300: u64, l301: u64, l302: u64, l303: u64, l305: u64, l306: u64, l307: u64, l308: u64, l309: u64, l310: u64, l311: u64, l312: u64, l313: u64, l314: u64, l315: u64, l317: u64, l318: u64, l319: u64, l144: u8[152]), align 16
 			r_s2 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
@@ -57667,16 +57783,14 @@ extract_planar_faces:
 					t0 = mem32[t1 + t0 * 4]
 					mem64[stack + frame.l153] = t0
 					// @loc csg_fast.hydro:4809
-					movi @t0, 18446744073709551615
-					mem64[stack + frame.l154] = t0
+					movi @r_s3, 18446744073709551615
 					// @loc csg_fast.hydro:4810
 					t0 = mem64[stack + frame.l147]
 					t1 = 3
 					t0 *= t1
 					t0 = mem32[r_s0 + t0 * 4]
 					if t0 == r_s1 then
-						t0 = 0
-						mem64[stack + frame.l154] = t0
+						r_s3 = 0
 					else
 						// @loc csg_fast.hydro:4811
 						t0 = mem64[stack + frame.l147]
@@ -57685,8 +57799,7 @@ extract_planar_faces:
 						t0 += 1
 						t0 = mem32[r_s0 + t0 * 4]
 						if t0 == r_s1 then
-							t0 = 1
-							mem64[stack + frame.l154] = t0
+							r_s3 = 1
 						else
 							// @loc csg_fast.hydro:4812
 							t0 = mem64[stack + frame.l147]
@@ -57695,35 +57808,34 @@ extract_planar_faces:
 							t0 += 2
 							t0 = mem32[r_s0 + t0 * 4]
 							if t0 == r_s1 then
-								t0 = 2
-								mem64[stack + frame.l154] = t0
+								r_s3 = 2
 							end
 						end
 					end
 					// @loc csg_fast.hydro:4813
-					t0 = mem64[stack + frame.l154]
-					if t0 >=s 0 then
+					if r_s3 >=s 0 then
 						// @loc csg_fast.hydro:4814
-						r_s3 = mem64[stack + frame.l151]
+						t0 = mem64[stack + frame.l151]
+						mem64[stack + frame.l155] = t0
 						t0 = mem64[stack + frame.l152]
 						mem64[stack + frame.l156] = t0
 						t0 = mem64[stack + frame.l153]
 						mem64[stack + frame.l157] = t0
 						// @loc csg_fast.hydro:4815
-						t0 = mem64[stack + frame.l154]
-						if t0 == 1 then
+						if r_s3 == 1 then
 							// @loc csg_fast.hydro:4816
-							r_s3 = mem64[stack + frame.l152]
+							t0 = mem64[stack + frame.l152]
+							mem64[stack + frame.l155] = t0
 							t0 = mem64[stack + frame.l153]
 							mem64[stack + frame.l156] = t0
 							t0 = mem64[stack + frame.l151]
 							mem64[stack + frame.l157] = t0
 						else
 							// @loc csg_fast.hydro:4817
-							t0 = mem64[stack + frame.l154]
-							if t0 == 2 then
+							if r_s3 == 2 then
 								// @loc csg_fast.hydro:4818
-								r_s3 = mem64[stack + frame.l153]
+								t0 = mem64[stack + frame.l153]
+								mem64[stack + frame.l155] = t0
 								t0 = mem64[stack + frame.l151]
 								mem64[stack + frame.l156] = t0
 								t0 = mem64[stack + frame.l152]
@@ -57741,8 +57853,7 @@ extract_planar_faces:
 						t0 = mem32[t1 + r_s1 * 4]
 						mem64[stack + frame.l160] = t0
 						// @loc csg_fast.hydro:4822
-						t0 = 0
-						mem64[stack + frame.l161] = t0
+						r_s3 = 0
 						// @loc csg_fast.hydro:4823
 						r_s1 = 0
 						// @loc csg_fast.hydro:4824
@@ -57752,12 +57863,12 @@ extract_planar_faces:
 							goto .L912
 						end
 						t0 = mem64[stack + frame.l159]
-						if t0 ~= r_s3 then
+						t1 = mem64[stack + frame.l155]
+						if t0 ~= t1 then
 							goto .L912
 						end
 						// @loc csg_fast.hydro:4825
-						t0 = 1
-						mem64[stack + frame.l161] = t0
+						r_s3 = 1
 						r_s1 = mem64[stack + frame.l160]
 						goto .L913
 						.L912:
@@ -57768,12 +57879,12 @@ extract_planar_faces:
 							goto .L914
 						end
 						t0 = mem64[stack + frame.l160]
-						if t0 ~= r_s3 then
+						t1 = mem64[stack + frame.l155]
+						if t0 ~= t1 then
 							goto .L914
 						end
 						// @loc csg_fast.hydro:4827
-						t0 = 1
-						mem64[stack + frame.l161] = t0
+						r_s3 = 1
 						r_s1 = mem64[stack + frame.l158]
 						goto .L915
 						.L914:
@@ -57784,19 +57895,18 @@ extract_planar_faces:
 							goto .L916
 						end
 						t0 = mem64[stack + frame.l158]
-						if t0 ~= r_s3 then
+						t1 = mem64[stack + frame.l155]
+						if t0 ~= t1 then
 							goto .L916
 						end
 						// @loc csg_fast.hydro:4829
-						t0 = 1
-						mem64[stack + frame.l161] = t0
+						r_s3 = 1
 						r_s1 = mem64[stack + frame.l159]
 						.L916:
 						.L915:
 						.L913:
 						// @loc csg_fast.hydro:4831
-						t0 = mem64[stack + frame.l161]
-						if t0 == 0 then
+						if r_s3 == 0 then
 							goto .L917
 						end
 						t0 = mem64[stack + frame.l157]
@@ -57804,6 +57914,7 @@ extract_planar_faces:
 							goto .L917
 						end
 						// @loc csg_fast.hydro:4832
+						r_s3 = mem64[stack + frame.l155]
 						t0 := r_s1
 						mem64[stack + frame.l164] = t0
 						// @loc csg_fast.hydro:4833
@@ -62580,9 +62691,8 @@ extract_planar_faces:
 				t0 <<= 2
 				t1 = mem64[stack + frame.l143]
 				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0:32 := r_s1:32
-				t1 = mem64[stack + frame.e0]
+				t1 := t0
+				t0 := r_s1
 				mem32[t1] = t0
 				// @loc csg_fast.hydro:5149
 				addr_stack @t0, frame.l144
@@ -63464,83 +63574,83 @@ extract_planar_faces:
 		ret
 	end
 
-// @hydro-local face_grid_build g *FaceGrid csg_fast.hydro 5267 1 4 0 8 7
-// @hydro-local face_grid_build arena *ScratchArena csg_fast.hydro 5267 0 0 16 8 3
-// @hydro-local face_grid_build fs const*FaceSet csg_fast.hydro 5267 0 0 24 8 3
+// @hydro-local face_grid_build g *FaceGrid csg_fast.hydro 5267 0 0 16 8 3
+// @hydro-local face_grid_build arena *ScratchArena csg_fast.hydro 5267 0 0 24 8 3
+// @hydro-local face_grid_build fs const*FaceSet csg_fast.hydro 5267 0 0 32 8 3
 // @hydro-local face_grid_build oth_aabb const*Aabb3 csg_fast.hydro 5267 1 0 0 8 7
-// @hydro-local face_grid_build fc u32 csg_fast.hydro 5269 0 0 32 4 2
-// @hydro-local face_grid_build omin_x f64 csg_fast.hydro 5272 0 0 40 8 2
-// @hydro-local face_grid_build omax_x f64 csg_fast.hydro 5273 0 0 48 8 2
-// @hydro-local face_grid_build omin_y f64 csg_fast.hydro 5274 0 0 56 8 2
-// @hydro-local face_grid_build omax_y f64 csg_fast.hydro 5275 0 0 64 8 2
-// @hydro-local face_grid_build omin_z f64 csg_fast.hydro 5276 0 0 72 8 2
-// @hydro-local face_grid_build omax_z f64 csg_fast.hydro 5277 0 0 80 8 2
+// @hydro-local face_grid_build fc u32 csg_fast.hydro 5269 0 0 40 4 2
+// @hydro-local face_grid_build omin_x f64 csg_fast.hydro 5272 0 0 48 8 2
+// @hydro-local face_grid_build omax_x f64 csg_fast.hydro 5273 0 0 56 8 2
+// @hydro-local face_grid_build omin_y f64 csg_fast.hydro 5274 0 0 64 8 2
+// @hydro-local face_grid_build omax_y f64 csg_fast.hydro 5275 0 0 72 8 2
+// @hydro-local face_grid_build omin_z f64 csg_fast.hydro 5276 0 0 80 8 2
+// @hydro-local face_grid_build omax_z f64 csg_fast.hydro 5277 0 0 88 8 2
 // @hydro-local face_grid_build ov_fc u32 csg_fast.hydro 5280 1 1 0 4 6
-// @hydro-local face_grid_build umin_x f64 csg_fast.hydro 5281 0 0 88 8 2
-// @hydro-local face_grid_build umax_x f64 csg_fast.hydro 5281 0 0 96 8 2
-// @hydro-local face_grid_build umin_y f64 csg_fast.hydro 5282 0 0 104 8 2
-// @hydro-local face_grid_build umax_y f64 csg_fast.hydro 5282 0 0 112 8 2
-// @hydro-local face_grid_build umin_z f64 csg_fast.hydro 5283 0 0 120 8 2
-// @hydro-local face_grid_build umax_z f64 csg_fast.hydro 5283 0 0 128 8 2
-// @hydro-local face_grid_build fi u32 csg_fast.hydro 5284 1 3 0 4 6
+// @hydro-local face_grid_build umin_x f64 csg_fast.hydro 5281 0 0 96 8 2
+// @hydro-local face_grid_build umax_x f64 csg_fast.hydro 5281 0 0 104 8 2
+// @hydro-local face_grid_build umin_y f64 csg_fast.hydro 5282 0 0 112 8 2
+// @hydro-local face_grid_build umax_y f64 csg_fast.hydro 5282 0 0 120 8 2
+// @hydro-local face_grid_build umin_z f64 csg_fast.hydro 5283 0 0 128 8 2
+// @hydro-local face_grid_build umax_z f64 csg_fast.hydro 5283 0 0 136 8 2
+// @hydro-local face_grid_build fi u32 csg_fast.hydro 5284 0 0 144 4 2
 // @hydro-local face_grid_build f const*PlanarFace csg_fast.hydro 5286 1 0 0 8 6
-// @hydro-local face_grid_build t0x f64 csg_fast.hydro 5287 0 0 136 8 2
-// @hydro-local face_grid_build t1x f64 csg_fast.hydro 5287 0 0 144 8 2
-// @hydro-local face_grid_build t0y f64 csg_fast.hydro 5288 0 0 152 8 2
-// @hydro-local face_grid_build t1y f64 csg_fast.hydro 5288 0 0 160 8 2
-// @hydro-local face_grid_build t0z f64 csg_fast.hydro 5289 0 0 168 8 2
-// @hydro-local face_grid_build t1z f64 csg_fast.hydro 5289 0 0 176 8 2
-// @hydro-local face_grid_build pad f64 csg_fast.hydro 5303 0 0 184 8 2
-// @hydro-local face_grid_build dx f64 csg_fast.hydro 5310 0 0 192 8 2
-// @hydro-local face_grid_build dy f64 csg_fast.hydro 5311 0 0 200 8 2
-// @hydro-local face_grid_build dz f64 csg_fast.hydro 5312 0 0 208 8 2
-// @hydro-local face_grid_build base_g f64 csg_fast.hydro 5314 0 0 216 8 2
-// @hydro-local face_grid_build mean_d f64 csg_fast.hydro 5315 0 0 224 8 2
-// @hydro-local face_grid_build gx i32 csg_fast.hydro 5317 0 0 232 4 2
-// @hydro-local face_grid_build gy i32 csg_fast.hydro 5318 0 0 240 4 2
-// @hydro-local face_grid_build gz i32 csg_fast.hydro 5319 0 0 248 4 2
+// @hydro-local face_grid_build t0x f64 csg_fast.hydro 5287 0 0 152 8 2
+// @hydro-local face_grid_build t1x f64 csg_fast.hydro 5287 0 0 160 8 2
+// @hydro-local face_grid_build t0y f64 csg_fast.hydro 5288 0 0 168 8 2
+// @hydro-local face_grid_build t1y f64 csg_fast.hydro 5288 0 0 176 8 2
+// @hydro-local face_grid_build t0z f64 csg_fast.hydro 5289 0 0 184 8 2
+// @hydro-local face_grid_build t1z f64 csg_fast.hydro 5289 0 0 192 8 2
+// @hydro-local face_grid_build pad f64 csg_fast.hydro 5303 0 0 200 8 2
+// @hydro-local face_grid_build dx f64 csg_fast.hydro 5310 0 0 208 8 2
+// @hydro-local face_grid_build dy f64 csg_fast.hydro 5311 0 0 216 8 2
+// @hydro-local face_grid_build dz f64 csg_fast.hydro 5312 0 0 224 8 2
+// @hydro-local face_grid_build base_g f64 csg_fast.hydro 5314 0 0 232 8 2
+// @hydro-local face_grid_build mean_d f64 csg_fast.hydro 5315 0 0 240 8 2
+// @hydro-local face_grid_build gx i32 csg_fast.hydro 5317 0 0 248 4 2
+// @hydro-local face_grid_build gy i32 csg_fast.hydro 5318 0 0 256 4 2
+// @hydro-local face_grid_build gz i32 csg_fast.hydro 5319 0 0 264 4 2
 // @hydro-local face_grid_build n_cells usize csg_fast.hydro 5327 1 0 0 8 6
-// @hydro-local face_grid_build entry_cap usize csg_fast.hydro 5328 0 0 256 8 2
+// @hydro-local face_grid_build entry_cap usize csg_fast.hydro 5328 0 0 272 8 2
 // @hydro-local face_grid_build cell_head_p *u8 csg_fast.hydro 5332 1 1 0 8 6
-// @hydro-local face_grid_build seen_raw *u8 csg_fast.hydro 5334 0 0 264 8 2
+// @hydro-local face_grid_build seen_raw *u8 csg_fast.hydro 5334 1 2 0 8 6
 // @hydro-local face_grid_build entry_buf *u8 csg_fast.hydro 5336 1 0 0 8 6
-// @hydro-local face_grid_build cell_head *u32 csg_fast.hydro 5339 1 2 0 8 6
-// @hydro-local face_grid_build entry_face *u32 csg_fast.hydro 5340 0 0 272 8 2
-// @hydro-local face_grid_build entry_next *u32 csg_fast.hydro 5341 0 0 280 8 2
+// @hydro-local face_grid_build cell_head *u32 csg_fast.hydro 5339 0 0 280 8 2
+// @hydro-local face_grid_build entry_face *u32 csg_fast.hydro 5340 0 0 288 8 2
+// @hydro-local face_grid_build entry_next *u32 csg_fast.hydro 5341 0 0 296 8 2
 // @hydro-local face_grid_build seen_p *u32 csg_fast.hydro 5342 1 0 0 8 6
-// @hydro-local face_grid_build gxy i32 csg_fast.hydro 5349 0 0 288 4 2
+// @hydro-local face_grid_build gxy i32 csg_fast.hydro 5349 0 0 304 4 2
 // @hydro-local face_grid_build eidx usize csg_fast.hydro 5350 1 1 0 8 6
 // @hydro-local face_grid_build f const*PlanarFace csg_fast.hydro 5353 1 0 0 8 6
-// @hydro-local face_grid_build t0x f64 csg_fast.hydro 5354 0 0 296 8 2
-// @hydro-local face_grid_build t1x f64 csg_fast.hydro 5354 0 0 304 8 2
-// @hydro-local face_grid_build t0y f64 csg_fast.hydro 5355 0 0 312 8 2
-// @hydro-local face_grid_build t1y f64 csg_fast.hydro 5355 0 0 320 8 2
-// @hydro-local face_grid_build t0z f64 csg_fast.hydro 5356 0 0 328 8 2
-// @hydro-local face_grid_build t1z f64 csg_fast.hydro 5356 0 0 336 8 2
-// @hydro-local face_grid_build fx0 f64 csg_fast.hydro 5361 0 0 344 8 2
-// @hydro-local face_grid_build cx0 i32 csg_fast.hydro 5362 0 0 352 4 2
-// @hydro-local face_grid_build fx1 f64 csg_fast.hydro 5364 0 0 360 8 2
-// @hydro-local face_grid_build cx1 i32 csg_fast.hydro 5365 0 0 368 4 2
+// @hydro-local face_grid_build t0x f64 csg_fast.hydro 5354 0 0 312 8 2
+// @hydro-local face_grid_build t1x f64 csg_fast.hydro 5354 0 0 320 8 2
+// @hydro-local face_grid_build t0y f64 csg_fast.hydro 5355 0 0 328 8 2
+// @hydro-local face_grid_build t1y f64 csg_fast.hydro 5355 0 0 336 8 2
+// @hydro-local face_grid_build t0z f64 csg_fast.hydro 5356 0 0 344 8 2
+// @hydro-local face_grid_build t1z f64 csg_fast.hydro 5356 0 0 352 8 2
+// @hydro-local face_grid_build fx0 f64 csg_fast.hydro 5361 0 0 360 8 2
+// @hydro-local face_grid_build cx0 i32 csg_fast.hydro 5362 1 2 0 4 6
+// @hydro-local face_grid_build fx1 f64 csg_fast.hydro 5364 0 0 368 8 2
+// @hydro-local face_grid_build cx1 i32 csg_fast.hydro 5365 1 0 0 4 6
 // @hydro-local face_grid_build fy0 f64 csg_fast.hydro 5367 0 0 376 8 2
-// @hydro-local face_grid_build cy0 i32 csg_fast.hydro 5368 0 0 384 4 2
-// @hydro-local face_grid_build fy1 f64 csg_fast.hydro 5370 0 0 392 8 2
-// @hydro-local face_grid_build cy1 i32 csg_fast.hydro 5371 0 0 400 4 2
-// @hydro-local face_grid_build fz0 f64 csg_fast.hydro 5373 0 0 408 8 2
-// @hydro-local face_grid_build cz0 i32 csg_fast.hydro 5374 0 0 416 4 2
-// @hydro-local face_grid_build fz1 f64 csg_fast.hydro 5376 0 0 424 8 2
-// @hydro-local face_grid_build cz1 i32 csg_fast.hydro 5377 0 0 432 4 2
-// @hydro-local face_grid_build nx_c i32 csg_fast.hydro 5379 0 0 440 4 2
-// @hydro-local face_grid_build ny_c i32 csg_fast.hydro 5380 0 0 448 4 2
-// @hydro-local face_grid_build nz_c i32 csg_fast.hydro 5381 0 0 456 4 2
-// @hydro-local face_grid_build need usize csg_fast.hydro 5382 0 0 464 8 2
+// @hydro-local face_grid_build cy0 i32 csg_fast.hydro 5368 1 3 0 4 6
+// @hydro-local face_grid_build fy1 f64 csg_fast.hydro 5370 0 0 384 8 2
+// @hydro-local face_grid_build cy1 i32 csg_fast.hydro 5371 0 0 392 4 2
+// @hydro-local face_grid_build fz0 f64 csg_fast.hydro 5373 0 0 400 8 2
+// @hydro-local face_grid_build cz0 i32 csg_fast.hydro 5374 0 0 408 4 2
+// @hydro-local face_grid_build fz1 f64 csg_fast.hydro 5376 0 0 416 8 2
+// @hydro-local face_grid_build cz1 i32 csg_fast.hydro 5377 0 0 424 4 2
+// @hydro-local face_grid_build nx_c i32 csg_fast.hydro 5379 1 4 0 4 6
+// @hydro-local face_grid_build ny_c i32 csg_fast.hydro 5380 0 0 432 4 2
+// @hydro-local face_grid_build nz_c i32 csg_fast.hydro 5381 0 0 440 4 2
+// @hydro-local face_grid_build need usize csg_fast.hydro 5382 0 0 448 8 2
 // @hydro-local face_grid_build new_cap usize csg_fast.hydro 5385 1 0 0 8 6
-// @hydro-local face_grid_build nb *u8 csg_fast.hydro 5391 0 0 472 8 2
-// @hydro-local face_grid_build nef *u32 csg_fast.hydro 5393 0 0 480 8 2
-// @hydro-local face_grid_build nen *u32 csg_fast.hydro 5394 0 0 488 8 2
+// @hydro-local face_grid_build nb *u8 csg_fast.hydro 5391 0 0 456 8 2
+// @hydro-local face_grid_build nef *u32 csg_fast.hydro 5393 0 0 464 8 2
+// @hydro-local face_grid_build nen *u32 csg_fast.hydro 5394 0 0 472 8 2
 // @hydro-local face_grid_build cid_cur usize csg_fast.hydro 5404 1 0 0 8 6
-// @hydro-local face_grid_build iz_i i32 csg_fast.hydro 5405 0 0 496 4 2
-// @hydro-local face_grid_build iy_i i32 csg_fast.hydro 5407 0 0 504 4 2
-// @hydro-local face_grid_build ix_i i32 csg_fast.hydro 5409 0 0 512 4 2
+// @hydro-local face_grid_build iz_i i32 csg_fast.hydro 5405 0 0 480 4 2
+// @hydro-local face_grid_build iy_i i32 csg_fast.hydro 5407 1 3 0 4 6
+// @hydro-local face_grid_build ix_i i32 csg_fast.hydro 5409 1 2 0 4 6
 // @loc csg_fast.hydro:5267
 align 4
 face_grid_build:
@@ -63549,13 +63659,13 @@ face_grid_build:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l38: u64, l41: u64, l42: u64, l44: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l70: u64, l71: u64, l72: u64, l74: u64, l75: u64, l76: u64), align 16
-			r_s4 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l40: u64, l41: u64, l42: u64, l44: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l55: u64, l57: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l66: u64, l67: u64, l68: u64, l70: u64, l71: u64, l72: u64, l74: u64), align 16
+			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			r_s0 := a3
 			// @loc csg_fast.hydro:5268
-			t0 := r_s4
+			t0 = mem64[stack + frame.l0]
 			a0 := t0
 			a1 = 120
 			invoke smem.zero
@@ -63812,18 +63922,20 @@ face_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:5284
-			r_s3 = 0
+			t0 = 0
+			mem64[stack + frame.l18] = t0
 			// @loc csg_fast.hydro:5285
 			.L1009:
-			t0 = mem64[stack + frame.l4]
-			if r_s3 >=u t0 then
+			t0 = mem64[stack + frame.l18]
+			t1 = mem64[stack + frame.l4]
+			if t0 >=u t1 then
 				goto .L1010
 			end
 			// @loc csg_fast.hydro:5286
 			t0 = mem64[stack + frame.l2]
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 = mem64[stack + frame.l18]
 			t1 = 96
 			t0 *= t1
 			t1 = mem64[stack + frame.e0]
@@ -64221,7 +64333,9 @@ face_grid_build:
 			.L1017:
 			.L1011:
 			// @loc csg_fast.hydro:5299
-			r_s3:32 += 1
+			t0 = mem64[stack + frame.l18]
+			t0:32 += 1
+			mem64[stack + frame.l18] = t0
 			goto .L1009
 			.L1010:
 			// @loc csg_fast.hydro:5301
@@ -64243,6 +64357,9 @@ face_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:5304
+			t0 = mem64[stack + frame.l0]
+			t0 += 48
+			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l12
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -64265,8 +64382,12 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 48] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5305
+			t0 = mem64[stack + frame.l0]
+			t0 += 56
+			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l14
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -64289,8 +64410,12 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 56] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5306
+			t0 = mem64[stack + frame.l0]
+			t0 += 64
+			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -64313,8 +64438,12 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 64] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5307
+			t0 = mem64[stack + frame.l0]
+			t0 += 72
+			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l13
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -64337,8 +64466,12 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 72] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5308
+			t0 = mem64[stack + frame.l0]
+			t0 += 80
+			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l15
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -64361,8 +64494,12 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 80] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5309
+			t0 = mem64[stack + frame.l0]
+			t0 += 88
+			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l17
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -64385,19 +64522,37 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 88] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5310
-			t0 = mem64[r_s4 + 72]
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 72]
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 = mem64[r_s4 + 48]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -64411,17 +64566,34 @@ face_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:5311
-			t0 = mem64[r_s4 + 80]
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 80]
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 = mem64[r_s4 + 56]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 56]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -64435,17 +64607,34 @@ face_grid_build:
 				movsd [@t1], xmm0
 			end
 			// @loc csg_fast.hydro:5312
-			t0 = mem64[r_s4 + 88]
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 88]
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 = mem64[r_s4 + 64]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 64]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -64768,15 +64957,27 @@ face_grid_build:
 			.L1021:
 			mem64[stack + frame.l34] = t0
 			// @loc csg_fast.hydro:5320
+			t0 = mem64[stack + frame.l0]
+			t0 += 36
+			t1 := t0
 			t0 = mem64[stack + frame.l32]
-			mem32[r_s4 + 36] = t0
+			mem32[t1] = t0
 			// @loc csg_fast.hydro:5321
+			t0 = mem64[stack + frame.l0]
+			t0 += 40
+			t1 := t0
 			t0 = mem64[stack + frame.l33]
-			mem32[r_s4 + 40] = t0
+			mem32[t1] = t0
 			// @loc csg_fast.hydro:5322
+			t0 = mem64[stack + frame.l0]
+			t0 += 44
+			t1 := t0
 			t0 = mem64[stack + frame.l34]
-			mem32[r_s4 + 44] = t0
+			mem32[t1] = t0
 			// @loc csg_fast.hydro:5323
+			t0 = mem64[stack + frame.l0]
+			t0 += 96
+			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l32]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -64790,7 +64991,7 @@ face_grid_build:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
@@ -64830,7 +65031,7 @@ face_grid_build:
 			elseif_arch x86
 				movsd xmm1, xmm0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -64846,8 +65047,12 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 96] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5324
+			t0 = mem64[stack + frame.l0]
+			t0 += 104
+			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l33]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -64861,7 +65066,7 @@ face_grid_build:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
@@ -64901,7 +65106,7 @@ face_grid_build:
 			elseif_arch x86
 				movsd xmm1, xmm0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -64917,8 +65122,12 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 104] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5325
+			t0 = mem64[stack + frame.l0]
+			t0 += 112
+			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l34]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -64932,7 +65141,7 @@ face_grid_build:
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				str d0, [@t1]
 			elseif_arch x86
@@ -64972,7 +65181,7 @@ face_grid_build:
 			elseif_arch x86
 				movsd xmm1, xmm0
 			end
-			addr_stack @t1, frame.e0
+			addr_stack @t1, frame.e1
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -64988,7 +65197,8 @@ face_grid_build:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			mem64[r_s4 + 112] = t0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5327
 			t0 = mem64[stack + frame.l32]
 			mem64[stack + frame.e0] = t0
@@ -65042,8 +65252,9 @@ face_grid_build:
 			a1 := t0
 			invoke arena_alloc_zero
 			t0 := r0
-			mem64[stack + frame.l38] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:5335
+			t0 := r_s2
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -65066,7 +65277,7 @@ face_grid_build:
 			end
 			// @loc csg_fast.hydro:5339
 			t0 := r_s1
-			r_s2 := t0
+			mem64[stack + frame.l40] = t0
 			// @loc csg_fast.hydro:5340
 			t0 := r_s0
 			mem64[stack + frame.l41] = t0
@@ -65080,23 +65291,37 @@ face_grid_build:
 			t0 += t1
 			mem64[stack + frame.l42] = t0
 			// @loc csg_fast.hydro:5342
-			t0 = mem64[stack + frame.l38]
+			t0 := r_s2
 			r_s0 := t0
 			// @loc csg_fast.hydro:5343
-			t0 := r_s2
-			mem64[r_s4] = t0
+			t0 = mem64[stack + frame.l0]
+			t1 := t0
+			t0 = mem64[stack + frame.l40]
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5344
+			t0 = mem64[stack + frame.l0]
+			t0 += 8
+			t1 := t0
 			t0 = mem64[stack + frame.l41]
-			mem64[r_s4 + 8] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5345
+			t0 = mem64[stack + frame.l0]
+			t0 += 16
+			t1 := t0
 			t0 = mem64[stack + frame.l42]
-			mem64[r_s4 + 16] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5346
+			t0 = mem64[stack + frame.l0]
+			t0 += 24
+			t1 := t0
 			t0 := r_s0
-			mem64[r_s4 + 24] = t0
+			mem64[t1] = t0
 			// @loc csg_fast.hydro:5347
+			t0 = mem64[stack + frame.l0]
+			t0 += 32
+			t1 := t0
 			t0 = 0
-			mem32[r_s4 + 32] = t0
+			mem32[t1] = t0
 			// @loc csg_fast.hydro:5349
 			t0 = mem64[stack + frame.l32]
 			t1 = mem64[stack + frame.l33]
@@ -65106,18 +65331,20 @@ face_grid_build:
 			// @loc csg_fast.hydro:5350
 			r_s1 = 0
 			// @loc csg_fast.hydro:5351
-			r_s3 = 0
+			t0 = 0
+			mem64[stack + frame.l18] = t0
 			// @loc csg_fast.hydro:5352
 			.L1028:
-			t0 = mem64[stack + frame.l4]
-			if r_s3 >=u t0 then
+			t0 = mem64[stack + frame.l18]
+			t1 = mem64[stack + frame.l4]
+			if t0 >=u t1 then
 				goto .L1029
 			end
 			// @loc csg_fast.hydro:5353
 			t0 = mem64[stack + frame.l2]
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 = mem64[stack + frame.l18]
 			t1 = 96
 			t0 *= t1
 			t1 = mem64[stack + frame.e0]
@@ -65315,7 +65542,9 @@ face_grid_build:
 			end
 			.L1031:
 			// @loc csg_fast.hydro:5358
-			r_s3:32 += 1
+			t0 = mem64[stack + frame.l18]
+			t0:32 += 1
+			mem64[stack + frame.l18] = t0
 			// @loc csg_fast.hydro:5359
 			goto .L1028
 			.L1030:
@@ -65337,27 +65566,49 @@ face_grid_build:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 48]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 96]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 96]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l53
 			if_arch aarch64
@@ -65375,7 +65626,8 @@ face_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l54] = t0
+			r_s2 := t0
+			t0 := r_s2
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -65401,24 +65653,19 @@ face_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L1032
 			end
-			t0 = mem64[stack + frame.l54]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l54] = t0
+			r_s2 -= 1
+			r_s2 = sext32(r_s2)
 			.L1032:
 			// @loc csg_fast.hydro:5363
-			t0 = mem64[stack + frame.l54]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l54] = t0
+			if r_s2 <s 0 then
+				r_s2 = 0
 			else
-				t0 = mem64[stack + frame.l54]
-				t1 = mem64[stack + frame.l32]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l32]
+				if r_s2 >=s t0 then
 					t0 = mem64[stack + frame.l32]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l54] = t0
+					r_s2 := t0
 				end
 			end
 			// @loc csg_fast.hydro:5364
@@ -65439,27 +65686,49 @@ face_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 48]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 48]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 96]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 96]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l55
 			if_arch aarch64
@@ -65477,7 +65746,8 @@ face_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l56] = t0
+			r_s0 := t0
+			t0 := r_s0
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -65503,24 +65773,19 @@ face_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L1033
 			end
-			t0 = mem64[stack + frame.l56]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l56] = t0
+			r_s0 -= 1
+			r_s0 = sext32(r_s0)
 			.L1033:
 			// @loc csg_fast.hydro:5366
-			t0 = mem64[stack + frame.l56]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l56] = t0
+			if r_s0 <s 0 then
+				r_s0 = 0
 			else
-				t0 = mem64[stack + frame.l56]
-				t1 = mem64[stack + frame.l32]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l32]
+				if r_s0 >=s t0 then
 					t0 = mem64[stack + frame.l32]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l56] = t0
+					r_s0 := t0
 				end
 			end
 			// @loc csg_fast.hydro:5367
@@ -65541,27 +65806,49 @@ face_grid_build:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 56]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 56]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 104]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 104]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l57
 			if_arch aarch64
@@ -65579,7 +65866,8 @@ face_grid_build:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l58] = t0
+			r_s3 := t0
+			t0 := r_s3
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -65605,24 +65893,19 @@ face_grid_build:
 				ucomisd xmm0, xmm1
 				jbe .L1034
 			end
-			t0 = mem64[stack + frame.l58]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l58] = t0
+			r_s3 -= 1
+			r_s3 = sext32(r_s3)
 			.L1034:
 			// @loc csg_fast.hydro:5369
-			t0 = mem64[stack + frame.l58]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l58] = t0
+			if r_s3 <s 0 then
+				r_s3 = 0
 			else
-				t0 = mem64[stack + frame.l58]
-				t1 = mem64[stack + frame.l33]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l33]
+				if r_s3 >=s t0 then
 					t0 = mem64[stack + frame.l33]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l58] = t0
+					r_s3 := t0
 				end
 			end
 			// @loc csg_fast.hydro:5370
@@ -65643,27 +65926,49 @@ face_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 56]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 56]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 104]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 104]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l59
 			if_arch aarch64
@@ -65745,27 +66050,49 @@ face_grid_build:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 64]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 64]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 112]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 112]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l61
 			if_arch aarch64
@@ -65847,27 +66174,49 @@ face_grid_build:
 			elseif_arch x86
 				addsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 64]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 64]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			if_arch aarch64
+				fmov d1, d0
+			elseif_arch x86
+				movsd xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov d0, d2
+			elseif_arch x86
+				movsd xmm0, xmm2
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 = mem64[r_s4 + 112]
 			if_arch aarch64
-				fmov d1, @t0
+				fmov d2, d0
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm2, xmm0
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0 + 112]
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
 			end
 			if_arch aarch64
-				fmul d0, d0, d1
+				fmul d0, d0, d2
 			elseif_arch x86
-				mulsd xmm0, xmm1
+				mulsd xmm0, xmm2
 			end
 			addr_stack @t1, frame.l63
 			if_arch aarch64
@@ -65932,17 +66281,15 @@ face_grid_build:
 				end
 			end
 			// @loc csg_fast.hydro:5379
-			t0 = mem64[stack + frame.l56]
-			t1 = mem64[stack + frame.l54]
-			t0 -= t1
+			t0 := r_s0
+			t0 -= r_s2
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
-			mem64[stack + frame.l65] = t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:5380
 			t0 = mem64[stack + frame.l60]
-			t1 = mem64[stack + frame.l58]
-			t0 -= t1
+			t0 -= r_s3
 			t0 = sext32(t0)
 			t0 += 1
 			t0 = sext32(t0)
@@ -65956,7 +66303,7 @@ face_grid_build:
 			t0 = sext32(t0)
 			mem64[stack + frame.l67] = t0
 			// @loc csg_fast.hydro:5382
-			t0 = mem64[stack + frame.l65]
+			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l66]
 			t1 := t0
@@ -66072,11 +66419,17 @@ face_grid_build:
 				t0 = mem64[stack + frame.l72]
 				mem64[stack + frame.l42] = t0
 				// @loc csg_fast.hydro:5401
+				t0 = mem64[stack + frame.l0]
+				t0 += 8
+				t1 := t0
 				t0 = mem64[stack + frame.l41]
-				mem64[r_s4 + 8] = t0
+				mem64[t1] = t0
 				// @loc csg_fast.hydro:5402
+				t0 = mem64[stack + frame.l0]
+				t0 += 16
+				t1 := t0
 				t0 = mem64[stack + frame.l42]
-				mem64[r_s4 + 16] = t0
+				mem64[t1] = t0
 			end
 			// @loc csg_fast.hydro:5404
 			t0 = mem64[stack + frame.l62]
@@ -66084,7 +66437,7 @@ face_grid_build:
 			t0 *= t1
 			t0 = sext32(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l58]
+			t0 := r_s3
 			t1 = mem64[stack + frame.l32]
 			t0 *= t1
 			t0 = sext32(t0)
@@ -66092,8 +66445,7 @@ face_grid_build:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = sext32(t0)
-			t1 = mem64[stack + frame.l54]
-			t0 += t1
+			t0 += r_s2
 			t0 = sext32(t0)
 			r_s0 := t0
 			// @loc csg_fast.hydro:5405
@@ -66107,60 +66459,51 @@ face_grid_build:
 				goto .L1041
 			end
 			// @loc csg_fast.hydro:5407
-			t0 = 0
-			mem64[stack + frame.l75] = t0
+			r_s3 = 0
 			// @loc csg_fast.hydro:5408
 			.L1042:
-			t0 = mem64[stack + frame.l75]
-			t1 = mem64[stack + frame.l66]
-			if t0 >=s t1 then
+			t0 = mem64[stack + frame.l66]
+			if r_s3 >=s t0 then
 				goto .L1043
 			end
 			// @loc csg_fast.hydro:5409
-			t0 = 0
-			mem64[stack + frame.l76] = t0
+			r_s2 = 0
 			// @loc csg_fast.hydro:5410
 			.L1044:
-			t0 = mem64[stack + frame.l76]
-			t1 = mem64[stack + frame.l65]
-			if t0 >=s t1 then
+			if r_s2 >=s r_s4 then
 				goto .L1045
 			end
 			// @loc csg_fast.hydro:5411
-			t0 := r_s3
+			t0 = mem64[stack + frame.l18]
 			t1 = mem64[stack + frame.l41]
 			mem32[t1 + r_s1 * 4] = t0
 			// @loc csg_fast.hydro:5412
-			t0 = mem32[r_s2 + r_s0 * 4]
+			t1 = mem64[stack + frame.l40]
+			t0 = mem32[t1 + r_s0 * 4]
 			t1 = mem64[stack + frame.l42]
 			mem32[t1 + r_s1 * 4] = t0
 			// @loc csg_fast.hydro:5413
 			t0 := r_s1
 			t0 += 1
-			t0:32 := t0:32
-			mem32[r_s2 + r_s0 * 4] = t0
+			t1 = mem64[stack + frame.l40]
+			mem32[t1 + r_s0 * 4] = t0
 			// @loc csg_fast.hydro:5414
 			r_s1 += 1
 			// @loc csg_fast.hydro:5415
 			r_s0 += 1
 			// @loc csg_fast.hydro:5416
-			t0 = mem64[stack + frame.l76]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l76] = t0
+			r_s2 += 1
+			r_s2 = sext32(r_s2)
 			goto .L1044
 			.L1045:
 			// @loc csg_fast.hydro:5418
 			t0 = mem64[stack + frame.l32]
-			t1 = mem64[stack + frame.l65]
-			t0 -= t1
+			t0 -= r_s4
 			t0 = sext32(t0)
 			r_s0 += t0
 			// @loc csg_fast.hydro:5419
-			t0 = mem64[stack + frame.l75]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l75] = t0
+			r_s3 += 1
+			r_s3 = sext32(r_s3)
 			goto .L1042
 			.L1043:
 			// @loc csg_fast.hydro:5421
@@ -66181,7 +66524,9 @@ face_grid_build:
 			goto .L1040
 			.L1041:
 			// @loc csg_fast.hydro:5424
-			r_s3:32 += 1
+			t0 = mem64[stack + frame.l18]
+			t0:32 += 1
+			mem64[stack + frame.l18] = t0
 			goto .L1028
 			.L1029:
 			// @loc csg_fast.hydro:5426
@@ -67950,9 +68295,8 @@ chain_loops_2d:
 			// @loc csg_fast.hydro:5568
 			t0 = mem64[stack + frame.l5]
 			t0 += 28
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s0:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s0
 			mem32[t1] = t0
 			// @loc csg_fast.hydro:5569
 			t0 = mem64[stack + frame.l5]
@@ -67977,9 +68321,8 @@ chain_loops_2d:
 			// @loc csg_fast.hydro:5572
 			t0 = mem64[stack + frame.l5]
 			t0 += 52
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s0:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s0
 			mem32[t1] = t0
 			// @loc csg_fast.hydro:5573
 			t0 = mem64[stack + frame.l5]
@@ -68007,7 +68350,6 @@ chain_loops_2d:
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l2]
 			t0 += 4
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc csg_fast.hydro:5579
@@ -70906,287 +71248,287 @@ pt_in_convex_face:
 // @hydro-local triangulate_loopset pidx_c u32 csg_fast.hydro 5905 1 4 0 4 6
 // @hydro-local triangulate_loopset pbb0 const*P3 csg_fast.hydro 5906 0 0 152 8 2
 // @hydro-local triangulate_loopset pcc0 const*P3 csg_fast.hydro 5907 0 0 160 8 2
-// @hydro-local triangulate_loopset trc0 i64 csg_fast.hydro 5909 0 0 168 8 2
-// @hydro-local triangulate_loopset pu const*f64 csg_fast.hydro 5919 0 0 176 8 2
-// @hydro-local triangulate_loopset pv const*f64 csg_fast.hydro 5920 0 0 184 8 2
-// @hydro-local triangulate_loopset nl u32 csg_fast.hydro 5922 0 0 192 4 2
+// @hydro-local triangulate_loopset trc0 i64 csg_fast.hydro 5909 1 3 0 8 6
+// @hydro-local triangulate_loopset pu const*f64 csg_fast.hydro 5919 0 0 168 8 2
+// @hydro-local triangulate_loopset pv const*f64 csg_fast.hydro 5920 0 0 176 8 2
+// @hydro-local triangulate_loopset nl u32 csg_fast.hydro 5922 0 0 184 4 2
 // @hydro-local triangulate_loopset fpids_p *u8 csg_fast.hydro 5923 1 0 0 8 6
-// @hydro-local triangulate_loopset fpids *u32 csg_fast.hydro 5925 0 0 200 8 2
+// @hydro-local triangulate_loopset fpids *u32 csg_fast.hydro 5925 0 0 192 8 2
 // @hydro-local triangulate_loopset foffs_p *u8 csg_fast.hydro 5926 1 0 0 8 6
-// @hydro-local triangulate_loopset foffs *u32 csg_fast.hydro 5928 0 0 208 8 2
+// @hydro-local triangulate_loopset foffs *u32 csg_fast.hydro 5928 0 0 200 8 2
 // @hydro-local triangulate_loopset fcnts_p *u8 csg_fast.hydro 5929 1 0 0 8 6
-// @hydro-local triangulate_loopset fcnts *u32 csg_fast.hydro 5931 0 0 216 8 2
+// @hydro-local triangulate_loopset fcnts *u32 csg_fast.hydro 5931 0 0 208 8 2
 // @hydro-local triangulate_loopset wpos u32 csg_fast.hydro 5932 1 4 0 4 6
-// @hydro-local triangulate_loopset fnloops u32 csg_fast.hydro 5933 0 0 224 4 2
+// @hydro-local triangulate_loopset fnloops u32 csg_fast.hydro 5933 0 0 216 4 2
 // @hydro-local triangulate_loopset li u32 csg_fast.hydro 5934 1 3 0 4 6
-// @hydro-local triangulate_loopset off u32 csg_fast.hydro 5936 0 0 232 4 2
+// @hydro-local triangulate_loopset off u32 csg_fast.hydro 5936 0 0 224 4 2
 // @hydro-local triangulate_loopset cnt u32 csg_fast.hydro 5937 1 1 0 4 6
-// @hydro-local triangulate_loopset base u32 csg_fast.hydro 5942 0 0 240 4 2
-// @hydro-local triangulate_loopset kept u32 csg_fast.hydro 5943 0 0 248 4 2
+// @hydro-local triangulate_loopset base u32 csg_fast.hydro 5942 0 0 232 4 2
+// @hydro-local triangulate_loopset kept u32 csg_fast.hydro 5943 0 0 240 4 2
 // @hydro-local triangulate_loopset j u32 csg_fast.hydro 5944 1 0 0 4 6
-// @hydro-local triangulate_loopset ip u32 csg_fast.hydro 5946 0 0 256 4 2
+// @hydro-local triangulate_loopset ip u32 csg_fast.hydro 5946 0 0 248 4 2
 // @hydro-local triangulate_loopset ic u32 csg_fast.hydro 5947 1 2 0 4 6
-// @hydro-local triangulate_loopset inx u32 csg_fast.hydro 5948 0 0 264 4 2
-// @hydro-local triangulate_loopset au f64 csg_fast.hydro 5949 0 0 272 8 2
-// @hydro-local triangulate_loopset av f64 csg_fast.hydro 5949 0 0 280 8 2
-// @hydro-local triangulate_loopset bu f64 csg_fast.hydro 5950 0 0 288 8 2
-// @hydro-local triangulate_loopset bv f64 csg_fast.hydro 5950 0 0 296 8 2
-// @hydro-local triangulate_loopset cu f64 csg_fast.hydro 5951 0 0 304 8 2
-// @hydro-local triangulate_loopset cv f64 csg_fast.hydro 5951 0 0 312 8 2
-// @hydro-local triangulate_loopset cr f64 csg_fast.hydro 5952 0 0 320 8 2
-// @hydro-local triangulate_loopset l1sq f64 csg_fast.hydro 5953 0 0 328 8 2
-// @hydro-local triangulate_loopset l2sq f64 csg_fast.hydro 5954 0 0 336 8 2
+// @hydro-local triangulate_loopset inx u32 csg_fast.hydro 5948 0 0 256 4 2
+// @hydro-local triangulate_loopset au f64 csg_fast.hydro 5949 0 0 264 8 2
+// @hydro-local triangulate_loopset av f64 csg_fast.hydro 5949 0 0 272 8 2
+// @hydro-local triangulate_loopset bu f64 csg_fast.hydro 5950 0 0 280 8 2
+// @hydro-local triangulate_loopset bv f64 csg_fast.hydro 5950 0 0 288 8 2
+// @hydro-local triangulate_loopset cu f64 csg_fast.hydro 5951 0 0 296 8 2
+// @hydro-local triangulate_loopset cv f64 csg_fast.hydro 5951 0 0 304 8 2
+// @hydro-local triangulate_loopset cr f64 csg_fast.hydro 5952 0 0 312 8 2
+// @hydro-local triangulate_loopset l1sq f64 csg_fast.hydro 5953 0 0 320 8 2
+// @hydro-local triangulate_loopset l2sq f64 csg_fast.hydro 5954 0 0 328 8 2
 // @hydro-local triangulate_loopset outers_p *u8 csg_fast.hydro 5973 1 0 0 8 6
-// @hydro-local triangulate_loopset outers *u32 csg_fast.hydro 5975 0 0 344 8 2
+// @hydro-local triangulate_loopset outers *u32 csg_fast.hydro 5975 0 0 336 8 2
 // @hydro-local triangulate_loopset holes_p *u8 csg_fast.hydro 5976 1 0 0 8 6
-// @hydro-local triangulate_loopset holes *u32 csg_fast.hydro 5978 0 0 352 8 2
-// @hydro-local triangulate_loopset nout u32 csg_fast.hydro 5979 0 0 360 4 2
-// @hydro-local triangulate_loopset nh u32 csg_fast.hydro 5980 0 0 368 4 2
-// @hydro-local triangulate_loopset l2 Loop2 csg_fast.hydro 5983 0 0 1728 32 2
-// @hydro-local triangulate_loopset ar f64 csg_fast.hydro 5988 0 0 376 8 2
+// @hydro-local triangulate_loopset holes *u32 csg_fast.hydro 5978 0 0 344 8 2
+// @hydro-local triangulate_loopset nout u32 csg_fast.hydro 5979 0 0 352 4 2
+// @hydro-local triangulate_loopset nh u32 csg_fast.hydro 5980 0 0 360 4 2
+// @hydro-local triangulate_loopset l2 Loop2 csg_fast.hydro 5983 0 0 1640 32 2
+// @hydro-local triangulate_loopset ar f64 csg_fast.hydro 5988 0 0 368 8 2
 // @hydro-local triangulate_loopset has_p *u8 csg_fast.hydro 6000 1 0 0 8 6
-// @hydro-local triangulate_loopset hassign *u32 csg_fast.hydro 6002 0 0 384 8 2
-// @hydro-local triangulate_loopset hi u32 csg_fast.hydro 6003 0 0 392 4 2
+// @hydro-local triangulate_loopset hassign *u32 csg_fast.hydro 6002 0 0 376 8 2
+// @hydro-local triangulate_loopset hi u32 csg_fast.hydro 6003 0 0 384 4 2
 // @hydro-local triangulate_loopset hid u32 csg_fast.hydro 6005 1 0 0 4 6
-// @hydro-local triangulate_loopset hloop Loop2 csg_fast.hydro 6006 0 0 1760 32 2
+// @hydro-local triangulate_loopset hloop Loop2 csg_fast.hydro 6006 0 0 1672 32 2
 // @hydro-local triangulate_loopset p0 u32 csg_fast.hydro 6011 1 0 0 4 6
-// @hydro-local triangulate_loopset hx f64 csg_fast.hydro 6012 0 0 400 8 2
-// @hydro-local triangulate_loopset hy f64 csg_fast.hydro 6013 0 0 408 8 2
+// @hydro-local triangulate_loopset hx f64 csg_fast.hydro 6012 0 0 392 8 2
+// @hydro-local triangulate_loopset hy f64 csg_fast.hydro 6013 0 0 400 8 2
 // @hydro-local triangulate_loopset best u32 csg_fast.hydro 6014 1 2 0 4 6
-// @hydro-local triangulate_loopset best_area f64 csg_fast.hydro 6015 0 0 416 8 2
+// @hydro-local triangulate_loopset best_area f64 csg_fast.hydro 6015 0 0 408 8 2
 // @hydro-local triangulate_loopset oi u32 csg_fast.hydro 6016 1 0 0 4 6
 // @hydro-local triangulate_loopset oid u32 csg_fast.hydro 6018 1 1 0 4 6
-// @hydro-local triangulate_loopset oloop Loop2 csg_fast.hydro 6019 0 0 1792 32 2
-// @hydro-local triangulate_loopset ar2 f64 csg_fast.hydro 6025 0 0 424 8 2
-// @hydro-local triangulate_loopset max_ring u32 csg_fast.hydro 6038 0 0 432 4 2
+// @hydro-local triangulate_loopset oloop Loop2 csg_fast.hydro 6019 0 0 1704 32 2
+// @hydro-local triangulate_loopset ar2 f64 csg_fast.hydro 6025 0 0 416 8 2
+// @hydro-local triangulate_loopset max_ring u32 csg_fast.hydro 6038 0 0 424 4 2
 // @hydro-local triangulate_loopset myholes_p *u8 csg_fast.hydro 6039 1 0 0 8 6
-// @hydro-local triangulate_loopset myholes *u32 csg_fast.hydro 6041 0 0 440 8 2
+// @hydro-local triangulate_loopset myholes *u32 csg_fast.hydro 6041 0 0 432 8 2
 // @hydro-local triangulate_loopset hmaxu_p *u8 csg_fast.hydro 6042 1 0 0 8 6
-// @hydro-local triangulate_loopset hmaxu *f64 csg_fast.hydro 6044 0 0 448 8 2
+// @hydro-local triangulate_loopset hmaxu *f64 csg_fast.hydro 6044 0 0 440 8 2
 // @hydro-local triangulate_loopset prev_i_p *u8 csg_fast.hydro 6045 1 0 0 8 6
-// @hydro-local triangulate_loopset prev_i *u32 csg_fast.hydro 6047 0 0 456 8 2
+// @hydro-local triangulate_loopset prev_i *u32 csg_fast.hydro 6047 0 0 448 8 2
 // @hydro-local triangulate_loopset next_i_p *u8 csg_fast.hydro 6048 1 0 0 8 6
-// @hydro-local triangulate_loopset next_i *u32 csg_fast.hydro 6050 0 0 464 8 2
+// @hydro-local triangulate_loopset next_i *u32 csg_fast.hydro 6050 0 0 456 8 2
 // @hydro-local triangulate_loopset reflex_p *u8 csg_fast.hydro 6051 1 0 0 8 6
-// @hydro-local triangulate_loopset reflex *u32 csg_fast.hydro 6053 0 0 472 8 2
+// @hydro-local triangulate_loopset reflex *u32 csg_fast.hydro 6053 0 0 464 8 2
 // @hydro-local triangulate_loopset alive_p *u8 csg_fast.hydro 6054 1 0 0 8 6
-// @hydro-local triangulate_loopset alive *u8 csg_fast.hydro 6056 0 0 480 8 2
+// @hydro-local triangulate_loopset alive *u8 csg_fast.hydro 6056 0 0 472 8 2
 // @hydro-local triangulate_loopset ruv_p *u8 csg_fast.hydro 6057 1 0 0 8 6
 // @hydro-local triangulate_loopset ru_base usize csg_fast.hydro 6059 1 0 0 8 6
 // @hydro-local triangulate_loopset ru *f64 csg_fast.hydro 6060 1 1 0 8 6
 // @hydro-local triangulate_loopset rv *f64 csg_fast.hydro 6061 1 2 0 8 6
 // @hydro-local triangulate_loopset gnext_p *u8 csg_fast.hydro 6062 1 0 0 8 6
-// @hydro-local triangulate_loopset gnext *u32 csg_fast.hydro 6064 0 0 488 8 2
+// @hydro-local triangulate_loopset gnext *u32 csg_fast.hydro 6064 0 0 480 8 2
 // @hydro-local triangulate_loopset ghead_p *u8 csg_fast.hydro 6065 1 0 0 8 6
-// @hydro-local triangulate_loopset ghead *u32 csg_fast.hydro 6067 0 0 496 8 2
+// @hydro-local triangulate_loopset ghead *u32 csg_fast.hydro 6067 0 0 488 8 2
 // @hydro-local triangulate_loopset hbb_p *u8 csg_fast.hydro 6070 1 0 0 8 6
 // @hydro-local triangulate_loopset hbb_base usize csg_fast.hydro 6072 1 0 0 8 6
 // @hydro-local triangulate_loopset hf8 usize csg_fast.hydro 6073 1 3 0 8 6
-// @hydro-local triangulate_loopset hbminx *f64 csg_fast.hydro 6074 0 0 504 8 2
-// @hydro-local triangulate_loopset hbmaxx *f64 csg_fast.hydro 6075 0 0 512 8 2
-// @hydro-local triangulate_loopset hbminy *f64 csg_fast.hydro 6076 0 0 520 8 2
-// @hydro-local triangulate_loopset hbmaxy *f64 csg_fast.hydro 6077 0 0 528 8 2
+// @hydro-local triangulate_loopset hbminx *f64 csg_fast.hydro 6074 0 0 496 8 2
+// @hydro-local triangulate_loopset hbmaxx *f64 csg_fast.hydro 6075 0 0 504 8 2
+// @hydro-local triangulate_loopset hbminy *f64 csg_fast.hydro 6076 0 0 512 8 2
+// @hydro-local triangulate_loopset hbmaxy *f64 csg_fast.hydro 6077 0 0 520 8 2
 // @hydro-local triangulate_loopset hbid u32 csg_fast.hydro 6080 1 4 0 4 6
-// @hydro-local triangulate_loopset hboff u32 csg_fast.hydro 6081 0 0 536 4 2
-// @hydro-local triangulate_loopset hbcnt u32 csg_fast.hydro 6082 0 0 544 4 2
-// @hydro-local triangulate_loopset bmnx f64 csg_fast.hydro 6083 0 0 552 8 2
-// @hydro-local triangulate_loopset bmxx f64 csg_fast.hydro 6083 0 0 560 8 2
-// @hydro-local triangulate_loopset bmny f64 csg_fast.hydro 6084 0 0 568 8 2
-// @hydro-local triangulate_loopset bmxy f64 csg_fast.hydro 6084 0 0 576 8 2
+// @hydro-local triangulate_loopset hboff u32 csg_fast.hydro 6081 0 0 528 4 2
+// @hydro-local triangulate_loopset hbcnt u32 csg_fast.hydro 6082 0 0 536 4 2
+// @hydro-local triangulate_loopset bmnx f64 csg_fast.hydro 6083 0 0 544 8 2
+// @hydro-local triangulate_loopset bmxx f64 csg_fast.hydro 6083 0 0 552 8 2
+// @hydro-local triangulate_loopset bmny f64 csg_fast.hydro 6084 0 0 560 8 2
+// @hydro-local triangulate_loopset bmxy f64 csg_fast.hydro 6084 0 0 568 8 2
 // @hydro-local triangulate_loopset bj u32 csg_fast.hydro 6085 1 0 0 4 6
 // @hydro-local triangulate_loopset bpid u32 csg_fast.hydro 6087 1 3 0 4 6
-// @hydro-local triangulate_loopset buu f64 csg_fast.hydro 6088 0 0 584 8 2
-// @hydro-local triangulate_loopset bvv f64 csg_fast.hydro 6089 0 0 592 8 2
-// @hydro-local triangulate_loopset ring GrowBuf csg_fast.hydro 6101 0 0 1824 32 2
-// @hydro-local triangulate_loopset ring2 GrowBuf csg_fast.hydro 6102 0 0 1856 32 2
-// @hydro-local triangulate_loopset oi2 u32 csg_fast.hydro 6106 0 0 600 4 2
-// @hydro-local triangulate_loopset lid u32 csg_fast.hydro 6108 0 0 608 4 2
-// @hydro-local triangulate_loopset nmy u32 csg_fast.hydro 6109 0 0 616 4 2
-// @hydro-local triangulate_loopset hid2 u32 csg_fast.hydro 6113 0 0 624 4 2
+// @hydro-local triangulate_loopset buu f64 csg_fast.hydro 6088 0 0 576 8 2
+// @hydro-local triangulate_loopset bvv f64 csg_fast.hydro 6089 0 0 584 8 2
+// @hydro-local triangulate_loopset ring GrowBuf csg_fast.hydro 6101 0 0 1736 32 2
+// @hydro-local triangulate_loopset ring2 GrowBuf csg_fast.hydro 6102 0 0 1768 32 2
+// @hydro-local triangulate_loopset oi2 u32 csg_fast.hydro 6106 0 0 592 4 2
+// @hydro-local triangulate_loopset lid u32 csg_fast.hydro 6108 0 0 600 4 2
+// @hydro-local triangulate_loopset nmy u32 csg_fast.hydro 6109 0 0 608 4 2
+// @hydro-local triangulate_loopset hid2 u32 csg_fast.hydro 6113 0 0 616 4 2
 // @hydro-local triangulate_loopset off3 u32 csg_fast.hydro 6114 1 4 0 4 6
-// @hydro-local triangulate_loopset cnt3 u32 csg_fast.hydro 6115 0 0 632 4 2
-// @hydro-local triangulate_loopset mx f64 csg_fast.hydro 6116 0 0 640 8 2
+// @hydro-local triangulate_loopset cnt3 u32 csg_fast.hydro 6115 0 0 624 4 2
+// @hydro-local triangulate_loopset mx f64 csg_fast.hydro 6116 0 0 632 8 2
 // @hydro-local triangulate_loopset jj u32 csg_fast.hydro 6117 1 0 0 4 6
 // @hydro-local triangulate_loopset pid3 u32 csg_fast.hydro 6119 1 3 0 4 6
-// @hydro-local triangulate_loopset uu f64 csg_fast.hydro 6120 0 0 648 8 2
+// @hydro-local triangulate_loopset uu f64 csg_fast.hydro 6120 0 0 640 8 2
 // @hydro-local triangulate_loopset sa u32 csg_fast.hydro 6130 1 3 0 4 6
 // @hydro-local triangulate_loopset sb u32 csg_fast.hydro 6132 1 0 0 4 6
 // @hydro-local triangulate_loopset th u32 csg_fast.hydro 6135 1 4 0 4 6
-// @hydro-local triangulate_loopset td f64 csg_fast.hydro 6138 0 0 656 8 2
-// @hydro-local triangulate_loopset ooff u32 csg_fast.hydro 6148 1 3 0 4 6
-// @hydro-local triangulate_loopset ocnt u32 csg_fast.hydro 6149 1 4 0 4 6
+// @hydro-local triangulate_loopset td f64 csg_fast.hydro 6138 0 0 648 8 2
+// @hydro-local triangulate_loopset ooff u32 csg_fast.hydro 6148 1 4 0 4 6
+// @hydro-local triangulate_loopset ocnt u32 csg_fast.hydro 6149 0 0 656 4 2
 // @hydro-local triangulate_loopset ri u32 csg_fast.hydro 6150 1 0 0 4 6
-// @hydro-local triangulate_loopset prc i64 csg_fast.hydro 6152 0 0 664 8 2
-// @hydro-local triangulate_loopset ring_len0 u32 csg_fast.hydro 6158 0 0 672 4 2
+// @hydro-local triangulate_loopset prc i64 csg_fast.hydro 6152 1 3 0 8 6
+// @hydro-local triangulate_loopset ring_len0 u32 csg_fast.hydro 6158 0 0 664 4 2
 // @hydro-local triangulate_loopset rp0 const*u32 csg_fast.hydro 6159 1 0 0 8 6
-// @hydro-local triangulate_loopset is_conv bool csg_fast.hydro 6160 0 0 680 1 2
+// @hydro-local triangulate_loopset is_conv bool csg_fast.hydro 6160 0 0 672 1 2
 // @hydro-local triangulate_loopset ci u32 csg_fast.hydro 6161 1 3 0 4 6
 // @hydro-local triangulate_loopset cip u32 csg_fast.hydro 6163 1 4 0 4 6
-// @hydro-local triangulate_loopset cinx u32 csg_fast.hydro 6165 0 0 688 4 2
+// @hydro-local triangulate_loopset cinx u32 csg_fast.hydro 6165 0 0 680 4 2
 // @hydro-local triangulate_loopset ip u32 csg_fast.hydro 6167 1 4 0 4 6
-// @hydro-local triangulate_loopset ic u32 csg_fast.hydro 6168 0 0 696 4 2
-// @hydro-local triangulate_loopset inx u32 csg_fast.hydro 6169 0 0 704 4 2
-// @hydro-local triangulate_loopset cr f64 csg_fast.hydro 6170 0 0 712 8 2
+// @hydro-local triangulate_loopset ic u32 csg_fast.hydro 6168 0 0 688 4 2
+// @hydro-local triangulate_loopset inx u32 csg_fast.hydro 6169 0 0 696 4 2
+// @hydro-local triangulate_loopset cr f64 csg_fast.hydro 6170 0 0 704 8 2
 // @hydro-local triangulate_loopset ft u32 csg_fast.hydro 6178 1 3 0 4 6
 // @hydro-local triangulate_loopset pid_a u32 csg_fast.hydro 6180 1 4 0 4 6
-// @hydro-local triangulate_loopset pid_b u32 csg_fast.hydro 6181 0 0 720 4 2
-// @hydro-local triangulate_loopset pid_c u32 csg_fast.hydro 6182 0 0 728 4 2
-// @hydro-local triangulate_loopset pa const*P3 csg_fast.hydro 6183 0 0 736 8 2
-// @hydro-local triangulate_loopset pb const*P3 csg_fast.hydro 6184 0 0 744 8 2
-// @hydro-local triangulate_loopset pc const*P3 csg_fast.hydro 6185 0 0 752 8 2
-// @hydro-local triangulate_loopset trc i64 csg_fast.hydro 6187 0 0 760 8 2
-// @hydro-local triangulate_loopset bh u32 csg_fast.hydro 6197 0 0 768 4 2
+// @hydro-local triangulate_loopset pid_b u32 csg_fast.hydro 6181 0 0 712 4 2
+// @hydro-local triangulate_loopset pid_c u32 csg_fast.hydro 6182 0 0 720 4 2
+// @hydro-local triangulate_loopset pa const*P3 csg_fast.hydro 6183 0 0 728 8 2
+// @hydro-local triangulate_loopset pb const*P3 csg_fast.hydro 6184 0 0 736 8 2
+// @hydro-local triangulate_loopset pc const*P3 csg_fast.hydro 6185 0 0 744 8 2
+// @hydro-local triangulate_loopset trc i64 csg_fast.hydro 6187 1 4 0 8 6
+// @hydro-local triangulate_loopset bh u32 csg_fast.hydro 6197 0 0 752 4 2
 // @hydro-local triangulate_loopset hidp u32 csg_fast.hydro 6199 1 0 0 4 6
-// @hydro-local triangulate_loopset hoff u32 csg_fast.hydro 6200 0 0 776 4 2
-// @hydro-local triangulate_loopset hm u32 csg_fast.hydro 6201 0 0 784 4 2
-// @hydro-local triangulate_loopset hv u32 csg_fast.hydro 6202 0 0 792 4 2
-// @hydro-local triangulate_loopset hmax f64 csg_fast.hydro 6203 0 0 800 8 2
+// @hydro-local triangulate_loopset hoff u32 csg_fast.hydro 6200 0 0 760 4 2
+// @hydro-local triangulate_loopset hm u32 csg_fast.hydro 6201 0 0 768 4 2
+// @hydro-local triangulate_loopset hv u32 csg_fast.hydro 6202 0 0 776 4 2
+// @hydro-local triangulate_loopset hmax f64 csg_fast.hydro 6203 0 0 784 8 2
 // @hydro-local triangulate_loopset hj u32 csg_fast.hydro 6204 1 0 0 4 6
 // @hydro-local triangulate_loopset hp_pid u32 csg_fast.hydro 6206 1 3 0 4 6
-// @hydro-local triangulate_loopset hu f64 csg_fast.hydro 6207 0 0 808 8 2
-// @hydro-local triangulate_loopset hp_pid2 u32 csg_fast.hydro 6214 0 0 816 4 2
-// @hydro-local triangulate_loopset hpu f64 csg_fast.hydro 6215 0 0 824 8 2
-// @hydro-local triangulate_loopset hpv f64 csg_fast.hydro 6216 0 0 832 8 2
-// @hydro-local triangulate_loopset ring_len u32 csg_fast.hydro 6217 0 0 840 4 2
-// @hydro-local triangulate_loopset rp const*u32 csg_fast.hydro 6218 0 0 848 8 2
+// @hydro-local triangulate_loopset hu f64 csg_fast.hydro 6207 0 0 792 8 2
+// @hydro-local triangulate_loopset hp_pid2 u32 csg_fast.hydro 6214 0 0 800 4 2
+// @hydro-local triangulate_loopset hpu f64 csg_fast.hydro 6215 0 0 808 8 2
+// @hydro-local triangulate_loopset hpv f64 csg_fast.hydro 6216 0 0 816 8 2
+// @hydro-local triangulate_loopset ring_len u32 csg_fast.hydro 6217 0 0 824 4 2
+// @hydro-local triangulate_loopset rp const*u32 csg_fast.hydro 6218 0 0 832 8 2
 // @hydro-local triangulate_loopset rf2 u32 csg_fast.hydro 6219 1 0 0 4 6
 // @hydro-local triangulate_loopset rpid u32 csg_fast.hydro 6221 1 3 0 4 6
-// @hydro-local triangulate_loopset pick u32 csg_fast.hydro 6229 0 0 856 4 2
-// @hydro-local triangulate_loopset best_d2 f64 csg_fast.hydro 6230 0 0 864 8 2
-// @hydro-local triangulate_loopset phase u32 csg_fast.hydro 6231 0 0 872 4 2
-// @hydro-local triangulate_loopset right_only bool csg_fast.hydro 6233 0 0 880 1 2
+// @hydro-local triangulate_loopset pick u32 csg_fast.hydro 6229 0 0 840 4 2
+// @hydro-local triangulate_loopset best_d2 f64 csg_fast.hydro 6230 0 0 848 8 2
+// @hydro-local triangulate_loopset phase u32 csg_fast.hydro 6231 0 0 856 4 2
+// @hydro-local triangulate_loopset right_only bool csg_fast.hydro 6233 0 0 864 1 2
 // @hydro-local triangulate_loopset jj2 u32 csg_fast.hydro 6234 1 0 0 4 6
-// @hydro-local triangulate_loopset qx f64 csg_fast.hydro 6236 0 0 888 8 2
-// @hydro-local triangulate_loopset qy f64 csg_fast.hydro 6236 0 0 896 8 2
-// @hydro-local triangulate_loopset bdx f64 csg_fast.hydro 6238 0 0 904 8 2
-// @hydro-local triangulate_loopset bdy f64 csg_fast.hydro 6239 0 0 912 8 2
-// @hydro-local triangulate_loopset bl2 f64 csg_fast.hydro 6240 0 0 920 8 2
+// @hydro-local triangulate_loopset qx f64 csg_fast.hydro 6236 0 0 872 8 2
+// @hydro-local triangulate_loopset qy f64 csg_fast.hydro 6236 0 0 880 8 2
+// @hydro-local triangulate_loopset bdx f64 csg_fast.hydro 6238 0 0 888 8 2
+// @hydro-local triangulate_loopset bdy f64 csg_fast.hydro 6239 0 0 896 8 2
+// @hydro-local triangulate_loopset bl2 f64 csg_fast.hydro 6240 0 0 904 8 2
 // @hydro-local triangulate_loopset jp2 u32 csg_fast.hydro 6242 1 3 0 4 6
 // @hydro-local triangulate_loopset jn2 u32 csg_fast.hydro 6244 1 4 0 4 6
-// @hydro-local triangulate_loopset pvx f64 csg_fast.hydro 6246 0 0 928 8 2
-// @hydro-local triangulate_loopset pvy f64 csg_fast.hydro 6246 0 0 936 8 2
-// @hydro-local triangulate_loopset nxx f64 csg_fast.hydro 6247 0 0 944 8 2
-// @hydro-local triangulate_loopset nxy f64 csg_fast.hydro 6247 0 0 952 8 2
+// @hydro-local triangulate_loopset pvx f64 csg_fast.hydro 6246 0 0 912 8 2
+// @hydro-local triangulate_loopset pvy f64 csg_fast.hydro 6246 0 0 920 8 2
+// @hydro-local triangulate_loopset nxx f64 csg_fast.hydro 6247 0 0 928 8 2
+// @hydro-local triangulate_loopset nxy f64 csg_fast.hydro 6247 0 0 936 8 2
 // @hydro-local triangulate_loopset convex_q bool csg_fast.hydro 6248 1 4 0 1 6
-// @hydro-local triangulate_loopset c1 f64 csg_fast.hydro 6249 0 0 960 8 2
-// @hydro-local triangulate_loopset c2 f64 csg_fast.hydro 6250 0 0 968 8 2
+// @hydro-local triangulate_loopset c1 f64 csg_fast.hydro 6249 0 0 944 8 2
+// @hydro-local triangulate_loopset c2 f64 csg_fast.hydro 6250 0 0 952 8 2
 // @hydro-local triangulate_loopset inside_cone bool csg_fast.hydro 6251 1 3 0 1 6
 // @hydro-local triangulate_loopset blocked bool csg_fast.hydro 6258 1 3 0 1 6
-// @hydro-local triangulate_loopset ctol f64 csg_fast.hydro 6259 0 0 976 8 2
-// @hydro-local triangulate_loopset bmin_x f64 csg_fast.hydro 6260 0 0 984 8 2
-// @hydro-local triangulate_loopset bmax_x f64 csg_fast.hydro 6261 0 0 992 8 2
-// @hydro-local triangulate_loopset bmin_y f64 csg_fast.hydro 6262 0 0 1000 8 2
-// @hydro-local triangulate_loopset bmax_y f64 csg_fast.hydro 6263 0 0 1008 8 2
+// @hydro-local triangulate_loopset ctol f64 csg_fast.hydro 6259 0 0 960 8 2
+// @hydro-local triangulate_loopset bmin_x f64 csg_fast.hydro 6260 0 0 968 8 2
+// @hydro-local triangulate_loopset bmax_x f64 csg_fast.hydro 6261 0 0 976 8 2
+// @hydro-local triangulate_loopset bmin_y f64 csg_fast.hydro 6262 0 0 984 8 2
+// @hydro-local triangulate_loopset bmax_y f64 csg_fast.hydro 6263 0 0 992 8 2
 // @hydro-local triangulate_loopset e u32 csg_fast.hydro 6264 1 4 0 4 6
-// @hydro-local triangulate_loopset en u32 csg_fast.hydro 6266 0 0 1016 4 2
-// @hydro-local triangulate_loopset eax f64 csg_fast.hydro 6268 0 0 1024 8 2
-// @hydro-local triangulate_loopset eay f64 csg_fast.hydro 6268 0 0 1032 8 2
-// @hydro-local triangulate_loopset ebx f64 csg_fast.hydro 6269 0 0 1040 8 2
-// @hydro-local triangulate_loopset eby f64 csg_fast.hydro 6269 0 0 1048 8 2
-// @hydro-local triangulate_loopset d1 f64 csg_fast.hydro 6271 0 0 1056 8 2
-// @hydro-local triangulate_loopset d2 f64 csg_fast.hydro 6272 0 0 1064 8 2
-// @hydro-local triangulate_loopset d3 f64 csg_fast.hydro 6273 0 0 1072 8 2
-// @hydro-local triangulate_loopset d4 f64 csg_fast.hydro 6274 0 0 1080 8 2
-// @hydro-local triangulate_loopset ea_pid u32 csg_fast.hydro 6278 0 0 1088 4 2
-// @hydro-local triangulate_loopset dt f64 csg_fast.hydro 6280 0 0 1096 8 2
-// @hydro-local triangulate_loopset rh u32 csg_fast.hydro 6290 0 0 1104 4 2
+// @hydro-local triangulate_loopset en u32 csg_fast.hydro 6266 0 0 1000 4 2
+// @hydro-local triangulate_loopset eax f64 csg_fast.hydro 6268 0 0 1008 8 2
+// @hydro-local triangulate_loopset eay f64 csg_fast.hydro 6268 0 0 1016 8 2
+// @hydro-local triangulate_loopset ebx f64 csg_fast.hydro 6269 0 0 1024 8 2
+// @hydro-local triangulate_loopset eby f64 csg_fast.hydro 6269 0 0 1032 8 2
+// @hydro-local triangulate_loopset d1 f64 csg_fast.hydro 6271 0 0 1040 8 2
+// @hydro-local triangulate_loopset d2 f64 csg_fast.hydro 6272 0 0 1048 8 2
+// @hydro-local triangulate_loopset d3 f64 csg_fast.hydro 6273 0 0 1056 8 2
+// @hydro-local triangulate_loopset d4 f64 csg_fast.hydro 6274 0 0 1064 8 2
+// @hydro-local triangulate_loopset ea_pid u32 csg_fast.hydro 6278 0 0 1072 4 2
+// @hydro-local triangulate_loopset dt f64 csg_fast.hydro 6280 0 0 1080 8 2
+// @hydro-local triangulate_loopset rh u32 csg_fast.hydro 6290 0 0 1088 4 2
 // @hydro-local triangulate_loopset hh u32 csg_fast.hydro 6292 1 4 0 4 6
-// @hydro-local triangulate_loopset hoff2 u32 csg_fast.hydro 6294 0 0 1112 4 2
-// @hydro-local triangulate_loopset hm2 u32 csg_fast.hydro 6295 0 0 1120 4 2
+// @hydro-local triangulate_loopset hoff2 u32 csg_fast.hydro 6294 0 0 1096 4 2
+// @hydro-local triangulate_loopset hm2 u32 csg_fast.hydro 6295 0 0 1104 4 2
 // @hydro-local triangulate_loopset e2 u32 csg_fast.hydro 6296 1 4 0 4 6
-// @hydro-local triangulate_loopset en2 u32 csg_fast.hydro 6298 0 0 1128 4 2
-// @hydro-local triangulate_loopset ea2 u32 csg_fast.hydro 6300 0 0 1136 4 2
-// @hydro-local triangulate_loopset eb2 u32 csg_fast.hydro 6301 0 0 1144 4 2
-// @hydro-local triangulate_loopset ea2x f64 csg_fast.hydro 6302 0 0 1152 8 2
-// @hydro-local triangulate_loopset ea2y f64 csg_fast.hydro 6302 0 0 1160 8 2
-// @hydro-local triangulate_loopset eb2x f64 csg_fast.hydro 6303 0 0 1168 8 2
-// @hydro-local triangulate_loopset eb2y f64 csg_fast.hydro 6303 0 0 1176 8 2
-// @hydro-local triangulate_loopset d1b f64 csg_fast.hydro 6305 0 0 1184 8 2
-// @hydro-local triangulate_loopset d2b f64 csg_fast.hydro 6306 0 0 1192 8 2
-// @hydro-local triangulate_loopset d3b f64 csg_fast.hydro 6307 0 0 1200 8 2
-// @hydro-local triangulate_loopset d4b f64 csg_fast.hydro 6308 0 0 1208 8 2
-// @hydro-local triangulate_loopset dt2 f64 csg_fast.hydro 6313 0 0 1216 8 2
+// @hydro-local triangulate_loopset en2 u32 csg_fast.hydro 6298 0 0 1112 4 2
+// @hydro-local triangulate_loopset ea2 u32 csg_fast.hydro 6300 0 0 1120 4 2
+// @hydro-local triangulate_loopset eb2 u32 csg_fast.hydro 6301 0 0 1128 4 2
+// @hydro-local triangulate_loopset ea2x f64 csg_fast.hydro 6302 0 0 1136 8 2
+// @hydro-local triangulate_loopset ea2y f64 csg_fast.hydro 6302 0 0 1144 8 2
+// @hydro-local triangulate_loopset eb2x f64 csg_fast.hydro 6303 0 0 1152 8 2
+// @hydro-local triangulate_loopset eb2y f64 csg_fast.hydro 6303 0 0 1160 8 2
+// @hydro-local triangulate_loopset d1b f64 csg_fast.hydro 6305 0 0 1168 8 2
+// @hydro-local triangulate_loopset d2b f64 csg_fast.hydro 6306 0 0 1176 8 2
+// @hydro-local triangulate_loopset d3b f64 csg_fast.hydro 6307 0 0 1184 8 2
+// @hydro-local triangulate_loopset d4b f64 csg_fast.hydro 6308 0 0 1192 8 2
+// @hydro-local triangulate_loopset dt2 f64 csg_fast.hydro 6313 0 0 1200 8 2
 // @hydro-local triangulate_loopset wi u32 csg_fast.hydro 6340 1 0 0 4 6
-// @hydro-local triangulate_loopset prc2 i64 csg_fast.hydro 6342 0 0 1224 8 2
+// @hydro-local triangulate_loopset prc2 i64 csg_fast.hydro 6342 1 3 0 8 6
 // @hydro-local triangulate_loopset ht2 u32 csg_fast.hydro 6346 1 4 0 4 6
 // @hydro-local triangulate_loopset hxi u32 csg_fast.hydro 6348 1 3 0 4 6
 // @hydro-local triangulate_loopset pid4 u32 csg_fast.hydro 6350 1 3 0 4 6
-// @hydro-local triangulate_loopset prc3 i64 csg_fast.hydro 6351 0 0 1232 8 2
-// @hydro-local triangulate_loopset prc4 i64 csg_fast.hydro 6357 0 0 1240 8 2
-// @hydro-local triangulate_loopset rlen u32 csg_fast.hydro 6367 1 4 0 4 6
-// @hydro-local triangulate_loopset rpf const*u32 csg_fast.hydro 6368 0 0 1248 8 2
-// @hydro-local triangulate_loopset rmin_u f64 csg_fast.hydro 6369 0 0 1256 8 2
-// @hydro-local triangulate_loopset rmax_u f64 csg_fast.hydro 6369 0 0 1264 8 2
-// @hydro-local triangulate_loopset rmin_v f64 csg_fast.hydro 6370 0 0 1272 8 2
-// @hydro-local triangulate_loopset rmax_v f64 csg_fast.hydro 6370 0 0 1280 8 2
+// @hydro-local triangulate_loopset prc3 i64 csg_fast.hydro 6351 1 3 0 8 6
+// @hydro-local triangulate_loopset prc4 i64 csg_fast.hydro 6357 1 3 0 8 6
+// @hydro-local triangulate_loopset rlen u32 csg_fast.hydro 6367 0 0 1208 4 2
+// @hydro-local triangulate_loopset rpf const*u32 csg_fast.hydro 6368 0 0 1216 8 2
+// @hydro-local triangulate_loopset rmin_u f64 csg_fast.hydro 6369 0 0 1224 8 2
+// @hydro-local triangulate_loopset rmax_u f64 csg_fast.hydro 6369 0 0 1232 8 2
+// @hydro-local triangulate_loopset rmin_v f64 csg_fast.hydro 6370 0 0 1240 8 2
+// @hydro-local triangulate_loopset rmax_v f64 csg_fast.hydro 6370 0 0 1248 8 2
 // @hydro-local triangulate_loopset ii3 u32 csg_fast.hydro 6371 1 0 0 4 6
 // @hydro-local triangulate_loopset rpid u32 csg_fast.hydro 6373 1 3 0 4 6
-// @hydro-local triangulate_loopset ruu f64 csg_fast.hydro 6374 0 0 1288 8 2
-// @hydro-local triangulate_loopset rvv f64 csg_fast.hydro 6375 0 0 1296 8 2
+// @hydro-local triangulate_loopset ruu f64 csg_fast.hydro 6374 0 0 1256 8 2
+// @hydro-local triangulate_loopset rvv f64 csg_fast.hydro 6375 0 0 1264 8 2
 // @hydro-local triangulate_loopset n_ref u32 csg_fast.hydro 6388 1 3 0 4 6
-// @hydro-local triangulate_loopset ia_r u32 csg_fast.hydro 6391 0 0 1304 4 2
-// @hydro-local triangulate_loopset ic_r u32 csg_fast.hydro 6392 0 0 1312 4 2
-// @hydro-local triangulate_loopset use_grid bool csg_fast.hydro 6401 0 0 1320 1 2
-// @hydro-local triangulate_loopset gdim i32 csg_fast.hydro 6402 0 0 1328 4 2
-// @hydro-local triangulate_loopset ginv_u f64 csg_fast.hydro 6403 0 0 1336 8 2
-// @hydro-local triangulate_loopset ginv_v f64 csg_fast.hydro 6403 0 0 1344 8 2
-// @hydro-local triangulate_loopset gdu f64 csg_fast.hydro 6405 0 0 1352 8 2
-// @hydro-local triangulate_loopset gdv f64 csg_fast.hydro 6406 0 0 1360 8 2
-// @hydro-local triangulate_loopset gr u32 csg_fast.hydro 6410 0 0 1368 4 2
-// @hydro-local triangulate_loopset rvx u32 csg_fast.hydro 6412 1 0 0 4 6
-// @hydro-local triangulate_loopset cxg i32 csg_fast.hydro 6413 0 0 1376 4 2
-// @hydro-local triangulate_loopset cyg i32 csg_fast.hydro 6415 0 0 1384 4 2
-// @hydro-local triangulate_loopset cidx usize csg_fast.hydro 6417 0 0 1392 8 2
-// @hydro-local triangulate_loopset idx_n u32 csg_fast.hydro 6424 0 0 1400 4 2
-// @hydro-local triangulate_loopset cur_v u32 csg_fast.hydro 6425 0 0 1408 4 2
-// @hydro-local triangulate_loopset no_prog u32 csg_fast.hydro 6426 0 0 1416 4 2
-// @hydro-local triangulate_loopset guard u32 csg_fast.hydro 6427 0 0 1424 4 2
-// @hydro-local triangulate_loopset ia u32 csg_fast.hydro 6431 0 0 1432 4 2
-// @hydro-local triangulate_loopset ib u32 csg_fast.hydro 6432 0 0 1440 4 2
-// @hydro-local triangulate_loopset ic u32 csg_fast.hydro 6433 0 0 1448 4 2
-// @hydro-local triangulate_loopset pida u32 csg_fast.hydro 6434 0 0 1456 4 2
-// @hydro-local triangulate_loopset pidb u32 csg_fast.hydro 6435 0 0 1464 4 2
-// @hydro-local triangulate_loopset pidc u32 csg_fast.hydro 6436 0 0 1472 4 2
-// @hydro-local triangulate_loopset au f64 csg_fast.hydro 6437 0 0 1480 8 2
-// @hydro-local triangulate_loopset av f64 csg_fast.hydro 6437 0 0 1488 8 2
-// @hydro-local triangulate_loopset bu f64 csg_fast.hydro 6438 0 0 1496 8 2
-// @hydro-local triangulate_loopset bv f64 csg_fast.hydro 6438 0 0 1504 8 2
-// @hydro-local triangulate_loopset cu f64 csg_fast.hydro 6439 0 0 1512 8 2
-// @hydro-local triangulate_loopset cv f64 csg_fast.hydro 6439 0 0 1520 8 2
-// @hydro-local triangulate_loopset clipped bool csg_fast.hydro 6440 0 0 1528 1 2
-// @hydro-local triangulate_loopset tmin_u f64 csg_fast.hydro 6442 0 0 1536 8 2
-// @hydro-local triangulate_loopset tmax_u f64 csg_fast.hydro 6442 0 0 1544 8 2
-// @hydro-local triangulate_loopset tmin_v f64 csg_fast.hydro 6445 0 0 1552 8 2
-// @hydro-local triangulate_loopset tmax_v f64 csg_fast.hydro 6445 0 0 1560 8 2
-// @hydro-local triangulate_loopset inside bool csg_fast.hydro 6448 0 0 1568 1 2
-// @hydro-local triangulate_loopset cx0 i32 csg_fast.hydro 6450 0 0 1576 4 2
-// @hydro-local triangulate_loopset cx1 i32 csg_fast.hydro 6452 0 0 1584 4 2
-// @hydro-local triangulate_loopset cy0 i32 csg_fast.hydro 6454 0 0 1592 4 2
-// @hydro-local triangulate_loopset cy1 i32 csg_fast.hydro 6456 0 0 1600 4 2
-// @hydro-local triangulate_loopset gy i32 csg_fast.hydro 6458 0 0 1608 4 2
-// @hydro-local triangulate_loopset gx i32 csg_fast.hydro 6460 0 0 1616 4 2
-// @hydro-local triangulate_loopset gcur u32 csg_fast.hydro 6462 1 4 0 4 6
+// @hydro-local triangulate_loopset ia_r u32 csg_fast.hydro 6391 1 4 0 4 6
+// @hydro-local triangulate_loopset ic_r u32 csg_fast.hydro 6392 0 0 1272 4 2
+// @hydro-local triangulate_loopset use_grid bool csg_fast.hydro 6401 0 0 1280 1 2
+// @hydro-local triangulate_loopset gdim i32 csg_fast.hydro 6402 1 0 0 4 6
+// @hydro-local triangulate_loopset ginv_u f64 csg_fast.hydro 6403 0 0 1288 8 2
+// @hydro-local triangulate_loopset ginv_v f64 csg_fast.hydro 6403 0 0 1296 8 2
+// @hydro-local triangulate_loopset gdu f64 csg_fast.hydro 6405 0 0 1304 8 2
+// @hydro-local triangulate_loopset gdv f64 csg_fast.hydro 6406 0 0 1312 8 2
+// @hydro-local triangulate_loopset gr u32 csg_fast.hydro 6410 0 0 1320 4 2
+// @hydro-local triangulate_loopset rvx u32 csg_fast.hydro 6412 0 0 1328 4 2
+// @hydro-local triangulate_loopset cxg i32 csg_fast.hydro 6413 1 0 0 4 6
+// @hydro-local triangulate_loopset cyg i32 csg_fast.hydro 6415 1 4 0 4 6
+// @hydro-local triangulate_loopset cidx usize csg_fast.hydro 6417 1 0 0 8 6
+// @hydro-local triangulate_loopset idx_n u32 csg_fast.hydro 6424 0 0 1336 4 2
+// @hydro-local triangulate_loopset cur_v u32 csg_fast.hydro 6425 0 0 1344 4 2
+// @hydro-local triangulate_loopset no_prog u32 csg_fast.hydro 6426 0 0 1352 4 2
+// @hydro-local triangulate_loopset guard u32 csg_fast.hydro 6427 0 0 1360 4 2
+// @hydro-local triangulate_loopset ia u32 csg_fast.hydro 6431 0 0 1368 4 2
+// @hydro-local triangulate_loopset ib u32 csg_fast.hydro 6432 0 0 1376 4 2
+// @hydro-local triangulate_loopset ic u32 csg_fast.hydro 6433 0 0 1384 4 2
+// @hydro-local triangulate_loopset pida u32 csg_fast.hydro 6434 0 0 1392 4 2
+// @hydro-local triangulate_loopset pidb u32 csg_fast.hydro 6435 0 0 1400 4 2
+// @hydro-local triangulate_loopset pidc u32 csg_fast.hydro 6436 0 0 1408 4 2
+// @hydro-local triangulate_loopset au f64 csg_fast.hydro 6437 0 0 1416 8 2
+// @hydro-local triangulate_loopset av f64 csg_fast.hydro 6437 0 0 1424 8 2
+// @hydro-local triangulate_loopset bu f64 csg_fast.hydro 6438 0 0 1432 8 2
+// @hydro-local triangulate_loopset bv f64 csg_fast.hydro 6438 0 0 1440 8 2
+// @hydro-local triangulate_loopset cu f64 csg_fast.hydro 6439 0 0 1448 8 2
+// @hydro-local triangulate_loopset cv f64 csg_fast.hydro 6439 0 0 1456 8 2
+// @hydro-local triangulate_loopset clipped bool csg_fast.hydro 6440 0 0 1464 1 2
+// @hydro-local triangulate_loopset tmin_u f64 csg_fast.hydro 6442 0 0 1472 8 2
+// @hydro-local triangulate_loopset tmax_u f64 csg_fast.hydro 6442 0 0 1480 8 2
+// @hydro-local triangulate_loopset tmin_v f64 csg_fast.hydro 6445 0 0 1488 8 2
+// @hydro-local triangulate_loopset tmax_v f64 csg_fast.hydro 6445 0 0 1496 8 2
+// @hydro-local triangulate_loopset inside bool csg_fast.hydro 6448 0 0 1504 1 2
+// @hydro-local triangulate_loopset cx0 i32 csg_fast.hydro 6450 0 0 1512 4 2
+// @hydro-local triangulate_loopset cx1 i32 csg_fast.hydro 6452 0 0 1520 4 2
+// @hydro-local triangulate_loopset cy0 i32 csg_fast.hydro 6454 1 0 0 4 6
+// @hydro-local triangulate_loopset cy1 i32 csg_fast.hydro 6456 0 0 1528 4 2
+// @hydro-local triangulate_loopset gy i32 csg_fast.hydro 6458 0 0 1536 4 2
+// @hydro-local triangulate_loopset gx i32 csg_fast.hydro 6460 1 4 0 4 6
+// @hydro-local triangulate_loopset gcur u32 csg_fast.hydro 6462 0 0 1544 4 2
 // @hydro-local triangulate_loopset rv2 u32 csg_fast.hydro 6464 1 0 0 4 6
-// @hydro-local triangulate_loopset qpid u32 csg_fast.hydro 6467 0 0 1624 4 2
-// @hydro-local triangulate_loopset qu f64 csg_fast.hydro 6469 0 0 1632 8 2
-// @hydro-local triangulate_loopset qv2 f64 csg_fast.hydro 6471 0 0 1640 8 2
+// @hydro-local triangulate_loopset qpid u32 csg_fast.hydro 6467 0 0 1552 4 2
+// @hydro-local triangulate_loopset qu f64 csg_fast.hydro 6469 0 0 1560 8 2
+// @hydro-local triangulate_loopset qv2 f64 csg_fast.hydro 6471 0 0 1568 8 2
 // @hydro-local triangulate_loopset ri u32 csg_fast.hydro 6487 1 0 0 4 6
 // @hydro-local triangulate_loopset rv2 u32 csg_fast.hydro 6489 1 4 0 4 6
-// @hydro-local triangulate_loopset qpid u32 csg_fast.hydro 6495 0 0 1648 4 2
-// @hydro-local triangulate_loopset qu f64 csg_fast.hydro 6497 0 0 1656 8 2
-// @hydro-local triangulate_loopset qv2 f64 csg_fast.hydro 6499 0 0 1664 8 2
+// @hydro-local triangulate_loopset qpid u32 csg_fast.hydro 6495 0 0 1576 4 2
+// @hydro-local triangulate_loopset qu f64 csg_fast.hydro 6497 0 0 1584 8 2
+// @hydro-local triangulate_loopset qv2 f64 csg_fast.hydro 6499 0 0 1592 8 2
 // @hydro-local triangulate_loopset pa2 const*P3 csg_fast.hydro 6512 1 0 0 8 6
 // @hydro-local triangulate_loopset pb2 const*P3 csg_fast.hydro 6513 1 4 0 8 6
-// @hydro-local triangulate_loopset pc2 const*P3 csg_fast.hydro 6514 0 0 1672 8 2
-// @hydro-local triangulate_loopset trc2 i64 csg_fast.hydro 6516 0 0 1680 8 2
+// @hydro-local triangulate_loopset pc2 const*P3 csg_fast.hydro 6514 0 0 1600 8 2
+// @hydro-local triangulate_loopset trc2 i64 csg_fast.hydro 6516 1 0 0 8 6
 // @hydro-local triangulate_loopset pida3 u32 csg_fast.hydro 6535 1 0 0 4 6
 // @hydro-local triangulate_loopset pidb3 u32 csg_fast.hydro 6536 1 3 0 4 6
 // @hydro-local triangulate_loopset pidc3 u32 csg_fast.hydro 6537 1 4 0 4 6
-// @hydro-local triangulate_loopset ar3 f64 csg_fast.hydro 6538 0 0 1688 8 2
-// @hydro-local triangulate_loopset pa3 const*P3 csg_fast.hydro 6540 0 0 1696 8 2
-// @hydro-local triangulate_loopset pb3 const*P3 csg_fast.hydro 6541 0 0 1704 8 2
-// @hydro-local triangulate_loopset pc3 const*P3 csg_fast.hydro 6542 0 0 1712 8 2
-// @hydro-local triangulate_loopset trc3 i64 csg_fast.hydro 6544 0 0 1720 8 2
+// @hydro-local triangulate_loopset ar3 f64 csg_fast.hydro 6538 0 0 1608 8 2
+// @hydro-local triangulate_loopset pa3 const*P3 csg_fast.hydro 6540 0 0 1616 8 2
+// @hydro-local triangulate_loopset pb3 const*P3 csg_fast.hydro 6541 0 0 1624 8 2
+// @hydro-local triangulate_loopset pc3 const*P3 csg_fast.hydro 6542 0 0 1632 8 2
+// @hydro-local triangulate_loopset trc3 i64 csg_fast.hydro 6544 1 0 0 8 6
 // @loc csg_fast.hydro:5864
 align 4
 triangulate_loopset:
@@ -71195,7 +71537,7 @@ triangulate_loopset:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l0: u64, l1: u64, l2: u64, l6: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l18: u64, l19: u64, l20: u64, l21: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l34: u64, l36: u64, l38: u64, l40: u64, l42: u64, l43: u64, l45: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l58: u64, l60: u64, l61: u64, l62: u64, l64: u64, l66: u64, l67: u64, l71: u64, l72: u64, l74: u64, l78: u64, l79: u64, l81: u64, l83: u64, l85: u64, l87: u64, l89: u64, l91: u64, l97: u64, l99: u64, l103: u64, l104: u64, l105: u64, l106: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l116: u64, l117: u64, l120: u64, l121: u64, l122: u64, l123: u64, l125: u64, l126: u64, l129: u64, l133: u64, l137: u64, l138: u64, l140: u64, l143: u64, l145: u64, l146: u64, l147: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l158: u64, l159: u64, l160: u64, l161: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l172: u64, l173: u64, l174: u64, l175: u64, l177: u64, l178: u64, l179: u64, l180: u64, l181: u64, l184: u64, l185: u64, l186: u64, l187: u64, l189: u64, l190: u64, l193: u64, l194: u64, l195: u64, l196: u64, l197: u64, l199: u64, l200: u64, l201: u64, l202: u64, l203: u64, l204: u64, l205: u64, l206: u64, l207: u64, l208: u64, l209: u64, l210: u64, l212: u64, l213: u64, l215: u64, l216: u64, l217: u64, l218: u64, l219: u64, l220: u64, l221: u64, l222: u64, l223: u64, l224: u64, l225: u64, l226: u64, l228: u64, l232: u64, l233: u64, l235: u64, l236: u64, l237: u64, l238: u64, l239: u64, l242: u64, l243: u64, l245: u64, l246: u64, l247: u64, l248: u64, l249: u64, l250: u64, l251: u64, l252: u64, l253: u64, l255: u64, l256: u64, l257: u64, l258: u64, l259: u64, l260: u64, l261: u64, l262: u64, l263: u64, l264: u64, l265: u64, l266: u64, l267: u64, l268: u64, l269: u64, l270: u64, l271: u64, l272: u64, l273: u64, l274: u64, l275: u64, l276: u64, l277: u64, l278: u64, l279: u64, l280: u64, l281: u64, l282: u64, l283: u64, l284: u64, l285: u64, l288: u64, l289: u64, l290: u64, l293: u64, l294: u64, l295: u64, l298: u64, l299: u64, l303: u64, l304: u64, l305: u64, l306: u64, l307: u64, l63: u8[32], l69: u8[32], l77: u8[32], l118: u8[32], l119: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l0: u64, l1: u64, l2: u64, l6: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l18: u64, l19: u64, l20: u64, l21: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l32: u64, l34: u64, l36: u64, l38: u64, l40: u64, l42: u64, l43: u64, l45: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l58: u64, l60: u64, l61: u64, l62: u64, l64: u64, l66: u64, l67: u64, l71: u64, l72: u64, l74: u64, l78: u64, l79: u64, l81: u64, l83: u64, l85: u64, l87: u64, l89: u64, l91: u64, l97: u64, l99: u64, l103: u64, l104: u64, l105: u64, l106: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l116: u64, l117: u64, l120: u64, l121: u64, l122: u64, l123: u64, l125: u64, l126: u64, l129: u64, l133: u64, l135: u64, l138: u64, l140: u64, l143: u64, l145: u64, l146: u64, l147: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l156: u64, l158: u64, l159: u64, l160: u64, l161: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l172: u64, l173: u64, l174: u64, l175: u64, l177: u64, l178: u64, l179: u64, l180: u64, l181: u64, l184: u64, l185: u64, l186: u64, l187: u64, l189: u64, l190: u64, l193: u64, l194: u64, l195: u64, l196: u64, l197: u64, l199: u64, l200: u64, l201: u64, l202: u64, l203: u64, l204: u64, l205: u64, l206: u64, l207: u64, l208: u64, l209: u64, l210: u64, l212: u64, l213: u64, l215: u64, l216: u64, l217: u64, l218: u64, l219: u64, l220: u64, l221: u64, l222: u64, l223: u64, l224: u64, l225: u64, l226: u64, l234: u64, l235: u64, l236: u64, l237: u64, l238: u64, l239: u64, l242: u64, l243: u64, l246: u64, l247: u64, l249: u64, l250: u64, l251: u64, l252: u64, l253: u64, l254: u64, l258: u64, l259: u64, l260: u64, l261: u64, l262: u64, l263: u64, l264: u64, l265: u64, l266: u64, l267: u64, l268: u64, l269: u64, l270: u64, l271: u64, l272: u64, l273: u64, l274: u64, l275: u64, l276: u64, l277: u64, l278: u64, l279: u64, l280: u64, l281: u64, l283: u64, l284: u64, l286: u64, l288: u64, l289: u64, l290: u64, l293: u64, l294: u64, l295: u64, l298: u64, l303: u64, l304: u64, l305: u64, l306: u64, l63: u8[32], l69: u8[32], l77: u8[32], l118: u8[32], l119: u8[32]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -71820,11 +72162,10 @@ triangulate_loopset:
 							mem32[t1] = t0
 							t0 = 0
 							.L1161:
-							mem64[stack + frame.l27] = t0
+							r_s3 := t0
 							// @loc csg_fast.hydro:5910
-							if t0 ~= 0 then
-								t0 = mem64[stack + frame.l27]
-								r0 := t0
+							if r_s3 ~= 0 then
+								r0 := r_s3
 								goto .L1150
 							end
 						end
@@ -73799,24 +74140,25 @@ triangulate_loopset:
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l34]
 			t0 = mem32[t1 + t0 * 4]
-			r_s3 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:6149
 			t0 = mem64[stack + frame.l121]
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.l36]
 			t0 = mem32[t1 + t0 * 4]
-			r_s4 := t0
+			mem64[stack + frame.l135] = t0
 			// @loc csg_fast.hydro:6150
 			r_s0 = 0
 			// @loc csg_fast.hydro:6151
 			.L1197:
-			if r_s0 >=u r_s4 then
+			t0 = mem64[stack + frame.l135]
+			if r_s0 >=u t0 then
 				goto .L1198
 			end
 			// @loc csg_fast.hydro:6152
 			addr_stack @t0, frame.l118
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s4
 			t0:32 += r_s0:32
 			t1 = mem64[stack + frame.l32]
 			t0 = mem32[t1 + t0 * 4]
@@ -73839,11 +74181,10 @@ triangulate_loopset:
 			mem32[t1] = t0
 			t0 = 0
 			.L1199:
-			mem64[stack + frame.l137] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:6153
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l137]
-				r0 := t0
+			if r_s3 ~= 0 then
+				r0 := r_s3
 				goto .L1150
 			end
 			// @loc csg_fast.hydro:6154
@@ -74187,11 +74528,10 @@ triangulate_loopset:
 						mem32[t1] = t0
 						t0 = 0
 						.L1205:
-						mem64[stack + frame.l155] = t0
+						r_s4 := t0
 						// @loc csg_fast.hydro:6188
-						if t0 ~= 0 then
-							t0 = mem64[stack + frame.l155]
-							r0 := t0
+						if r_s4 ~= 0 then
+							r0 := r_s4
 							goto .L1150
 						end
 					end
@@ -77701,11 +78041,10 @@ triangulate_loopset:
 			a1 := t0
 			invoke gb_push_u32
 			t0 := r0
-			mem64[stack + frame.l228] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:6343
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l228]
-				r0 := t0
+			if r_s3 ~= 0 then
+				r0 := r_s3
 				goto .L1150
 			end
 			// @loc csg_fast.hydro:6344
@@ -77742,11 +78081,10 @@ triangulate_loopset:
 			a1 := r_s3
 			invoke gb_push_u32
 			t0 := r0
-			mem64[stack + frame.l232] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:6352
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l232]
-				r0 := t0
+			if r_s3 ~= 0 then
+				r0 := r_s3
 				goto .L1150
 			end
 			// @loc csg_fast.hydro:6353
@@ -77769,11 +78107,10 @@ triangulate_loopset:
 			a1 := t0
 			invoke gb_push_u32
 			t0 := r0
-			mem64[stack + frame.l233] = t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:6358
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l233]
-				r0 := t0
+			if r_s3 ~= 0 then
+				r0 := r_s3
 				goto .L1150
 			end
 			// @loc csg_fast.hydro:6359
@@ -77803,7 +78140,7 @@ triangulate_loopset:
 			t0 = mem64[t0 + 8]
 			t0 >>= 2
 			t0:32 := t0:32
-			r_s4 := t0
+			mem64[stack + frame.l234] = t0
 			// @loc csg_fast.hydro:6368
 			addr_stack @t0, frame.l118
 			t0 = mem64[t0]
@@ -77876,7 +78213,8 @@ triangulate_loopset:
 			r_s0 = 0
 			// @loc csg_fast.hydro:6372
 			.L1279:
-			if r_s0 >=u r_s4 then
+			t0 = mem64[stack + frame.l234]
+			if r_s0 >=u t0 then
 				goto .L1280
 			end
 			// @loc csg_fast.hydro:6373
@@ -78072,7 +78410,7 @@ triangulate_loopset:
 				t1 = mem64[stack + frame.l85]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s4
+				t0 = mem64[stack + frame.l234]
 				t0:32 -= 1
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
@@ -78085,7 +78423,8 @@ triangulate_loopset:
 			// @loc csg_fast.hydro:6383
 			t0 := r_s0
 			t0:32 += 1
-			if t0 == r_s4 then
+			t1 = mem64[stack + frame.l234]
+			if t0 == t1 then
 				t0 = 0
 				t1 = mem64[stack + frame.l87]
 				mem32[t1 + r_s0 * 4] = t0
@@ -78109,25 +78448,22 @@ triangulate_loopset:
 			r_s0 = 0
 			// @loc csg_fast.hydro:6390
 			.L1285:
-			if r_s0 >=u r_s4 then
+			t0 = mem64[stack + frame.l234]
+			if r_s0 >=u t0 then
 				goto .L1286
 			end
 			// @loc csg_fast.hydro:6391
 			t1 = mem64[stack + frame.l85]
 			t0 = mem32[t1 + r_s0 * 4]
-			mem64[stack + frame.l245] = t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:6392
 			t1 = mem64[stack + frame.l87]
 			t0 = mem32[t1 + r_s0 * 4]
 			mem64[stack + frame.l246] = t0
 			// @loc csg_fast.hydro:6393
-			t0 = mem64[stack + frame.l245]
-			t0:32 := t0:32
-			t0 = mem64[r_s1 + t0 * 8]
+			t0 = mem64[r_s1 + r_s4 * 8]
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l245]
-			t0:32 := t0:32
-			t0 = mem64[r_s2 + t0 * 8]
+			t0 = mem64[r_s2 + r_s4 * 8]
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[r_s1 + r_s0 * 8]
 			mem64[stack + frame.e2] = t0
@@ -78273,7 +78609,7 @@ triangulate_loopset:
 			goto .L1285
 			.L1286:
 			// @loc csg_fast.hydro:6401
-			t0 := r_s4
+			t0 = mem64[stack + frame.l234]
 			t1 = 40
 			if_arch aarch64
 				cmp @t0, @t1
@@ -78299,8 +78635,7 @@ triangulate_loopset:
 			.L1288:
 			mem64[stack + frame.l247] = t0
 			// @loc csg_fast.hydro:6402
-			t0 = 16
-			mem64[stack + frame.l248] = t0
+			r_s0 = 16
 			// @loc csg_fast.hydro:6403
 			if_arch aarch64
 				fmov d0, xzr
@@ -78483,12 +78818,13 @@ triangulate_loopset:
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l89]
 				t0 = mem32[t1 + t0 * 4]
-				r_s0 := t0
+				mem64[stack + frame.l254] = t0
 				// @loc csg_fast.hydro:6413
+				t0:32 := t0:32
 				if_arch aarch64
-					ldr d0, [@r_s1, @r_s0, lsl #3]
+					ldr d0, [@r_s1, @t0, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@r_s1 + @r_s0 * 8]
+					movsd xmm0, [@r_s1 + @t0 * 8]
 				end
 				addr_stack @t1, frame.l236
 				if_arch aarch64
@@ -78525,23 +78861,22 @@ triangulate_loopset:
 					cvttsd2si @t0, xmm0
 				end
 				t0 = sext32(t0)
-				mem64[stack + frame.l255] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:6414
-				if t0 <s 0 then
-					t0 = 0
-					mem64[stack + frame.l255] = t0
+				if r_s0 <s 0 then
+					r_s0 = 0
 				else
-					t0 = mem64[stack + frame.l255]
-					if t0 >=s 16 then
-						t0 = 15
-						mem64[stack + frame.l255] = t0
+					if r_s0 >=s 16 then
+						r_s0 = 15
 					end
 				end
 				// @loc csg_fast.hydro:6415
+				t0 = mem64[stack + frame.l254]
+				t0:32 := t0:32
 				if_arch aarch64
-					ldr d0, [@r_s2, @r_s0, lsl #3]
+					ldr d0, [@r_s2, @t0, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@r_s2 + @r_s0 * 8]
+					movsd xmm0, [@r_s2 + @t0 * 8]
 				end
 				addr_stack @t1, frame.l238
 				if_arch aarch64
@@ -78578,41 +78913,37 @@ triangulate_loopset:
 					cvttsd2si @t0, xmm0
 				end
 				t0 = sext32(t0)
-				mem64[stack + frame.l256] = t0
+				r_s4 := t0
 				// @loc csg_fast.hydro:6416
-				if t0 <s 0 then
-					t0 = 0
-					mem64[stack + frame.l256] = t0
+				if r_s4 <s 0 then
+					r_s4 = 0
 				else
-					t0 = mem64[stack + frame.l256]
-					if t0 >=s 16 then
-						t0 = 15
-						mem64[stack + frame.l256] = t0
+					if r_s4 >=s 16 then
+						r_s4 = 15
 					end
 				end
 				// @loc csg_fast.hydro:6417
-				t0 = mem64[stack + frame.l256]
+				t0 := r_s4
 				t0 <<= 4
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l255]
-				t0 += t1
+				t0 += r_s0
 				t0 = sext32(t0)
-				mem64[stack + frame.l257] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:6418
-				t1 = mem64[stack + frame.l99]
-				t0 = mem32[t1 + t0 * 4]
-				t1 = mem64[stack + frame.l97]
-				mem32[t1 + r_s0 * 4] = t0
-				// @loc csg_fast.hydro:6419
-				t0 = mem64[stack + frame.l257]
+				t0 = mem64[stack + frame.l254]
 				t0 <<= 2
-				t1 = mem64[stack + frame.l99]
+				t1 = mem64[stack + frame.l97]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s0
-				t0:32 += 1
+				t1 = mem64[stack + frame.l99]
+				t0 = mem32[t1 + r_s0 * 4]
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
+				// @loc csg_fast.hydro:6419
+				t0 = mem64[stack + frame.l254]
+				t0:32 += 1
+				t1 = mem64[stack + frame.l99]
+				mem32[t1 + r_s0 * 4] = t0
 				// @loc csg_fast.hydro:6420
 				t0 = mem64[stack + frame.l253]
 				t0:32 += 1
@@ -78621,7 +78952,7 @@ triangulate_loopset:
 				.L1292:
 			end
 			// @loc csg_fast.hydro:6424
-			t0 := r_s4
+			t0 = mem64[stack + frame.l234]
 			mem64[stack + frame.l258] = t0
 			// @loc csg_fast.hydro:6425
 			t0 = 0
@@ -79360,16 +79691,13 @@ triangulate_loopset:
 					cvttsd2si @t0, xmm0
 				end
 				t0 = sext32(t0)
-				mem64[stack + frame.l282] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:6455
-				if t0 <s 0 then
-					t0 = 0
-					mem64[stack + frame.l282] = t0
+				if r_s0 <s 0 then
+					r_s0 = 0
 				else
-					t0 = mem64[stack + frame.l282]
-					if t0 >=s 16 then
-						t0 = 15
-						mem64[stack + frame.l282] = t0
+					if r_s0 >=s 16 then
+						r_s0 = 15
 					end
 				end
 				// @loc csg_fast.hydro:6456
@@ -79427,7 +79755,7 @@ triangulate_loopset:
 					end
 				end
 				// @loc csg_fast.hydro:6458
-				t0 = mem64[stack + frame.l282]
+				t0 := r_s0
 				mem64[stack + frame.l284] = t0
 				// @loc csg_fast.hydro:6459
 				.L1308:
@@ -79441,13 +79769,11 @@ triangulate_loopset:
 					goto .L1309
 				end
 				// @loc csg_fast.hydro:6460
-				t0 = mem64[stack + frame.l280]
-				mem64[stack + frame.l285] = t0
+				r_s4 = mem64[stack + frame.l280]
 				// @loc csg_fast.hydro:6461
 				.L1310:
-				t0 = mem64[stack + frame.l285]
-				t1 = mem64[stack + frame.l281]
-				if t0 >s t1 then
+				t0 = mem64[stack + frame.l281]
+				if r_s4 >s t0 then
 					goto .L1311
 				end
 				t0 = mem64[stack + frame.l279]
@@ -79458,25 +79784,25 @@ triangulate_loopset:
 				t0 = mem64[stack + frame.l284]
 				t0 <<= 4
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l285]
-				t0 += t1
+				t0 += r_s4
 				t0 = sext32(t0)
 				t1 = mem64[stack + frame.l99]
 				t0 = mem32[t1 + t0 * 4]
-				r_s4 := t0
+				mem64[stack + frame.l286] = t0
 				// @loc csg_fast.hydro:6463
 				.L1312:
-				if r_s4 == 0 then
+				t0 = mem64[stack + frame.l286]
+				if t0 == 0 then
 					goto .L1313
 				end
 				// @loc csg_fast.hydro:6464
-				t0 := r_s4
+				t0 = mem64[stack + frame.l286]
 				t0:32 -= 1
 				r_s0 := t0
 				// @loc csg_fast.hydro:6465
 				t1 = mem64[stack + frame.l97]
 				t0 = mem32[t1 + r_s0 * 4]
-				r_s4 := t0
+				mem64[stack + frame.l286] = t0
 				// @loc csg_fast.hydro:6466
 				t1 = mem64[stack + frame.l91]
 				t0 = mem8[t1 + r_s0]
@@ -79976,10 +80302,8 @@ triangulate_loopset:
 				goto .L1312
 				.L1313:
 				// @loc csg_fast.hydro:6482
-				t0 = mem64[stack + frame.l285]
-				t0 += 1
-				t0 = sext32(t0)
-				mem64[stack + frame.l285] = t0
+				r_s4 += 1
+				r_s4 = sext32(r_s4)
 				goto .L1310
 				.L1311:
 				// @loc csg_fast.hydro:6484
@@ -80560,11 +80884,10 @@ triangulate_loopset:
 				a3 = mem64[stack + frame.l267]
 				invoke tri_idx_push
 				t0 := r0
-				mem64[stack + frame.l299] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:6517
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l299]
-					r0 := t0
+				if r_s0 ~= 0 then
+					r0 := r_s0
 					goto .L1150
 				end
 			end
@@ -80655,129 +80978,40 @@ triangulate_loopset:
 				// @loc csg_fast.hydro:6538
 				t1 = mem64[stack + frame.l28]
 				t0 = mem64[t1 + r_s0 * 8]
-				mem64[stack + frame.e0] = t0
+				a0 := t0
 				t1 = mem64[stack + frame.l29]
 				t0 = mem64[t1 + r_s0 * 8]
-				mem64[stack + frame.e1] = t0
+				a1 := t0
 				t1 = mem64[stack + frame.l28]
 				t0 = mem64[t1 + r_s3 * 8]
-				mem64[stack + frame.e2] = t0
+				a2 := t0
 				t1 = mem64[stack + frame.l29]
 				t0 = mem64[t1 + r_s3 * 8]
-				mem64[stack + frame.e3] = t0
+				a3 := t0
 				t1 = mem64[stack + frame.l28]
 				t0 = mem64[t1 + r_s4 * 8]
-				mem64[stack + frame.e4] = t0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
 				t1 = mem64[stack + frame.l29]
 				t0 = mem64[t1 + r_s4 * 8]
-				mem64[stack + frame.e5] = t0
-				addr_stack @t1, frame.e2
-				if_arch aarch64
-					ldr d0, [@t1]
-				elseif_arch x86
-					movsd xmm0, [@t1]
+				if_abi win64_x64
+					mov [rsp + 40], @t0
+				elseif_arch x86_64
+					mov r9, @t0
+				elseif_arch aarch64
+					mov x5, @t0
 				end
-				addr_stack @t1, frame.e0
+				invoke cross2_xy
+				t0 := r0
 				if_arch aarch64
-					ldr d1, [@t1]
+					fmov d0, @t0
 				elseif_arch x86
-					movsd xmm1, [@t1]
-				end
-				if_arch aarch64
-					fsub d0, d0, d1
-				elseif_arch x86
-					subsd xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov d2, d0
-				elseif_arch x86
-					movsd xmm2, xmm0
-				end
-				addr_stack @t1, frame.e5
-				if_arch aarch64
-					ldr d0, [@t1]
-				elseif_arch x86
-					movsd xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e1
-				if_arch aarch64
-					ldr d1, [@t1]
-				elseif_arch x86
-					movsd xmm1, [@t1]
-				end
-				if_arch aarch64
-					fsub d0, d0, d1
-				elseif_arch x86
-					subsd xmm0, xmm1
-				end
-				if_arch aarch64
-					fmul d0, d0, d2
-				elseif_arch x86
-					mulsd xmm0, xmm2
-				end
-				if_arch aarch64
-					fmov d2, d0
-				elseif_arch x86
-					movsd xmm2, xmm0
-				end
-				addr_stack @t1, frame.e3
-				if_arch aarch64
-					ldr d0, [@t1]
-				elseif_arch x86
-					movsd xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e1
-				if_arch aarch64
-					ldr d1, [@t1]
-				elseif_arch x86
-					movsd xmm1, [@t1]
-				end
-				if_arch aarch64
-					fsub d0, d0, d1
-				elseif_arch x86
-					subsd xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov d3, d0
-				elseif_arch x86
-					movsd xmm3, xmm0
-				end
-				addr_stack @t1, frame.e4
-				if_arch aarch64
-					ldr d0, [@t1]
-				elseif_arch x86
-					movsd xmm0, [@t1]
-				end
-				addr_stack @t1, frame.e0
-				if_arch aarch64
-					ldr d1, [@t1]
-				elseif_arch x86
-					movsd xmm1, [@t1]
-				end
-				if_arch aarch64
-					fsub d0, d0, d1
-				elseif_arch x86
-					subsd xmm0, xmm1
-				end
-				if_arch aarch64
-					fmul d0, d0, d3
-				elseif_arch x86
-					mulsd xmm0, xmm3
-				end
-				if_arch aarch64
-					fmov d1, d0
-				elseif_arch x86
-					movsd xmm1, xmm0
-				end
-				if_arch aarch64
-					fmov d0, d2
-				elseif_arch x86
-					movsd xmm0, xmm2
-				end
-				if_arch aarch64
-					fsub d0, d0, d1
-				elseif_arch x86
-					subsd xmm0, xmm1
+					movq xmm0, @t0
 				end
 				addr_stack @t1, frame.l303
 				if_arch aarch64
@@ -80848,11 +81082,10 @@ triangulate_loopset:
 					a3 := r_s4
 					invoke tri_idx_push
 					t0 := r0
-					mem64[stack + frame.l307] = t0
+					r_s0 := t0
 					// @loc csg_fast.hydro:6545
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l307]
-						r0 := t0
+					if r_s0 ~= 0 then
+						r0 := r_s0
 						goto .L1150
 					end
 				end
@@ -82192,7 +82425,7 @@ face_centroid_pt:
 // @hydro-local face_region_2d qvx *f64 csg_fast.hydro 6722 0 0 416 8 2
 // @hydro-local face_region_2d qvy *f64 csg_fast.hydro 6723 0 0 424 8 2
 // @hydro-local face_region_2d qvz *f64 csg_fast.hydro 6724 0 0 432 8 2
-// @hydro-local face_region_2d qmv FaceMeshView csg_fast.hydro 6726 0 0 1472 16 2
+// @hydro-local face_region_2d qmv FaceMeshView csg_fast.hydro 6726 0 0 1360 16 2
 // @hydro-local face_region_2d qi u32 csg_fast.hydro 6732 1 1 0 4 6
 // @hydro-local face_region_2d q const*PlanarFace csg_fast.hydro 6733 0 0 440 8 2
 // @hydro-local face_region_2d m u32 csg_fast.hydro 6734 0 0 448 4 2
@@ -82210,177 +82443,177 @@ face_centroid_pt:
 // @hydro-local face_region_2d ija u32 csg_fast.hydro 6763 1 3 0 4 6
 // @hydro-local face_region_2d jq u32 csg_fast.hydro 6764 1 2 0 4 6
 // @hydro-local face_region_2d ijb u32 csg_fast.hydro 6766 1 4 0 4 6
-// @hydro-local face_region_2d prc i64 csg_fast.hydro 6768 0 0 504 8 2
+// @hydro-local face_region_2d prc i64 csg_fast.hydro 6768 1 2 0 8 6
 // @hydro-local face_region_2d sp *Seg3 csg_fast.hydro 6771 1 2 0 8 6
 // @hydro-local face_region_2d npts u32 csg_fast.hydro 6787 1 3 0 4 6
-// @hydro-local face_region_2d s0x f64 csg_fast.hydro 6788 0 0 512 8 2
-// @hydro-local face_region_2d s0y f64 csg_fast.hydro 6788 0 0 520 8 2
-// @hydro-local face_region_2d s0z f64 csg_fast.hydro 6788 0 0 528 8 2
-// @hydro-local face_region_2d s1x f64 csg_fast.hydro 6789 0 0 536 8 2
-// @hydro-local face_region_2d s1y f64 csg_fast.hydro 6789 0 0 544 8 2
-// @hydro-local face_region_2d s1z f64 csg_fast.hydro 6789 0 0 552 8 2
+// @hydro-local face_region_2d s0x f64 csg_fast.hydro 6788 0 0 504 8 2
+// @hydro-local face_region_2d s0y f64 csg_fast.hydro 6788 0 0 512 8 2
+// @hydro-local face_region_2d s0z f64 csg_fast.hydro 6788 0 0 520 8 2
+// @hydro-local face_region_2d s1x f64 csg_fast.hydro 6789 0 0 528 8 2
+// @hydro-local face_region_2d s1y f64 csg_fast.hydro 6789 0 0 536 8 2
+// @hydro-local face_region_2d s1z f64 csg_fast.hydro 6789 0 0 544 8 2
 // @hydro-local face_region_2d jn u32 csg_fast.hydro 6792 1 2 0 4 6
-// @hydro-local face_region_2d da f64 csg_fast.hydro 6794 0 0 560 8 2
-// @hydro-local face_region_2d db f64 csg_fast.hydro 6795 0 0 568 8 2
-// @hydro-local face_region_2d a_up bool csg_fast.hydro 6796 0 0 576 1 2
+// @hydro-local face_region_2d da f64 csg_fast.hydro 6794 0 0 552 8 2
+// @hydro-local face_region_2d db f64 csg_fast.hydro 6795 0 0 560 8 2
+// @hydro-local face_region_2d a_up bool csg_fast.hydro 6796 0 0 568 1 2
 // @hydro-local face_region_2d b_up bool csg_fast.hydro 6797 1 4 0 1 6
 // @hydro-local face_region_2d below u32 csg_fast.hydro 6799 1 4 0 4 6
-// @hydro-local face_region_2d px f64 csg_fast.hydro 6801 0 0 584 8 2
-// @hydro-local face_region_2d py f64 csg_fast.hydro 6801 0 0 592 8 2
-// @hydro-local face_region_2d pz f64 csg_fast.hydro 6801 0 0 600 8 2
-// @hydro-local face_region_2d t f64 csg_fast.hydro 6805 0 0 608 8 2
-// @hydro-local face_region_2d qax f64 csg_fast.hydro 6806 0 0 616 8 2
-// @hydro-local face_region_2d qay f64 csg_fast.hydro 6806 0 0 624 8 2
-// @hydro-local face_region_2d qaz f64 csg_fast.hydro 6806 0 0 632 8 2
-// @hydro-local face_region_2d qbx f64 csg_fast.hydro 6807 0 0 640 8 2
-// @hydro-local face_region_2d qby f64 csg_fast.hydro 6807 0 0 648 8 2
-// @hydro-local face_region_2d qbz f64 csg_fast.hydro 6807 0 0 656 8 2
-// @hydro-local face_region_2d ddx f64 csg_fast.hydro 6828 0 0 664 8 2
-// @hydro-local face_region_2d ddy f64 csg_fast.hydro 6829 0 0 672 8 2
-// @hydro-local face_region_2d ddz f64 csg_fast.hydro 6830 0 0 680 8 2
-// @hydro-local face_region_2d dp f64 csg_fast.hydro 6834 0 0 688 8 2
-// @hydro-local face_region_2d tx f64 csg_fast.hydro 6836 0 0 696 8 2
-// @hydro-local face_region_2d ty f64 csg_fast.hydro 6837 0 0 704 8 2
-// @hydro-local face_region_2d tz f64 csg_fast.hydro 6838 0 0 712 8 2
-// @hydro-local face_region_2d prc2 i64 csg_fast.hydro 6841 0 0 720 8 2
+// @hydro-local face_region_2d px f64 csg_fast.hydro 6801 0 0 576 8 2
+// @hydro-local face_region_2d py f64 csg_fast.hydro 6801 0 0 584 8 2
+// @hydro-local face_region_2d pz f64 csg_fast.hydro 6801 0 0 592 8 2
+// @hydro-local face_region_2d t f64 csg_fast.hydro 6805 0 0 600 8 2
+// @hydro-local face_region_2d qax f64 csg_fast.hydro 6806 0 0 608 8 2
+// @hydro-local face_region_2d qay f64 csg_fast.hydro 6806 0 0 616 8 2
+// @hydro-local face_region_2d qaz f64 csg_fast.hydro 6806 0 0 624 8 2
+// @hydro-local face_region_2d qbx f64 csg_fast.hydro 6807 0 0 632 8 2
+// @hydro-local face_region_2d qby f64 csg_fast.hydro 6807 0 0 640 8 2
+// @hydro-local face_region_2d qbz f64 csg_fast.hydro 6807 0 0 648 8 2
+// @hydro-local face_region_2d ddx f64 csg_fast.hydro 6828 0 0 656 8 2
+// @hydro-local face_region_2d ddy f64 csg_fast.hydro 6829 0 0 664 8 2
+// @hydro-local face_region_2d ddz f64 csg_fast.hydro 6830 0 0 672 8 2
+// @hydro-local face_region_2d dp f64 csg_fast.hydro 6834 0 0 680 8 2
+// @hydro-local face_region_2d tx f64 csg_fast.hydro 6836 0 0 688 8 2
+// @hydro-local face_region_2d ty f64 csg_fast.hydro 6837 0 0 696 8 2
+// @hydro-local face_region_2d tz f64 csg_fast.hydro 6838 0 0 704 8 2
+// @hydro-local face_region_2d prc2 i64 csg_fast.hydro 6841 1 1 0 8 6
 // @hydro-local face_region_2d sp2 *Seg3 csg_fast.hydro 6844 1 1 0 8 6
-// @hydro-local face_region_2d ncand usize csg_fast.hydro 6851 0 0 728 8 2
-// @hydro-local face_region_2d cand_ptr const*Seg3 csg_fast.hydro 6852 0 0 736 8 2
-// @hydro-local face_region_2d cdi usize csg_fast.hydro 6853 0 0 744 8 2
+// @hydro-local face_region_2d ncand usize csg_fast.hydro 6851 0 0 712 8 2
+// @hydro-local face_region_2d cand_ptr const*Seg3 csg_fast.hydro 6852 0 0 720 8 2
+// @hydro-local face_region_2d cdi usize csg_fast.hydro 6853 0 0 728 8 2
 // @hydro-local face_region_2d s const*Seg3 csg_fast.hydro 6855 1 1 0 8 6
-// @hydro-local face_region_2d s0x f64 csg_fast.hydro 6856 0 0 752 8 2
-// @hydro-local face_region_2d s0y f64 csg_fast.hydro 6856 0 0 760 8 2
-// @hydro-local face_region_2d s0z f64 csg_fast.hydro 6856 0 0 768 8 2
-// @hydro-local face_region_2d dvx f64 csg_fast.hydro 6857 0 0 776 8 2
-// @hydro-local face_region_2d dvy f64 csg_fast.hydro 6858 0 0 784 8 2
-// @hydro-local face_region_2d dvz f64 csg_fast.hydro 6859 0 0 792 8 2
-// @hydro-local face_region_2d t0 f64 csg_fast.hydro 6860 0 0 800 8 2
-// @hydro-local face_region_2d t1 f64 csg_fast.hydro 6861 0 0 808 8 2
+// @hydro-local face_region_2d s0x f64 csg_fast.hydro 6856 0 0 736 8 2
+// @hydro-local face_region_2d s0y f64 csg_fast.hydro 6856 0 0 744 8 2
+// @hydro-local face_region_2d s0z f64 csg_fast.hydro 6856 0 0 752 8 2
+// @hydro-local face_region_2d dvx f64 csg_fast.hydro 6857 0 0 760 8 2
+// @hydro-local face_region_2d dvy f64 csg_fast.hydro 6858 0 0 768 8 2
+// @hydro-local face_region_2d dvz f64 csg_fast.hydro 6859 0 0 776 8 2
+// @hydro-local face_region_2d t0 f64 csg_fast.hydro 6860 0 0 784 8 2
+// @hydro-local face_region_2d t1 f64 csg_fast.hydro 6861 0 0 792 8 2
 // @hydro-local face_region_2d empty bool csg_fast.hydro 6862 1 2 0 1 6
 // @hydro-local face_region_2d e u32 csg_fast.hydro 6863 1 1 0 4 6
-// @hydro-local face_region_2d ex f64 csg_fast.hydro 6865 0 0 816 8 2
-// @hydro-local face_region_2d ey f64 csg_fast.hydro 6865 0 0 824 8 2
-// @hydro-local face_region_2d ez f64 csg_fast.hydro 6865 0 0 832 8 2
-// @hydro-local face_region_2d f0 f64 csg_fast.hydro 6866 0 0 840 8 2
-// @hydro-local face_region_2d fd f64 csg_fast.hydro 6867 0 0 848 8 2
-// @hydro-local face_region_2d ax f64 csg_fast.hydro 6896 0 0 856 8 2
-// @hydro-local face_region_2d ay f64 csg_fast.hydro 6897 0 0 864 8 2
-// @hydro-local face_region_2d az f64 csg_fast.hydro 6898 0 0 872 8 2
-// @hydro-local face_region_2d bx f64 csg_fast.hydro 6899 0 0 880 8 2
-// @hydro-local face_region_2d by f64 csg_fast.hydro 6900 0 0 888 8 2
-// @hydro-local face_region_2d bz f64 csg_fast.hydro 6901 0 0 896 8 2
-// @hydro-local face_region_2d ldx f64 csg_fast.hydro 6902 0 0 904 8 2
-// @hydro-local face_region_2d ldy f64 csg_fast.hydro 6903 0 0 912 8 2
-// @hydro-local face_region_2d ldz f64 csg_fast.hydro 6904 0 0 920 8 2
+// @hydro-local face_region_2d ex f64 csg_fast.hydro 6865 0 0 800 8 2
+// @hydro-local face_region_2d ey f64 csg_fast.hydro 6865 0 0 808 8 2
+// @hydro-local face_region_2d ez f64 csg_fast.hydro 6865 0 0 816 8 2
+// @hydro-local face_region_2d f0 f64 csg_fast.hydro 6866 0 0 824 8 2
+// @hydro-local face_region_2d fd f64 csg_fast.hydro 6867 0 0 832 8 2
+// @hydro-local face_region_2d ax f64 csg_fast.hydro 6896 0 0 840 8 2
+// @hydro-local face_region_2d ay f64 csg_fast.hydro 6897 0 0 848 8 2
+// @hydro-local face_region_2d az f64 csg_fast.hydro 6898 0 0 856 8 2
+// @hydro-local face_region_2d bx f64 csg_fast.hydro 6899 0 0 864 8 2
+// @hydro-local face_region_2d by f64 csg_fast.hydro 6900 0 0 872 8 2
+// @hydro-local face_region_2d bz f64 csg_fast.hydro 6901 0 0 880 8 2
+// @hydro-local face_region_2d ldx f64 csg_fast.hydro 6902 0 0 888 8 2
+// @hydro-local face_region_2d ldy f64 csg_fast.hydro 6903 0 0 896 8 2
+// @hydro-local face_region_2d ldz f64 csg_fast.hydro 6904 0 0 904 8 2
 // @hydro-local face_region_2d on_a u32 csg_fast.hydro 6909 1 4 0 4 6
-// @hydro-local face_region_2d on_b u32 csg_fast.hydro 6910 0 0 928 4 2
-// @hydro-local face_region_2d same_edge bool csg_fast.hydro 6911 0 0 936 1 2
+// @hydro-local face_region_2d on_b u32 csg_fast.hydro 6910 0 0 912 4 2
+// @hydro-local face_region_2d same_edge bool csg_fast.hydro 6911 0 0 920 1 2
 // @hydro-local face_region_2d ea *P3 csg_fast.hydro 6914 1 2 0 8 6
-// @hydro-local face_region_2d eex f64 csg_fast.hydro 6915 0 0 944 8 2
-// @hydro-local face_region_2d eey f64 csg_fast.hydro 6916 0 0 952 8 2
-// @hydro-local face_region_2d eez f64 csg_fast.hydro 6917 0 0 960 8 2
-// @hydro-local face_region_2d el2 f64 csg_fast.hydro 6918 0 0 968 8 2
-// @hydro-local face_region_2d t_tol f64 csg_fast.hydro 6919 0 0 976 8 2
-// @hydro-local face_region_2d da_edge f64 csg_fast.hydro 6920 0 0 984 8 2
-// @hydro-local face_region_2d tp f64 csg_fast.hydro 6922 0 0 992 8 2
-// @hydro-local face_region_2d hrc i64 csg_fast.hydro 6929 0 0 1000 8 2
-// @hydro-local face_region_2d hidx u32 csg_fast.hydro 6932 0 0 1008 4 2
+// @hydro-local face_region_2d eex f64 csg_fast.hydro 6915 0 0 928 8 2
+// @hydro-local face_region_2d eey f64 csg_fast.hydro 6916 0 0 936 8 2
+// @hydro-local face_region_2d eez f64 csg_fast.hydro 6917 0 0 944 8 2
+// @hydro-local face_region_2d el2 f64 csg_fast.hydro 6918 0 0 952 8 2
+// @hydro-local face_region_2d t_tol f64 csg_fast.hydro 6919 0 0 960 8 2
+// @hydro-local face_region_2d da_edge f64 csg_fast.hydro 6920 0 0 968 8 2
+// @hydro-local face_region_2d tp f64 csg_fast.hydro 6922 0 0 976 8 2
+// @hydro-local face_region_2d hrc i64 csg_fast.hydro 6929 1 3 0 8 6
+// @hydro-local face_region_2d hidx u32 csg_fast.hydro 6932 0 0 984 4 2
 // @hydro-local face_region_2d hp *InsHit csg_fast.hydro 6933 1 3 0 8 6
-// @hydro-local face_region_2d db_edge f64 csg_fast.hydro 6940 0 0 1016 8 2
-// @hydro-local face_region_2d tp2 f64 csg_fast.hydro 6942 0 0 1024 8 2
-// @hydro-local face_region_2d hrc2 i64 csg_fast.hydro 6949 0 0 1032 8 2
+// @hydro-local face_region_2d db_edge f64 csg_fast.hydro 6940 0 0 992 8 2
+// @hydro-local face_region_2d tp2 f64 csg_fast.hydro 6942 0 0 1000 8 2
+// @hydro-local face_region_2d hrc2 i64 csg_fast.hydro 6949 1 2 0 8 6
 // @hydro-local face_region_2d hidx2 u32 csg_fast.hydro 6952 1 3 0 4 6
 // @hydro-local face_region_2d hp2 *InsHit csg_fast.hydro 6953 1 2 0 8 6
-// @hydro-local face_region_2d prc3 i64 csg_fast.hydro 6968 0 0 1040 8 2
+// @hydro-local face_region_2d prc3 i64 csg_fast.hydro 6968 1 1 0 8 6
 // @hydro-local face_region_2d sp3 *Seg3 csg_fast.hydro 6971 1 1 0 8 6
 // @hydro-local face_region_2d keep2 bool csg_fast.hydro 6979 1 1 0 1 6
 // @hydro-local face_region_2d ins bool csg_fast.hydro 6983 1 2 0 1 6
-// @hydro-local face_region_2d es0 EmitState csg_fast.hydro 6988 0 0 1488 24 2
+// @hydro-local face_region_2d es0 EmitState csg_fast.hydro 6988 0 0 1376 24 2
 // @hydro-local face_region_2d fi0 u32 csg_fast.hydro 6993 1 1 0 4 6
 // @hydro-local face_region_2d pa0 *P3 csg_fast.hydro 6995 1 2 0 8 6
 // @hydro-local face_region_2d pb0 *P3 csg_fast.hydro 6996 1 3 0 8 6
 // @hydro-local face_region_2d pc0 *P3 csg_fast.hydro 6997 1 4 0 8 6
-// @hydro-local face_region_2d erc0 i64 csg_fast.hydro 6999 0 0 1048 8 2
-// @hydro-local face_region_2d htotal usize csg_fast.hydro 7008 0 0 1056 8 2
-// @hydro-local face_region_2d ht_t *f64 csg_fast.hydro 7009 1 2 0 8 6
-// @hydro-local face_region_2d ht_x *f64 csg_fast.hydro 7010 1 3 0 8 6
-// @hydro-local face_region_2d ht_y *f64 csg_fast.hydro 7011 1 4 0 8 6
-// @hydro-local face_region_2d ht_z *f64 csg_fast.hydro 7012 0 0 1064 8 2
+// @hydro-local face_region_2d erc0 i64 csg_fast.hydro 6999 1 2 0 8 6
+// @hydro-local face_region_2d htotal usize csg_fast.hydro 7008 0 0 1008 8 2
+// @hydro-local face_region_2d ht_t *f64 csg_fast.hydro 7009 1 3 0 8 6
+// @hydro-local face_region_2d ht_x *f64 csg_fast.hydro 7010 1 4 0 8 6
+// @hydro-local face_region_2d ht_y *f64 csg_fast.hydro 7011 0 0 1016 8 2
+// @hydro-local face_region_2d ht_z *f64 csg_fast.hydro 7012 0 0 1024 8 2
 // @hydro-local face_region_2d p1 *u8 csg_fast.hydro 7014 1 1 0 8 6
-// @hydro-local face_region_2d p2 *u8 csg_fast.hydro 7016 0 0 1072 8 2
-// @hydro-local face_region_2d p3 *u8 csg_fast.hydro 7018 0 0 1080 8 2
-// @hydro-local face_region_2d p4 *u8 csg_fast.hydro 7020 0 0 1088 8 2
-// @hydro-local face_region_2d hbase const*InsHit csg_fast.hydro 7024 0 0 1096 8 2
-// @hydro-local face_region_2d eidx u32 csg_fast.hydro 7026 0 0 1104 4 2
+// @hydro-local face_region_2d p2 *u8 csg_fast.hydro 7016 1 2 0 8 6
+// @hydro-local face_region_2d p3 *u8 csg_fast.hydro 7018 0 0 1032 8 2
+// @hydro-local face_region_2d p4 *u8 csg_fast.hydro 7020 0 0 1040 8 2
+// @hydro-local face_region_2d hbase const*InsHit csg_fast.hydro 7024 0 0 1048 8 2
+// @hydro-local face_region_2d eidx u32 csg_fast.hydro 7026 0 0 1056 4 2
 // @hydro-local face_region_2d e1d u32 csg_fast.hydro 7028 1 1 0 4 6
-// @hydro-local face_region_2d pa *P3 csg_fast.hydro 7030 0 0 1112 8 2
-// @hydro-local face_region_2d pb *P3 csg_fast.hydro 7031 0 0 1120 8 2
-// @hydro-local face_region_2d hc u32 csg_fast.hydro 7032 0 0 1128 4 2
-// @hydro-local face_region_2d node u32 csg_fast.hydro 7033 0 0 1136 4 2
+// @hydro-local face_region_2d pa *P3 csg_fast.hydro 7030 0 0 1064 8 2
+// @hydro-local face_region_2d pb *P3 csg_fast.hydro 7031 0 0 1072 8 2
+// @hydro-local face_region_2d hc u32 csg_fast.hydro 7032 0 0 1080 4 2
+// @hydro-local face_region_2d node u32 csg_fast.hydro 7033 1 2 0 4 6
 // @hydro-local face_region_2d hp const*InsHit csg_fast.hydro 7036 1 1 0 8 6
-// @hydro-local face_region_2d sj u32 csg_fast.hydro 7043 0 0 1144 4 2
-// @hydro-local face_region_2d kt f64 csg_fast.hydro 7045 0 0 1152 8 2
-// @hydro-local face_region_2d kx f64 csg_fast.hydro 7046 0 0 1160 8 2
-// @hydro-local face_region_2d ky f64 csg_fast.hydro 7046 0 0 1168 8 2
-// @hydro-local face_region_2d kz f64 csg_fast.hydro 7046 0 0 1176 8 2
-// @hydro-local face_region_2d jj i32 csg_fast.hydro 7047 0 0 1184 4 2
+// @hydro-local face_region_2d sj u32 csg_fast.hydro 7043 0 0 1088 4 2
+// @hydro-local face_region_2d kt f64 csg_fast.hydro 7045 0 0 1096 8 2
+// @hydro-local face_region_2d kx f64 csg_fast.hydro 7046 0 0 1104 8 2
+// @hydro-local face_region_2d ky f64 csg_fast.hydro 7046 0 0 1112 8 2
+// @hydro-local face_region_2d kz f64 csg_fast.hydro 7046 0 0 1120 8 2
+// @hydro-local face_region_2d jj i32 csg_fast.hydro 7047 1 2 0 4 6
 // @hydro-local face_region_2d ju u32 csg_fast.hydro 7049 1 1 0 4 6
 // @hydro-local face_region_2d dst u32 csg_fast.hydro 7057 1 1 0 4 6
-// @hydro-local face_region_2d prevx f64 csg_fast.hydro 7061 0 0 1192 8 2
-// @hydro-local face_region_2d prevy f64 csg_fast.hydro 7061 0 0 1200 8 2
-// @hydro-local face_region_2d prevz f64 csg_fast.hydro 7061 0 0 1208 8 2
+// @hydro-local face_region_2d prevx f64 csg_fast.hydro 7061 0 0 1128 8 2
+// @hydro-local face_region_2d prevy f64 csg_fast.hydro 7061 0 0 1136 8 2
+// @hydro-local face_region_2d prevz f64 csg_fast.hydro 7061 0 0 1144 8 2
 // @hydro-local face_region_2d hi u32 csg_fast.hydro 7062 1 1 0 4 6
-// @hydro-local face_region_2d nx2 f64 csg_fast.hydro 7064 0 0 1216 8 2
-// @hydro-local face_region_2d ny2 f64 csg_fast.hydro 7064 0 0 1224 8 2
-// @hydro-local face_region_2d nz2 f64 csg_fast.hydro 7064 0 0 1232 8 2
-// @hydro-local face_region_2d ddx2 f64 csg_fast.hydro 7065 0 0 1240 8 2
-// @hydro-local face_region_2d ddy2 f64 csg_fast.hydro 7066 0 0 1248 8 2
-// @hydro-local face_region_2d ddz2 f64 csg_fast.hydro 7067 0 0 1256 8 2
-// @hydro-local face_region_2d mx f64 csg_fast.hydro 7072 0 0 1264 8 2
-// @hydro-local face_region_2d my f64 csg_fast.hydro 7073 0 0 1272 8 2
-// @hydro-local face_region_2d mz f64 csg_fast.hydro 7074 0 0 1280 8 2
-// @hydro-local face_region_2d ins_m bool csg_fast.hydro 7075 0 0 1288 1 2
-// @hydro-local face_region_2d prc4 i64 csg_fast.hydro 7079 0 0 1296 8 2
-// @hydro-local face_region_2d sp4 *Seg3 csg_fast.hydro 7082 0 0 1304 8 2
-// @hydro-local face_region_2d ddx3 f64 csg_fast.hydro 7090 0 0 1312 8 2
-// @hydro-local face_region_2d ddy3 f64 csg_fast.hydro 7091 0 0 1320 8 2
-// @hydro-local face_region_2d ddz3 f64 csg_fast.hydro 7092 0 0 1328 8 2
-// @hydro-local face_region_2d mx2 f64 csg_fast.hydro 7094 0 0 1336 8 2
-// @hydro-local face_region_2d my2 f64 csg_fast.hydro 7095 0 0 1344 8 2
-// @hydro-local face_region_2d mz2 f64 csg_fast.hydro 7096 0 0 1352 8 2
+// @hydro-local face_region_2d nx2 f64 csg_fast.hydro 7064 0 0 1152 8 2
+// @hydro-local face_region_2d ny2 f64 csg_fast.hydro 7064 0 0 1160 8 2
+// @hydro-local face_region_2d nz2 f64 csg_fast.hydro 7064 0 0 1168 8 2
+// @hydro-local face_region_2d ddx2 f64 csg_fast.hydro 7065 0 0 1176 8 2
+// @hydro-local face_region_2d ddy2 f64 csg_fast.hydro 7066 0 0 1184 8 2
+// @hydro-local face_region_2d ddz2 f64 csg_fast.hydro 7067 0 0 1192 8 2
+// @hydro-local face_region_2d mx f64 csg_fast.hydro 7072 0 0 1200 8 2
+// @hydro-local face_region_2d my f64 csg_fast.hydro 7073 0 0 1208 8 2
+// @hydro-local face_region_2d mz f64 csg_fast.hydro 7074 0 0 1216 8 2
+// @hydro-local face_region_2d ins_m bool csg_fast.hydro 7075 1 2 0 1 6
+// @hydro-local face_region_2d prc4 i64 csg_fast.hydro 7079 1 2 0 8 6
+// @hydro-local face_region_2d sp4 *Seg3 csg_fast.hydro 7082 1 2 0 8 6
+// @hydro-local face_region_2d ddx3 f64 csg_fast.hydro 7090 0 0 1224 8 2
+// @hydro-local face_region_2d ddy3 f64 csg_fast.hydro 7091 0 0 1232 8 2
+// @hydro-local face_region_2d ddz3 f64 csg_fast.hydro 7092 0 0 1240 8 2
+// @hydro-local face_region_2d mx2 f64 csg_fast.hydro 7094 0 0 1248 8 2
+// @hydro-local face_region_2d my2 f64 csg_fast.hydro 7095 0 0 1256 8 2
+// @hydro-local face_region_2d mz2 f64 csg_fast.hydro 7096 0 0 1264 8 2
 // @hydro-local face_region_2d ins_m2 bool csg_fast.hydro 7097 1 1 0 1 6
-// @hydro-local face_region_2d prc5 i64 csg_fast.hydro 7101 0 0 1360 8 2
+// @hydro-local face_region_2d prc5 i64 csg_fast.hydro 7101 1 1 0 8 6
 // @hydro-local face_region_2d sp5 *Seg3 csg_fast.hydro 7104 1 1 0 8 6
 // @hydro-local face_region_2d ne usize csg_fast.hydro 7113 1 1 0 8 6
-// @hydro-local face_region_2d ls LoopSet csg_fast.hydro 7114 0 0 1512 80 2
-// @hydro-local face_region_2d pnum PlaneN csg_fast.hydro 7115 0 0 1592 24 2
-// @hydro-local face_region_2d crc i64 csg_fast.hydro 7117 0 0 1368 8 2
-// @hydro-local face_region_2d outtris GrowBuf csg_fast.hydro 7123 0 0 1616 32 2
-// @hydro-local face_region_2d trc i64 csg_fast.hydro 7125 0 0 1376 8 2
-// @hydro-local face_region_2d ntri usize csg_fast.hydro 7132 0 0 1384 8 2
+// @hydro-local face_region_2d ls LoopSet csg_fast.hydro 7114 0 0 1400 80 2
+// @hydro-local face_region_2d pnum PlaneN csg_fast.hydro 7115 0 0 1480 24 2
+// @hydro-local face_region_2d crc i64 csg_fast.hydro 7117 1 1 0 8 6
+// @hydro-local face_region_2d outtris GrowBuf csg_fast.hydro 7123 0 0 1504 32 2
+// @hydro-local face_region_2d trc i64 csg_fast.hydro 7125 1 1 0 8 6
+// @hydro-local face_region_2d ntri usize csg_fast.hydro 7132 0 0 1272 8 2
 // @hydro-local face_region_2d vmap_p *u8 csg_fast.hydro 7134 1 1 0 8 6
 // @hydro-local face_region_2d vmap *i32 csg_fast.hydro 7136 1 1 0 8 6
 // @hydro-local face_region_2d pi2 u32 csg_fast.hydro 7137 1 2 0 4 4
-// @hydro-local face_region_2d mout *RegiEditMesh csg_fast.hydro 7139 1 2 0 8 6
-// @hydro-local face_region_2d wt *WeldTable csg_fast.hydro 7140 0 0 1392 8 2
-// @hydro-local face_region_2d tag u16 csg_fast.hydro 7141 0 0 1400 2 2
-// @hydro-local face_region_2d flip bool csg_fast.hydro 7142 0 0 1408 1 2
-// @hydro-local face_region_2d tptr const*TriIdx3 csg_fast.hydro 7143 0 0 1416 8 2
-// @hydro-local face_region_2d ti usize csg_fast.hydro 7144 0 0 1424 8 2
+// @hydro-local face_region_2d mout *RegiEditMesh csg_fast.hydro 7139 1 4 0 8 6
+// @hydro-local face_region_2d wt *WeldTable csg_fast.hydro 7140 0 0 1280 8 2
+// @hydro-local face_region_2d tag u16 csg_fast.hydro 7141 0 0 1288 2 2
+// @hydro-local face_region_2d flip bool csg_fast.hydro 7142 0 0 1296 1 2
+// @hydro-local face_region_2d tptr const*TriIdx3 csg_fast.hydro 7143 0 0 1304 8 2
+// @hydro-local face_region_2d ti usize csg_fast.hydro 7144 0 0 1312 8 2
 // @hydro-local face_region_2d tp const*TriIdx3 csg_fast.hydro 7146 1 0 0 8 6
-// @hydro-local face_region_2d ia u32 csg_fast.hydro 7147 1 3 0 4 6
-// @hydro-local face_region_2d ib u32 csg_fast.hydro 7148 1 4 0 4 6
-// @hydro-local face_region_2d ic u32 csg_fast.hydro 7149 1 0 0 4 6
-// @hydro-local face_region_2d va i64 csg_fast.hydro 7150 0 0 1432 8 2
-// @hydro-local face_region_2d pa const*P3 csg_fast.hydro 7152 0 0 1440 8 2
-// @hydro-local face_region_2d vb i64 csg_fast.hydro 7157 0 0 1448 8 2
-// @hydro-local face_region_2d pb const*P3 csg_fast.hydro 7159 1 3 0 8 6
-// @hydro-local face_region_2d vc i64 csg_fast.hydro 7164 0 0 1456 8 2
-// @hydro-local face_region_2d pc const*P3 csg_fast.hydro 7166 1 3 0 8 6
+// @hydro-local face_region_2d ia u32 csg_fast.hydro 7147 1 2 0 4 6
+// @hydro-local face_region_2d ib u32 csg_fast.hydro 7148 1 3 0 4 6
+// @hydro-local face_region_2d ic u32 csg_fast.hydro 7149 0 0 1320 4 2
+// @hydro-local face_region_2d va i64 csg_fast.hydro 7150 1 0 0 8 6
+// @hydro-local face_region_2d pa const*P3 csg_fast.hydro 7152 0 0 1328 8 2
+// @hydro-local face_region_2d vb i64 csg_fast.hydro 7157 1 2 0 8 6
+// @hydro-local face_region_2d pb const*P3 csg_fast.hydro 7159 0 0 1336 8 2
+// @hydro-local face_region_2d vc i64 csg_fast.hydro 7164 1 3 0 8 6
+// @hydro-local face_region_2d pc const*P3 csg_fast.hydro 7166 0 0 1344 8 2
 // @hydro-local face_region_2d u0 u32 csg_fast.hydro 7171 1 0 0 4 6
-// @hydro-local face_region_2d u1 u32 csg_fast.hydro 7172 1 3 0 4 6
-// @hydro-local face_region_2d u2 u32 csg_fast.hydro 7173 1 4 0 4 6
-// @hydro-local face_region_2d erc i64 csg_fast.hydro 7175 0 0 1464 8 2
+// @hydro-local face_region_2d u1 u32 csg_fast.hydro 7172 1 2 0 4 6
+// @hydro-local face_region_2d u2 u32 csg_fast.hydro 7173 1 3 0 4 6
+// @hydro-local face_region_2d erc i64 csg_fast.hydro 7175 0 0 1352 8 2
 // @loc csg_fast.hydro:6595
 align 4
 face_region_2d:
@@ -82389,7 +82622,7 @@ face_region_2d:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l4: u64, l6: u64, l8: u64, l10: u64, l12: u64, l14: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l29: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l68: u64, l70: u64, l76: u64, l77: u64, l78: u64, l79: u64, l82: u64, l83: u64, l84: u64, l88: u64, l89: u64, l90: u64, l91: u64, l94: u64, l98: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l108: u64, l109: u64, l110: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l132: u64, l133: u64, l134: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l146: u64, l147: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l161: u64, l162: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l171: u64, l172: u64, l174: u64, l175: u64, l176: u64, l179: u64, l188: u64, l189: u64, l193: u64, l195: u64, l196: u64, l197: u64, l198: u64, l199: u64, l201: u64, l202: u64, l203: u64, l204: u64, l206: u64, l207: u64, l208: u64, l209: u64, l210: u64, l211: u64, l214: u64, l215: u64, l216: u64, l218: u64, l219: u64, l220: u64, l221: u64, l222: u64, l223: u64, l224: u64, l225: u64, l226: u64, l227: u64, l228: u64, l229: u64, l230: u64, l231: u64, l232: u64, l233: u64, l234: u64, l235: u64, l237: u64, l242: u64, l244: u64, l245: u64, l250: u64, l251: u64, l252: u64, l253: u64, l254: u64, l259: u64, l260: u64, l261: u64, l263: u64, l268: u64, l80: u8[16], l183: u8[24], l240: u8[80], l241: u8[24], l243: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l4: u64, l6: u64, l8: u64, l10: u64, l12: u64, l14: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l29: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l68: u64, l70: u64, l76: u64, l77: u64, l78: u64, l79: u64, l82: u64, l83: u64, l84: u64, l88: u64, l89: u64, l90: u64, l91: u64, l94: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l108: u64, l109: u64, l110: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l132: u64, l133: u64, l134: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l146: u64, l147: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l161: u64, l162: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l172: u64, l174: u64, l175: u64, l189: u64, l192: u64, l193: u64, l196: u64, l197: u64, l198: u64, l199: u64, l201: u64, l202: u64, l203: u64, l206: u64, l207: u64, l208: u64, l209: u64, l210: u64, l214: u64, l215: u64, l216: u64, l218: u64, l219: u64, l220: u64, l221: u64, l222: u64, l223: u64, l224: u64, l225: u64, l226: u64, l230: u64, l231: u64, l232: u64, l233: u64, l234: u64, l235: u64, l245: u64, l250: u64, l251: u64, l252: u64, l253: u64, l254: u64, l258: u64, l260: u64, l262: u64, l264: u64, l268: u64, l80: u8[16], l183: u8[24], l240: u8[80], l241: u8[24], l243: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			t0:32 := a2:32
@@ -85092,11 +85325,10 @@ face_region_2d:
 					a1 = 48
 					invoke gb_reserve
 					t0 := r0
-					mem64[stack + frame.l98] = t0
+					r_s2 := t0
 					// @loc csg_fast.hydro:6769
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l98]
-						r0 := t0
+					if r_s2 ~= 0 then
+						r0 := r_s2
 						goto .L1333
 					end
 				end
@@ -86331,11 +86563,10 @@ face_region_2d:
 				a1 = 48
 				invoke gb_reserve
 				t0 := r0
-				mem64[stack + frame.l130] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:6842
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l130]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L1333
 				end
 			end
@@ -88026,11 +88257,10 @@ face_region_2d:
 				a1 = 40
 				invoke gb_reserve
 				t0 := r0
-				mem64[stack + frame.l171] = t0
+				r_s3 := t0
 				// @loc csg_fast.hydro:6930
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l171]
-					r0 := t0
+				if r_s3 ~= 0 then
+					r0 := r_s3
 					goto .L1333
 				end
 			end
@@ -88517,11 +88747,10 @@ face_region_2d:
 				a1 = 40
 				invoke gb_reserve
 				t0 := r0
-				mem64[stack + frame.l176] = t0
+				r_s2 := t0
 				// @loc csg_fast.hydro:6950
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l176]
-					r0 := t0
+				if r_s2 ~= 0 then
+					r0 := r_s2
 					goto .L1333
 				end
 			end
@@ -88634,11 +88863,10 @@ face_region_2d:
 				a1 = 48
 				invoke gb_reserve
 				t0 := r0
-				mem64[stack + frame.l179] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:6969
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l179]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L1333
 				end
 			end
@@ -88804,11 +89032,10 @@ face_region_2d:
 						a3 := r_s4
 						invoke emit_tri_pts_es
 						t0 := r0
-						mem64[stack + frame.l188] = t0
+						r_s2 := t0
 						// @loc csg_fast.hydro:7000
-						if t0 <s 0 then
-							t0 = mem64[stack + frame.l188]
-							r0 := t0
+						if r_s2 <s 0 then
+							r0 := r_s2
 							goto .L1333
 						end
 					end
@@ -88842,13 +89069,13 @@ face_region_2d:
 			mem64[stack + frame.l189] = t0
 			// @loc csg_fast.hydro:7009
 			t0 = 0
-			r_s2 := t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:7010
 			t0 = 0
-			r_s3 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:7011
 			t0 = 0
-			r_s4 := t0
+			mem64[stack + frame.l192] = t0
 			// @loc csg_fast.hydro:7012
 			t0 = 0
 			mem64[stack + frame.l193] = t0
@@ -88879,8 +89106,9 @@ face_region_2d:
 				a1 := t0
 				invoke arena_alloc
 				t0 := r0
-				mem64[stack + frame.l195] = t0
+				r_s2 := t0
 				// @loc csg_fast.hydro:7017
+				t0 := r_s2
 				if t0 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
@@ -88918,11 +89146,11 @@ face_region_2d:
 				end
 				// @loc csg_fast.hydro:7022
 				t0 := r_s1
-				r_s2 := t0
-				t0 = mem64[stack + frame.l195]
 				r_s3 := t0
-				t0 = mem64[stack + frame.l196]
+				t0 := r_s2
 				r_s4 := t0
+				t0 = mem64[stack + frame.l196]
+				mem64[stack + frame.l192] = t0
 				t0 = mem64[stack + frame.l197]
 				mem64[stack + frame.l193] = t0
 			end
@@ -88975,24 +89203,21 @@ face_region_2d:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem32[t0]
-			mem64[stack + frame.l204] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:7034
 			.L1406:
-			t0 = mem64[stack + frame.l204]
-			movi @t1, 4294967295
-			if t0 == t1 then
+			movi @t0, 4294967295
+			if r_s2 == t0 then
 				goto .L1407
 			end
 			// @loc csg_fast.hydro:7035
 			t0 = mem64[stack + frame.l189]
 			t0:32 := t0:32
-			t1 := t0
-			t0 = mem64[stack + frame.l204]
-			if t0 >=u t1 then
+			if r_s2 >=u t0 then
 				goto .L1407
 			end
 			// @loc csg_fast.hydro:7036
-			t0 = mem64[stack + frame.l204]
+			t0 := r_s2
 			t1 = 40
 			t0 *= t1
 			t1 = mem64[stack + frame.l198]
@@ -89009,7 +89234,7 @@ face_region_2d:
 			// @loc csg_fast.hydro:7038
 			t0 = mem64[stack + frame.l203]
 			t0 <<= 3
-			t1 := r_s2
+			t1 := r_s3
 			t0 += t1
 			t1 := t0
 			t0 = mem64[r_s1]
@@ -89017,14 +89242,14 @@ face_region_2d:
 			// @loc csg_fast.hydro:7039
 			t0 = mem64[stack + frame.l203]
 			t0 <<= 3
-			t1 := r_s3
+			t1 := r_s4
 			t0 += t1
 			t1 := t0
 			t0 = mem64[r_s1 + 8]
 			mem64[t1] = t0
 			t0 = mem64[stack + frame.l203]
 			t0 <<= 3
-			t1 := r_s4
+			t1 = mem64[stack + frame.l192]
 			t0 += t1
 			t1 := t0
 			t0 = mem64[r_s1 + 16]
@@ -89042,7 +89267,7 @@ face_region_2d:
 			mem64[stack + frame.l203] = t0
 			// @loc csg_fast.hydro:7041
 			t0 = mem32[r_s1 + 32]
-			mem64[stack + frame.l204] = t0
+			r_s2 := t0
 			goto .L1406
 			.L1407:
 			// @loc csg_fast.hydro:7043
@@ -89059,9 +89284,9 @@ face_region_2d:
 			t0 = mem64[stack + frame.l206]
 			t0:32 := t0:32
 			if_arch aarch64
-				ldr d0, [@r_s2, @t0, lsl #3]
+				ldr d0, [@r_s3, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s2 + @t0 * 8]
+				movsd xmm0, [@r_s3 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l207
 			if_arch aarch64
@@ -89073,9 +89298,9 @@ face_region_2d:
 			t0 = mem64[stack + frame.l206]
 			t0:32 := t0:32
 			if_arch aarch64
-				ldr d0, [@r_s3, @t0, lsl #3]
+				ldr d0, [@r_s4, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s3 + @t0 * 8]
+				movsd xmm0, [@r_s4 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l208
 			if_arch aarch64
@@ -89085,10 +89310,11 @@ face_region_2d:
 			end
 			t0 = mem64[stack + frame.l206]
 			t0:32 := t0:32
+			t1 = mem64[stack + frame.l192]
 			if_arch aarch64
-				ldr d0, [@r_s4, @t0, lsl #3]
+				ldr d0, [@t1, @t0, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s4 + @t0 * 8]
+				movsd xmm0, [@t1 + @t0 * 8]
 			end
 			addr_stack @t1, frame.l209
 			if_arch aarch64
@@ -89115,22 +89341,20 @@ face_region_2d:
 			t0 = sext32(t0)
 			t0 -= 1
 			t0 = sext32(t0)
-			mem64[stack + frame.l211] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:7048
 			.L1410:
-			t0 = mem64[stack + frame.l211]
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				goto .L1411
 			end
 			// @loc csg_fast.hydro:7049
-			t0 = mem64[stack + frame.l211]
-			t0:32 := t0:32
+			t0:32 := r_s2:32
 			r_s1 := t0
 			// @loc csg_fast.hydro:7050
 			if_arch aarch64
-				ldr d0, [@r_s2, @r_s1, lsl #3]
+				ldr d0, [@r_s3, @r_s1, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s2 + @r_s1 * 8]
+				movsd xmm0, [@r_s3 + @r_s1 * 8]
 			end
 			addr_stack @t1, frame.l207
 			if_arch aarch64
@@ -89151,23 +89375,13 @@ face_region_2d:
 			t0 := r_s1
 			t0:32 += 1
 			t0 <<= 3
-			t1 := r_s2
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[r_s2 + r_s1 * 8]
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc csg_fast.hydro:7052
-			t0 := r_s1
-			t0:32 += 1
-			t0 <<= 3
 			t1 := r_s3
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s3 + r_s1 * 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc csg_fast.hydro:7053
+			// @loc csg_fast.hydro:7052
 			t0 := r_s1
 			t0:32 += 1
 			t0 <<= 3
@@ -89175,6 +89389,17 @@ face_region_2d:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s4 + r_s1 * 8]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc csg_fast.hydro:7053
+			t0 := r_s1
+			t0:32 += 1
+			t0 <<= 3
+			t1 = mem64[stack + frame.l192]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t1 = mem64[stack + frame.l192]
+			t0 = mem64[t1 + r_s1 * 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc csg_fast.hydro:7054
@@ -89189,14 +89414,12 @@ face_region_2d:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc csg_fast.hydro:7055
-			t0 = mem64[stack + frame.l211]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l211] = t0
+			r_s2 -= 1
+			r_s2 = sext32(r_s2)
 			goto .L1410
 			.L1411:
 			// @loc csg_fast.hydro:7057
-			t0 = mem64[stack + frame.l211]
+			t0 := r_s2
 			t0 += 1
 			t0 = sext32(t0)
 			t0:32 := t0:32
@@ -89209,22 +89432,11 @@ face_region_2d:
 				movsd xmm0, [@t1]
 			end
 			if_arch aarch64
-				str d0, [@r_s2, @r_s1, lsl #3]
-			elseif_arch x86
-				movsd [@r_s2 + @r_s1 * 8], xmm0
-			end
-			addr_stack @t1, frame.l208
-			if_arch aarch64
-				ldr d0, [@t1]
-			elseif_arch x86
-				movsd xmm0, [@t1]
-			end
-			if_arch aarch64
 				str d0, [@r_s3, @r_s1, lsl #3]
 			elseif_arch x86
 				movsd [@r_s3 + @r_s1 * 8], xmm0
 			end
-			addr_stack @t1, frame.l209
+			addr_stack @t1, frame.l208
 			if_arch aarch64
 				ldr d0, [@t1]
 			elseif_arch x86
@@ -89235,6 +89447,9 @@ face_region_2d:
 			elseif_arch x86
 				movsd [@r_s4 + @r_s1 * 8], xmm0
 			end
+			t0 = mem64[stack + frame.l209]
+			t1 = mem64[stack + frame.l192]
+			mem64[t1 + r_s1 * 8] = t0
 			t0 = mem64[stack + frame.l210]
 			t1 = mem64[stack + frame.l193]
 			mem64[t1 + r_s1 * 8] = t0
@@ -89294,9 +89509,9 @@ face_region_2d:
 			end
 			// @loc csg_fast.hydro:7064
 			if_arch aarch64
-				ldr d0, [@r_s3, @r_s1, lsl #3]
+				ldr d0, [@r_s4, @r_s1, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s3 + @r_s1 * 8]
+				movsd xmm0, [@r_s4 + @r_s1 * 8]
 			end
 			addr_stack @t1, frame.l218
 			if_arch aarch64
@@ -89304,10 +89519,11 @@ face_region_2d:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
+			t1 = mem64[stack + frame.l192]
 			if_arch aarch64
-				ldr d0, [@r_s4, @r_s1, lsl #3]
+				ldr d0, [@t1, @r_s1, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@r_s4 + @r_s1 * 8]
+				movsd xmm0, [@t1 + @r_s1 * 8]
 			end
 			addr_stack @t1, frame.l219
 			if_arch aarch64
@@ -89630,7 +89846,7 @@ face_region_2d:
 			a3 := t0
 			invoke point_in_mesh_2d
 			t0 := r0
-			mem64[stack + frame.l227] = t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:7076
 			t0 = mem64[r_s0 + 48]
 			t0 = mem64[t0 + 80]
@@ -89641,9 +89857,8 @@ face_region_2d:
 				goto .L1333
 			end
 			// @loc csg_fast.hydro:7077
-			t0 = mem64[stack + frame.l227]
-			t1 = mem8[r_s0 + 56]
-			if t0 ~= t1 then
+			t0 = mem8[r_s0 + 56]
+			if r_s2 ~= t0 then
 				// @loc csg_fast.hydro:7078
 				t0 := r_s0
 				t0 += 240
@@ -89663,11 +89878,10 @@ face_region_2d:
 					a1 = 48
 					invoke gb_reserve
 					t0 := r0
-					mem64[stack + frame.l228] = t0
+					r_s2 := t0
 					// @loc csg_fast.hydro:7080
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l228]
-						r0 := t0
+					if r_s2 ~= 0 then
+						r0 := r_s2
 						goto .L1333
 					end
 				end
@@ -89682,7 +89896,7 @@ face_region_2d:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
-				mem64[stack + frame.l229] = t0
+				r_s2 := t0
 				// @loc csg_fast.hydro:7083
 				t0 := r_s0
 				t0 += 240
@@ -89693,36 +89907,19 @@ face_region_2d:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 				// @loc csg_fast.hydro:7084
-				t0 = mem64[stack + frame.l229]
-				t1 := t0
 				t0 = mem64[stack + frame.l214]
-				mem64[t1] = t0
-				t0 = mem64[stack + frame.l229]
-				t0 += 8
-				t1 := t0
+				mem64[r_s2] = t0
 				t0 = mem64[stack + frame.l215]
-				mem64[t1] = t0
-				t0 = mem64[stack + frame.l229]
-				t0 += 16
-				t1 := t0
+				mem64[r_s2 + 8] = t0
 				t0 = mem64[stack + frame.l216]
-				mem64[t1] = t0
+				mem64[r_s2 + 16] = t0
 				// @loc csg_fast.hydro:7085
-				t0 = mem64[stack + frame.l229]
-				t0 += 24
-				t1 := t0
 				t0 = mem64[stack + frame.l218]
-				mem64[t1] = t0
-				t0 = mem64[stack + frame.l229]
-				t0 += 32
-				t1 := t0
+				mem64[r_s2 + 24] = t0
 				t0 = mem64[stack + frame.l219]
-				mem64[t1] = t0
-				t0 = mem64[stack + frame.l229]
-				t0 += 40
-				t1 := t0
+				mem64[r_s2 + 32] = t0
 				t0 = mem64[stack + frame.l220]
-				mem64[t1] = t0
+				mem64[r_s2 + 40] = t0
 			end
 			// @loc csg_fast.hydro:7087
 			addr_stack @t1, frame.l218
@@ -90101,11 +90298,10 @@ face_region_2d:
 					a1 = 48
 					invoke gb_reserve
 					t0 := r0
-					mem64[stack + frame.l237] = t0
+					r_s1 := t0
 					// @loc csg_fast.hydro:7102
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l237]
-						r0 := t0
+					if r_s1 ~= 0 then
+						r0 := r_s1
 						goto .L1333
 					end
 				end
@@ -90219,15 +90415,13 @@ face_region_2d:
 			end
 			invoke chain_loops_2d
 			t0 := r0
-			mem64[stack + frame.l242] = t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:7118
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc csg_fast.hydro:7119
-				t0 = mem64[stack + frame.l242]
-				movi @t1, 18446744073709551615
-				if t0 == t1 then
-					t0 = mem64[stack + frame.l242]
-					r0 := t0
+				movi @t0, 18446744073709551615
+				if r_s1 == t0 then
+					r0 := r_s1
 					goto .L1333
 				end
 				// @loc csg_fast.hydro:7120
@@ -90257,15 +90451,13 @@ face_region_2d:
 			a2 := t0
 			invoke triangulate_loopset
 			t0 := r0
-			mem64[stack + frame.l244] = t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:7126
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc csg_fast.hydro:7127
-				t0 = mem64[stack + frame.l244]
-				movi @t1, 18446744073709551615
-				if t0 == t1 then
-					t0 = mem64[stack + frame.l244]
-					r0 := t0
+				movi @t0, 18446744073709551615
+				if r_s1 == t0 then
+					r0 := r_s1
 					goto .L1333
 				end
 				// @loc csg_fast.hydro:7128
@@ -90334,7 +90526,7 @@ face_region_2d:
 			.L1419:
 			// @loc csg_fast.hydro:7139
 			t0 = mem64[r_s0 + 192]
-			r_s2 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:7140
 			t0 = mem64[r_s0 + 200]
 			mem64[stack + frame.l250] = t0
@@ -90367,30 +90559,30 @@ face_region_2d:
 			r_s0 := t0
 			// @loc csg_fast.hydro:7147
 			t0 = mem32[r_s0]
-			r_s3 := t0
+			r_s2 := t0
 			// @loc csg_fast.hydro:7148
 			t0 = mem32[r_s0 + 4]
-			r_s4 := t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:7149
 			t0 = mem32[r_s0 + 8]
-			r_s0 := t0
+			mem64[stack + frame.l258] = t0
 			// @loc csg_fast.hydro:7150
-			t0 = smem32[r_s1 + r_s3 * 4]
-			mem64[stack + frame.l259] = t0
+			t0 = smem32[r_s1 + r_s2 * 4]
+			r_s0 := t0
 			// @loc csg_fast.hydro:7151
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc csg_fast.hydro:7152
 				addr_stack @t0, frame.l240
 				t0 = mem64[t0]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s3
+				t0 := r_s2
 				t1 = 24
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l260] = t0
 				// @loc csg_fast.hydro:7153
-				a0 := r_s2
+				a0 := r_s4
 				a1 = mem64[stack + frame.l250]
 				t0 = mem64[stack + frame.l260]
 				t0 = mem64[t0]
@@ -90409,41 +90601,42 @@ face_region_2d:
 				end
 				invoke weld_add_vertex
 				t0 := r0
-				mem64[stack + frame.l259] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:7154
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l259]
-					r0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L1333
 				end
 				// @loc csg_fast.hydro:7155
-				t0 = mem64[stack + frame.l259]
-				t0 = sext32(t0)
-				mem32[r_s1 + r_s3 * 4] = t0
+				t0 := r_s0
+				mem32[r_s1 + r_s2 * 4] = t0
 			end
 			// @loc csg_fast.hydro:7157
-			t0 = smem32[r_s1 + r_s4 * 4]
-			mem64[stack + frame.l261] = t0
+			t0 = smem32[r_s1 + r_s3 * 4]
+			r_s2 := t0
 			// @loc csg_fast.hydro:7158
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				// @loc csg_fast.hydro:7159
 				addr_stack @t0, frame.l240
 				t0 = mem64[t0]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s4
+				t0 := r_s3
 				t1 = 24
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
-				r_s3 := t0
+				mem64[stack + frame.l262] = t0
 				// @loc csg_fast.hydro:7160
-				a0 := r_s2
+				a0 := r_s4
 				a1 = mem64[stack + frame.l250]
-				t0 = mem64[r_s3]
+				t0 = mem64[stack + frame.l262]
+				t0 = mem64[t0]
 				a2 := t0
-				t0 = mem64[r_s3 + 8]
+				t0 = mem64[stack + frame.l262]
+				t0 = mem64[t0 + 8]
 				a3 := t0
-				t0 = mem64[r_s3 + 16]
+				t0 = mem64[stack + frame.l262]
+				t0 = mem64[t0 + 16]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -90453,41 +90646,44 @@ face_region_2d:
 				end
 				invoke weld_add_vertex
 				t0 := r0
-				mem64[stack + frame.l261] = t0
+				r_s2 := t0
 				// @loc csg_fast.hydro:7161
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l261]
-					r0 := t0
+				if r_s2 <s 0 then
+					r0 := r_s2
 					goto .L1333
 				end
 				// @loc csg_fast.hydro:7162
-				t0 = mem64[stack + frame.l261]
-				t0 = sext32(t0)
-				mem32[r_s1 + r_s4 * 4] = t0
+				t0 := r_s2
+				mem32[r_s1 + r_s3 * 4] = t0
 			end
 			// @loc csg_fast.hydro:7164
-			t0 = smem32[r_s1 + r_s0 * 4]
-			mem64[stack + frame.l263] = t0
+			t0 = mem64[stack + frame.l258]
+			t0:32 := t0:32
+			t0 = smem32[r_s1 + t0 * 4]
+			r_s3 := t0
 			// @loc csg_fast.hydro:7165
-			if t0 <s 0 then
+			if r_s3 <s 0 then
 				// @loc csg_fast.hydro:7166
 				addr_stack @t0, frame.l240
 				t0 = mem64[t0]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s0
+				t0 = mem64[stack + frame.l258]
 				t1 = 24
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
-				r_s3 := t0
+				mem64[stack + frame.l264] = t0
 				// @loc csg_fast.hydro:7167
-				a0 := r_s2
+				a0 := r_s4
 				a1 = mem64[stack + frame.l250]
-				t0 = mem64[r_s3]
+				t0 = mem64[stack + frame.l264]
+				t0 = mem64[t0]
 				a2 := t0
-				t0 = mem64[r_s3 + 8]
+				t0 = mem64[stack + frame.l264]
+				t0 = mem64[t0 + 8]
 				a3 := t0
-				t0 = mem64[r_s3 + 16]
+				t0 = mem64[stack + frame.l264]
+				t0 = mem64[t0 + 16]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -90497,38 +90693,36 @@ face_region_2d:
 				end
 				invoke weld_add_vertex
 				t0 := r0
-				mem64[stack + frame.l263] = t0
+				r_s3 := t0
 				// @loc csg_fast.hydro:7168
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l263]
-					r0 := t0
+				if r_s3 <s 0 then
+					r0 := r_s3
 					goto .L1333
 				end
 				// @loc csg_fast.hydro:7169
-				t0 = mem64[stack + frame.l263]
-				t0 = sext32(t0)
-				mem32[r_s1 + r_s0 * 4] = t0
+				t0 = mem64[stack + frame.l258]
+				t0:32 := t0:32
+				t1 := t0
+				t0 := r_s3
+				mem32[r_s1 + t1 * 4] = t0
 			end
 			// @loc csg_fast.hydro:7171
-			t0 = mem64[stack + frame.l259]
-			t0:32 := t0:32
+			t0:32 := r_s0:32
 			r_s0 := t0
 			// @loc csg_fast.hydro:7172
-			t0 = mem64[stack + frame.l261]
-			t0:32 := t0:32
-			r_s3 := t0
+			t0:32 := r_s2:32
+			r_s2 := t0
 			// @loc csg_fast.hydro:7173
-			t0 = mem64[stack + frame.l263]
-			t0:32 := t0:32
-			r_s4 := t0
+			t0:32 := r_s3:32
+			r_s3 := t0
 			// @loc csg_fast.hydro:7174
-			if r_s0 == r_s3 then
+			if r_s0 == r_s2 then
 				goto .L1422
 			end
-			if r_s3 == r_s4 then
+			if r_s2 == r_s3 then
 				goto .L1422
 			end
-			if r_s4 == r_s0 then
+			if r_s3 == r_s0 then
 				goto .L1422
 			end
 			// @loc csg_fast.hydro:7175
@@ -90538,10 +90732,10 @@ face_region_2d:
 			t0 = mem64[stack + frame.l252]
 			if t0 ~= 0 then
 				// @loc csg_fast.hydro:7177
-				a0 := r_s2
+				a0 := r_s4
 				a1 := r_s0
-				a2 := r_s4
-				a3 := r_s3
+				a2 := r_s3
+				a3 := r_s2
 				t0 = mem64[stack + frame.l251]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
@@ -90555,10 +90749,10 @@ face_region_2d:
 				mem64[stack + frame.l268] = t0
 			else
 				// @loc csg_fast.hydro:7179
-				a0 := r_s2
+				a0 := r_s4
 				a1 := r_s0
-				a2 := r_s3
-				a3 := r_s4
+				a2 := r_s2
+				a3 := r_s3
 				t0 = mem64[stack + frame.l251]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
@@ -90593,25 +90787,25 @@ face_region_2d:
 	end
 
 // @hydro-local emit_face_fan_cached ctx *PassCtx csg_fast.hydro 7188 1 0 0 8 7
-// @hydro-local emit_face_fan_cached f const*PlanarFace csg_fast.hydro 7188 1 4 0 8 7
-// @hydro-local emit_face_fan_cached fs const*FaceSet csg_fast.hydro 7188 0 0 8 8 3
-// @hydro-local emit_face_fan_cached k u32 csg_fast.hydro 7189 0 0 16 4 2
-// @hydro-local emit_face_fan_cached nm const*NormMesh csg_fast.hydro 7191 0 0 24 8 2
-// @hydro-local emit_face_fan_cached mout *RegiEditMesh csg_fast.hydro 7192 0 0 32 8 2
-// @hydro-local emit_face_fan_cached wt *WeldTable csg_fast.hydro 7193 0 0 40 8 2
-// @hydro-local emit_face_fan_cached vmap *i32 csg_fast.hydro 7194 0 0 48 8 2
-// @hydro-local emit_face_fan_cached flip bool csg_fast.hydro 7195 0 0 56 1 2
-// @hydro-local emit_face_fan_cached vi0 u32 csg_fast.hydro 7196 0 0 64 4 2
-// @hydro-local emit_face_fan_cached v0i i64 csg_fast.hydro 7197 0 0 72 8 2
-// @hydro-local emit_face_fan_cached vi_prev u32 csg_fast.hydro 7199 0 0 80 4 2
-// @hydro-local emit_face_fan_cached vpi i64 csg_fast.hydro 7200 0 0 88 8 2
-// @hydro-local emit_face_fan_cached i u32 csg_fast.hydro 7202 1 3 0 4 6
-// @hydro-local emit_face_fan_cached vi_cur u32 csg_fast.hydro 7204 0 0 96 4 2
-// @hydro-local emit_face_fan_cached vci i64 csg_fast.hydro 7205 0 0 104 8 2
-// @hydro-local emit_face_fan_cached u0 u32 csg_fast.hydro 7208 1 0 0 4 6
-// @hydro-local emit_face_fan_cached up u32 csg_fast.hydro 7209 1 1 0 4 6
-// @hydro-local emit_face_fan_cached uc u32 csg_fast.hydro 7210 1 2 0 4 6
-// @hydro-local emit_face_fan_cached rc i64 csg_fast.hydro 7212 0 0 112 8 2
+// @hydro-local emit_face_fan_cached f const*PlanarFace csg_fast.hydro 7188 0 0 8 8 3
+// @hydro-local emit_face_fan_cached fs const*FaceSet csg_fast.hydro 7188 0 0 16 8 3
+// @hydro-local emit_face_fan_cached k u32 csg_fast.hydro 7189 0 0 24 4 2
+// @hydro-local emit_face_fan_cached nm const*NormMesh csg_fast.hydro 7191 0 0 32 8 2
+// @hydro-local emit_face_fan_cached mout *RegiEditMesh csg_fast.hydro 7192 0 0 40 8 2
+// @hydro-local emit_face_fan_cached wt *WeldTable csg_fast.hydro 7193 0 0 48 8 2
+// @hydro-local emit_face_fan_cached vmap *i32 csg_fast.hydro 7194 0 0 56 8 2
+// @hydro-local emit_face_fan_cached flip bool csg_fast.hydro 7195 0 0 64 1 2
+// @hydro-local emit_face_fan_cached vi0 u32 csg_fast.hydro 7196 0 0 72 4 2
+// @hydro-local emit_face_fan_cached v0i i64 csg_fast.hydro 7197 0 0 80 8 2
+// @hydro-local emit_face_fan_cached vi_prev u32 csg_fast.hydro 7199 0 0 88 4 2
+// @hydro-local emit_face_fan_cached vpi i64 csg_fast.hydro 7200 0 0 96 8 2
+// @hydro-local emit_face_fan_cached i u32 csg_fast.hydro 7202 0 0 104 4 2
+// @hydro-local emit_face_fan_cached vi_cur u32 csg_fast.hydro 7204 0 0 112 4 2
+// @hydro-local emit_face_fan_cached vci i64 csg_fast.hydro 7205 1 0 0 8 6
+// @hydro-local emit_face_fan_cached u0 u32 csg_fast.hydro 7208 1 1 0 4 6
+// @hydro-local emit_face_fan_cached up u32 csg_fast.hydro 7209 1 2 0 4 6
+// @hydro-local emit_face_fan_cached uc u32 csg_fast.hydro 7210 1 3 0 4 6
+// @hydro-local emit_face_fan_cached rc i64 csg_fast.hydro 7212 1 4 0 8 6
 // @loc csg_fast.hydro:7188
 align 4
 emit_face_fan_cached:
@@ -90620,12 +90814,13 @@ emit_face_fan_cached:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l19: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64), outargs 48, align 16
 			r_s0 := a0
-			r_s4 := a1
+			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			// @loc csg_fast.hydro:7189
-			t0 = mem32[r_s4 + 84]
+			t0 = mem64[stack + frame.l1]
+			t0 = mem32[t0 + 84]
 			mem64[stack + frame.l3] = t0
 			// @loc csg_fast.hydro:7190
 			if t0 <u 3 then
@@ -90674,7 +90869,8 @@ emit_face_fan_cached:
 			t0 = mem64[stack + frame.l2]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
-			t0 = mem32[r_s4 + 80]
+			t0 = mem64[stack + frame.l1]
+			t0 = mem32[t0 + 80]
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
@@ -90706,7 +90902,8 @@ emit_face_fan_cached:
 			t0 = mem64[stack + frame.l2]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
-			t0 = mem32[r_s4 + 80]
+			t0 = mem64[stack + frame.l1]
+			t0 = mem32[t0 + 80]
 			t0:32 += 1
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
@@ -90736,19 +90933,23 @@ emit_face_fan_cached:
 				goto .L1423
 			end
 			// @loc csg_fast.hydro:7202
-			r_s3 = 2
+			t0 = 2
+			mem64[stack + frame.l13] = t0
 			// @loc csg_fast.hydro:7203
 			.L1425:
-			t0 = mem64[stack + frame.l3]
-			if r_s3 >=u t0 then
+			t0 = mem64[stack + frame.l13]
+			t1 = mem64[stack + frame.l3]
+			if t0 >=u t1 then
 				goto .L1426
 			end
 			// @loc csg_fast.hydro:7204
 			t0 = mem64[stack + frame.l2]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
-			t0 = mem32[r_s4 + 80]
-			t0:32 += r_s3:32
+			t0 = mem64[stack + frame.l1]
+			t0 = mem32[t0 + 80]
+			t1 = mem64[stack + frame.l13]
+			t0:32 += t1:32
 			t0 <<= 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
@@ -90769,11 +90970,10 @@ emit_face_fan_cached:
 			end
 			invoke weld_index_cached
 			t0 := r0
-			mem64[stack + frame.l15] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7206
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L1423
 			end
 			// @loc csg_fast.hydro:7207
@@ -90787,37 +90987,36 @@ emit_face_fan_cached:
 				// @loc csg_fast.hydro:7208
 				t0 = mem64[stack + frame.l10]
 				t0:32 := t0:32
-				r_s0 := t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:7209
 				t0 = mem64[stack + frame.l12]
 				t0:32 := t0:32
-				r_s1 := t0
-				// @loc csg_fast.hydro:7210
-				t0 = mem64[stack + frame.l15]
-				t0:32 := t0:32
 				r_s2 := t0
+				// @loc csg_fast.hydro:7210
+				t0:32 := r_s0:32
+				r_s3 := t0
 				// @loc csg_fast.hydro:7211
-				if r_s0 == r_s1 then
-					goto .L1427
-				end
-				if r_s0 == r_s2 then
-					goto .L1427
-				end
 				if r_s1 == r_s2 then
 					goto .L1427
 				end
+				if r_s1 == r_s3 then
+					goto .L1427
+				end
+				if r_s2 == r_s3 then
+					goto .L1427
+				end
 				// @loc csg_fast.hydro:7212
-				t0 = 0
-				mem64[stack + frame.l19] = t0
+				r_s4 = 0
 				// @loc csg_fast.hydro:7213
 				t0 = mem64[stack + frame.l8]
 				if t0 ~= 0 then
 					// @loc csg_fast.hydro:7214
 					a0 = mem64[stack + frame.l5]
-					a1 := r_s0
-					a2 := r_s2
-					a3 := r_s1
-					t0 = mem16[r_s4 + 88]
+					a1 := r_s1
+					a2 := r_s3
+					a3 := r_s2
+					t0 = mem64[stack + frame.l1]
+					t0 = mem16[t0 + 88]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -90827,14 +91026,15 @@ emit_face_fan_cached:
 					end
 					invoke mesh_add_tri
 					t0 := r0
-					mem64[stack + frame.l19] = t0
+					r_s4 := t0
 				else
 					// @loc csg_fast.hydro:7216
 					a0 = mem64[stack + frame.l5]
-					a1 := r_s0
-					a2 := r_s1
-					a3 := r_s2
-					t0 = mem16[r_s4 + 88]
+					a1 := r_s1
+					a2 := r_s2
+					a3 := r_s3
+					t0 = mem64[stack + frame.l1]
+					t0 = mem16[t0 + 88]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -90844,25 +91044,25 @@ emit_face_fan_cached:
 					end
 					invoke mesh_add_tri
 					t0 := r0
-					mem64[stack + frame.l19] = t0
+					r_s4 := t0
 				end
 				// @loc csg_fast.hydro:7218
-				t0 = mem64[stack + frame.l19]
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l19]
-					r0 := t0
+				if r_s4 <s 0 then
+					r0 := r_s4
 					goto .L1423
 				end
 				.L1427:
 			end
 			// @loc csg_fast.hydro:7221
-			t0 = mem64[stack + frame.l15]
+			t0 := r_s0
 			mem64[stack + frame.l12] = t0
 			// @loc csg_fast.hydro:7222
 			t0 = mem64[stack + frame.l14]
 			mem64[stack + frame.l11] = t0
 			// @loc csg_fast.hydro:7223
-			r_s3:32 += 1
+			t0 = mem64[stack + frame.l13]
+			t0:32 += 1
+			mem64[stack + frame.l13] = t0
 			goto .L1425
 			.L1426:
 			// @loc csg_fast.hydro:7225
@@ -90877,51 +91077,51 @@ emit_face_fan_cached:
 // @hydro-local fallback_face_legacy sfs const*FaceSet csg_fast.hydro 7228 0 0 8 8 3
 // @hydro-local fallback_face_legacy p const*PlanarFace csg_fast.hydro 7228 1 4 0 8 7
 // @hydro-local fallback_face_legacy k u32 csg_fast.hydro 7229 0 0 16 4 2
-// @hydro-local fallback_face_legacy grc i64 csg_fast.hydro 7233 0 0 24 8 2
-// @hydro-local fallback_face_legacy prc i64 csg_fast.hydro 7239 0 0 32 8 2
+// @hydro-local fallback_face_legacy grc i64 csg_fast.hydro 7233 1 1 0 8 6
+// @hydro-local fallback_face_legacy prc i64 csg_fast.hydro 7239 1 1 0 8 6
 // @hydro-local fallback_face_legacy otc u32 csg_fast.hydro 7243 1 1 0 4 6
 // @hydro-local fallback_face_legacy cb *u8 csg_fast.hydro 7247 1 2 0 8 6
 // @hydro-local fallback_face_legacy cdb *u8 csg_fast.hydro 7252 1 1 0 8 6
 // @hydro-local fallback_face_legacy cap u32 csg_fast.hydro 7258 1 2 0 4 6
 // @hydro-local fallback_face_legacy csz usize csg_fast.hydro 7259 1 1 0 8 6
-// @hydro-local fallback_face_legacy a0 *u8 csg_fast.hydro 7260 0 0 40 8 2
-// @hydro-local fallback_face_legacy a1 *u8 csg_fast.hydro 7261 0 0 48 8 2
-// @hydro-local fallback_face_legacy a2 *u8 csg_fast.hydro 7262 0 0 56 8 2
-// @hydro-local fallback_face_legacy a3 *u8 csg_fast.hydro 7263 0 0 64 8 2
-// @hydro-local fallback_face_legacy a4 *u8 csg_fast.hydro 7264 0 0 72 8 2
-// @hydro-local fallback_face_legacy a5 *u8 csg_fast.hydro 7265 0 0 80 8 2
-// @hydro-local fallback_face_legacy a6 *u8 csg_fast.hydro 7266 0 0 88 8 2
-// @hydro-local fallback_face_legacy a7 *u8 csg_fast.hydro 7267 0 0 96 8 2
-// @hydro-local fallback_face_legacy a8 *u8 csg_fast.hydro 7268 0 0 104 8 2
-// @hydro-local fallback_face_legacy a9 *u8 csg_fast.hydro 7269 0 0 112 8 2
-// @hydro-local fallback_face_legacy a10 *u8 csg_fast.hydro 7270 0 0 120 8 2
-// @hydro-local fallback_face_legacy a11 *u8 csg_fast.hydro 7271 0 0 128 8 2
-// @hydro-local fallback_face_legacy a12 *u8 csg_fast.hydro 7272 0 0 136 8 2
-// @hydro-local fallback_face_legacy a13 *u8 csg_fast.hydro 7273 0 0 144 8 2
+// @hydro-local fallback_face_legacy a0 *u8 csg_fast.hydro 7260 0 0 24 8 2
+// @hydro-local fallback_face_legacy a1 *u8 csg_fast.hydro 7261 0 0 32 8 2
+// @hydro-local fallback_face_legacy a2 *u8 csg_fast.hydro 7262 0 0 40 8 2
+// @hydro-local fallback_face_legacy a3 *u8 csg_fast.hydro 7263 0 0 48 8 2
+// @hydro-local fallback_face_legacy a4 *u8 csg_fast.hydro 7264 0 0 56 8 2
+// @hydro-local fallback_face_legacy a5 *u8 csg_fast.hydro 7265 0 0 64 8 2
+// @hydro-local fallback_face_legacy a6 *u8 csg_fast.hydro 7266 0 0 72 8 2
+// @hydro-local fallback_face_legacy a7 *u8 csg_fast.hydro 7267 0 0 80 8 2
+// @hydro-local fallback_face_legacy a8 *u8 csg_fast.hydro 7268 0 0 88 8 2
+// @hydro-local fallback_face_legacy a9 *u8 csg_fast.hydro 7269 0 0 96 8 2
+// @hydro-local fallback_face_legacy a10 *u8 csg_fast.hydro 7270 0 0 104 8 2
+// @hydro-local fallback_face_legacy a11 *u8 csg_fast.hydro 7271 0 0 112 8 2
+// @hydro-local fallback_face_legacy a12 *u8 csg_fast.hydro 7272 0 0 120 8 2
+// @hydro-local fallback_face_legacy a13 *u8 csg_fast.hydro 7273 0 0 128 8 2
 // @hydro-local fallback_face_legacy a14 *u8 csg_fast.hydro 7274 1 1 0 8 6
 // @hydro-local fallback_face_legacy nm const*NormMesh csg_fast.hydro 7288 1 2 0 8 6
-// @hydro-local fallback_face_legacy vi0 u32 csg_fast.hydro 7289 0 0 152 4 2
+// @hydro-local fallback_face_legacy vi0 u32 csg_fast.hydro 7289 0 0 136 4 2
 // @hydro-local fallback_face_legacy nft u32 csg_fast.hydro 7290 1 1 0 4 6
-// @hydro-local fallback_face_legacy i u32 csg_fast.hydro 7291 0 0 160 4 2
-// @hydro-local fallback_face_legacy vib u32 csg_fast.hydro 7293 0 0 168 4 2
-// @hydro-local fallback_face_legacy vic u32 csg_fast.hydro 7294 0 0 176 4 2
-// @hydro-local fallback_face_legacy x0 f64 csg_fast.hydro 7299 0 0 184 8 2
-// @hydro-local fallback_face_legacy y0 f64 csg_fast.hydro 7299 0 0 192 8 2
-// @hydro-local fallback_face_legacy z0 f64 csg_fast.hydro 7299 0 0 200 8 2
-// @hydro-local fallback_face_legacy x1 f64 csg_fast.hydro 7300 0 0 208 8 2
-// @hydro-local fallback_face_legacy y1 f64 csg_fast.hydro 7300 0 0 216 8 2
-// @hydro-local fallback_face_legacy z1 f64 csg_fast.hydro 7300 0 0 224 8 2
-// @hydro-local fallback_face_legacy x2 f64 csg_fast.hydro 7301 0 0 232 8 2
-// @hydro-local fallback_face_legacy y2 f64 csg_fast.hydro 7301 0 0 240 8 2
-// @hydro-local fallback_face_legacy z2 f64 csg_fast.hydro 7301 0 0 248 8 2
-// @hydro-local fallback_face_legacy bx0 f64 csg_fast.hydro 7302 0 0 256 8 2
-// @hydro-local fallback_face_legacy bx1 f64 csg_fast.hydro 7302 0 0 264 8 2
-// @hydro-local fallback_face_legacy by0 f64 csg_fast.hydro 7305 0 0 272 8 2
-// @hydro-local fallback_face_legacy by1 f64 csg_fast.hydro 7305 0 0 280 8 2
-// @hydro-local fallback_face_legacy bz0 f64 csg_fast.hydro 7308 0 0 288 8 2
-// @hydro-local fallback_face_legacy bz1 f64 csg_fast.hydro 7308 0 0 296 8 2
+// @hydro-local fallback_face_legacy i u32 csg_fast.hydro 7291 0 0 144 4 2
+// @hydro-local fallback_face_legacy vib u32 csg_fast.hydro 7293 0 0 152 4 2
+// @hydro-local fallback_face_legacy vic u32 csg_fast.hydro 7294 0 0 160 4 2
+// @hydro-local fallback_face_legacy x0 f64 csg_fast.hydro 7299 0 0 168 8 2
+// @hydro-local fallback_face_legacy y0 f64 csg_fast.hydro 7299 0 0 176 8 2
+// @hydro-local fallback_face_legacy z0 f64 csg_fast.hydro 7299 0 0 184 8 2
+// @hydro-local fallback_face_legacy x1 f64 csg_fast.hydro 7300 0 0 192 8 2
+// @hydro-local fallback_face_legacy y1 f64 csg_fast.hydro 7300 0 0 200 8 2
+// @hydro-local fallback_face_legacy z1 f64 csg_fast.hydro 7300 0 0 208 8 2
+// @hydro-local fallback_face_legacy x2 f64 csg_fast.hydro 7301 0 0 216 8 2
+// @hydro-local fallback_face_legacy y2 f64 csg_fast.hydro 7301 0 0 224 8 2
+// @hydro-local fallback_face_legacy z2 f64 csg_fast.hydro 7301 0 0 232 8 2
+// @hydro-local fallback_face_legacy bx0 f64 csg_fast.hydro 7302 0 0 240 8 2
+// @hydro-local fallback_face_legacy bx1 f64 csg_fast.hydro 7302 0 0 248 8 2
+// @hydro-local fallback_face_legacy by0 f64 csg_fast.hydro 7305 0 0 256 8 2
+// @hydro-local fallback_face_legacy by1 f64 csg_fast.hydro 7305 0 0 264 8 2
+// @hydro-local fallback_face_legacy bz0 f64 csg_fast.hydro 7308 0 0 272 8 2
+// @hydro-local fallback_face_legacy bz1 f64 csg_fast.hydro 7308 0 0 280 8 2
 // @hydro-local fallback_face_legacy old_src const*NormMesh csg_fast.hydro 7330 1 1 0 8 6
-// @hydro-local fallback_face_legacy rc i64 csg_fast.hydro 7332 0 0 304 8 2
+// @hydro-local fallback_face_legacy rc i64 csg_fast.hydro 7332 1 0 0 8 6
 // @loc csg_fast.hydro:7228
 align 4
 fallback_face_legacy:
@@ -90930,7 +91130,7 @@ fallback_face_legacy:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l4: u64, l5: u64, l6: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l49: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l4: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64), align 16
 			r_s3 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
@@ -90951,11 +91151,10 @@ fallback_face_legacy:
 				a0 := t0
 				invoke oracle_ensure_grid
 				t0 := r0
-				mem64[stack + frame.l5] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:7234
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L1428
 				end
 				// @loc csg_fast.hydro:7235
@@ -90975,11 +91174,10 @@ fallback_face_legacy:
 				a2 = 64
 				invoke poly_pool_init
 				t0 := r0
-				mem64[stack + frame.l6] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:7240
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l6]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L1428
 				end
 			end
@@ -92321,13 +92519,12 @@ fallback_face_legacy:
 			a0 := r_s3
 			invoke run_clip_pass
 			t0 := r0
-			mem64[stack + frame.l49] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7333
 			t0 := r_s1
 			mem64[r_s3 + 16] = t0
 			// @loc csg_fast.hydro:7334
-			t0 = mem64[stack + frame.l49]
-			r0 := t0
+			r0 := r_s0
 			.L1428:
 		end
 		ret
@@ -92341,9 +92538,9 @@ fallback_face_legacy:
 // @hydro-local run_clip_pass_faces cbuf_cap u64 csg_fast.hydro 7340 0 0 56 8 2
 // @hydro-local run_clip_pass_faces cbuf_p *u8 csg_fast.hydro 7342 1 0 0 8 6
 // @hydro-local run_clip_pass_faces cross_buf *u32 csg_fast.hydro 7344 0 0 64 8 2
-// @hydro-local run_clip_pass_faces pview FaceMeshView csg_fast.hydro 7346 0 0 408 16 2
-// @hydro-local run_clip_pass_faces qview FaceMeshView csg_fast.hydro 7349 0 0 424 16 2
-// @hydro-local run_clip_pass_faces fb FallbackMesh csg_fast.hydro 7353 0 0 440 336 2
+// @hydro-local run_clip_pass_faces pview FaceMeshView csg_fast.hydro 7346 0 0 368 16 2
+// @hydro-local run_clip_pass_faces qview FaceMeshView csg_fast.hydro 7349 0 0 384 16 2
+// @hydro-local run_clip_pass_faces fb FallbackMesh csg_fast.hydro 7353 0 0 400 336 2
 // @hydro-local run_clip_pass_faces op u32 csg_fast.hydro 7356 1 0 0 4 6
 // @hydro-local run_clip_pass_faces is_b bool csg_fast.hydro 7357 1 1 0 1 6
 // @hydro-local run_clip_pass_faces keep_out_box bool csg_fast.hydro 7358 0 0 72 1 2
@@ -92368,8 +92565,8 @@ fallback_face_legacy:
 // @hydro-local run_clip_pass_faces have_grid bool csg_fast.hydro 7393 0 0 224 1 2
 // @hydro-local run_clip_pass_faces pi u32 csg_fast.hydro 7395 0 0 232 4 2
 // @hydro-local run_clip_pass_faces p const*PlanarFace csg_fast.hydro 7397 1 0 0 8 6
-// @hydro-local run_clip_pass_faces rc0 i64 csg_fast.hydro 7404 0 0 240 8 2
-// @hydro-local run_clip_pass_faces n_cross u32 csg_fast.hydro 7411 1 3 0 4 6
+// @hydro-local run_clip_pass_faces rc0 i64 csg_fast.hydro 7404 1 1 0 8 6
+// @hydro-local run_clip_pass_faces n_cross u32 csg_fast.hydro 7411 0 0 240 4 2
 // @hydro-local run_clip_pass_faces fx0 f64 csg_fast.hydro 7413 0 0 248 8 2
 // @hydro-local run_clip_pass_faces cx0 i32 csg_fast.hydro 7414 0 0 256 4 2
 // @hydro-local run_clip_pass_faces fx1 f64 csg_fast.hydro 7416 0 0 264 8 2
@@ -92379,25 +92576,25 @@ fallback_face_legacy:
 // @hydro-local run_clip_pass_faces fy1 f64 csg_fast.hydro 7422 0 0 296 8 2
 // @hydro-local run_clip_pass_faces cy1 i32 csg_fast.hydro 7423 0 0 304 4 2
 // @hydro-local run_clip_pass_faces fz0 f64 csg_fast.hydro 7425 0 0 312 8 2
-// @hydro-local run_clip_pass_faces cz0 i32 csg_fast.hydro 7426 0 0 320 4 2
-// @hydro-local run_clip_pass_faces fz1 f64 csg_fast.hydro 7428 0 0 328 8 2
-// @hydro-local run_clip_pass_faces cz1 i32 csg_fast.hydro 7429 0 0 336 4 2
-// @hydro-local run_clip_pass_faces stamp u32 csg_fast.hydro 7431 0 0 344 4 2
-// @hydro-local run_clip_pass_faces cz i32 csg_fast.hydro 7432 0 0 352 4 2
-// @hydro-local run_clip_pass_faces cy i32 csg_fast.hydro 7434 0 0 360 4 2
-// @hydro-local run_clip_pass_faces row i32 csg_fast.hydro 7436 0 0 368 4 2
-// @hydro-local run_clip_pass_faces cx i32 csg_fast.hydro 7437 0 0 376 4 2
-// @hydro-local run_clip_pass_faces cur u32 csg_fast.hydro 7439 1 4 0 4 6
+// @hydro-local run_clip_pass_faces cz0 i32 csg_fast.hydro 7426 1 1 0 4 6
+// @hydro-local run_clip_pass_faces fz1 f64 csg_fast.hydro 7428 0 0 320 8 2
+// @hydro-local run_clip_pass_faces cz1 i32 csg_fast.hydro 7429 0 0 328 4 2
+// @hydro-local run_clip_pass_faces stamp u32 csg_fast.hydro 7431 0 0 336 4 2
+// @hydro-local run_clip_pass_faces cz i32 csg_fast.hydro 7432 0 0 344 4 2
+// @hydro-local run_clip_pass_faces cy i32 csg_fast.hydro 7434 1 4 0 4 6
+// @hydro-local run_clip_pass_faces row i32 csg_fast.hydro 7436 0 0 352 4 2
+// @hydro-local run_clip_pass_faces cx i32 csg_fast.hydro 7437 1 2 0 4 6
+// @hydro-local run_clip_pass_faces cur u32 csg_fast.hydro 7439 0 0 360 4 2
 // @hydro-local run_clip_pass_faces ei_g usize csg_fast.hydro 7441 1 1 0 8 6
-// @hydro-local run_clip_pass_faces qf u32 csg_fast.hydro 7442 1 2 0 4 6
+// @hydro-local run_clip_pass_faces qf u32 csg_fast.hydro 7442 1 3 0 4 6
 // @hydro-local run_clip_pass_faces q const*PlanarFace csg_fast.hydro 7446 1 1 0 8 6
-// @hydro-local run_clip_pass_faces cent P3 csg_fast.hydro 7465 0 0 776 24 2
+// @hydro-local run_clip_pass_faces cent P3 csg_fast.hydro 7465 0 0 736 24 2
 // @hydro-local run_clip_pass_faces ins bool csg_fast.hydro 7467 1 1 0 1 6
 // @hydro-local run_clip_pass_faces keep bool csg_fast.hydro 7469 1 1 0 1 6
-// @hydro-local run_clip_pass_faces rc1 i64 csg_fast.hydro 7471 0 0 384 8 2
-// @hydro-local run_clip_pass_faces fr FaceRegion csg_fast.hydro 7479 0 0 800 304 2
-// @hydro-local run_clip_pass_faces frc i64 csg_fast.hydro 7499 0 0 392 8 2
-// @hydro-local run_clip_pass_faces lrc i64 csg_fast.hydro 7506 0 0 400 8 2
+// @hydro-local run_clip_pass_faces rc1 i64 csg_fast.hydro 7471 1 1 0 8 6
+// @hydro-local run_clip_pass_faces fr FaceRegion csg_fast.hydro 7479 0 0 760 304 2
+// @hydro-local run_clip_pass_faces frc i64 csg_fast.hydro 7499 1 1 0 8 6
+// @hydro-local run_clip_pass_faces lrc i64 csg_fast.hydro 7506 1 0 0 8 6
 // @loc csg_fast.hydro:7337
 align 4
 run_clip_pass_faces:
@@ -92406,7 +92603,7 @@ run_clip_pass_faces:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l35: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l61: u64, l63: u64, l64: u64, l8: u8[16], l9: u8[16], l10: u8[336], l58: u8[24], l62: u8[304]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l47: u64, l48: u64, l49: u64, l50: u64, l52: u64, l54: u64, l8: u8[16], l9: u8[16], l10: u8[336], l58: u8[24], l62: u8[304]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -93044,11 +93241,10 @@ run_clip_pass_faces:
 				a2 = mem64[stack + frame.l1]
 				invoke emit_face_fan_cached
 				t0 := r0
-				mem64[stack + frame.l35] = t0
+				r_s1 := t0
 				// @loc csg_fast.hydro:7405
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l35]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L1455
 				end
 			end
@@ -93060,7 +93256,8 @@ run_clip_pass_faces:
 			goto .L1466
 			.L1468:
 			// @loc csg_fast.hydro:7411
-			r_s3 = 0
+			t0 = 0
+			mem64[stack + frame.l36] = t0
 			// @loc csg_fast.hydro:7412
 			t0 = mem64[stack + frame.l32]
 			if t0 == 0 then
@@ -93928,7 +94125,8 @@ run_clip_pass_faces:
 				cvttsd2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l46] = t0
+			r_s1 := t0
+			t0 := r_s1
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -93954,24 +94152,19 @@ run_clip_pass_faces:
 				ucomisd xmm0, xmm1
 				jbe .L1475
 			end
-			t0 = mem64[stack + frame.l46]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l46] = t0
+			r_s1 -= 1
+			r_s1 = sext32(r_s1)
 			.L1475:
 			// @loc csg_fast.hydro:7427
-			t0 = mem64[stack + frame.l46]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l46] = t0
+			if r_s1 <s 0 then
+				r_s1 = 0
 			else
-				t0 = mem64[stack + frame.l46]
-				t1 = mem64[stack + frame.l26]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l26]
+				if r_s1 >=s t0 then
 					t0 = mem64[stack + frame.l26]
 					t0 -= 1
 					t0 = sext32(t0)
-					mem64[stack + frame.l46] = t0
+					r_s1 := t0
 				end
 			end
 			// @loc csg_fast.hydro:7428
@@ -94131,7 +94324,7 @@ run_clip_pass_faces:
 			.L1477:
 			mem64[stack + frame.l49] = t0
 			// @loc csg_fast.hydro:7432
-			t0 = mem64[stack + frame.l46]
+			t0 := r_s1
 			mem64[stack + frame.l50] = t0
 			// @loc csg_fast.hydro:7433
 			.L1478:
@@ -94141,13 +94334,11 @@ run_clip_pass_faces:
 				goto .L1479
 			end
 			// @loc csg_fast.hydro:7434
-			t0 = mem64[stack + frame.l42]
-			mem64[stack + frame.l51] = t0
+			r_s4 = mem64[stack + frame.l42]
 			// @loc csg_fast.hydro:7435
 			.L1480:
-			t0 = mem64[stack + frame.l51]
-			t1 = mem64[stack + frame.l44]
-			if t0 >s t1 then
+			t0 = mem64[stack + frame.l44]
+			if r_s4 >s t0 then
 				goto .L1481
 			end
 			// @loc csg_fast.hydro:7436
@@ -94156,7 +94347,7 @@ run_clip_pass_faces:
 			t0 *= t1
 			t0 = sext32(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l51]
+			t0 := r_s4
 			t1 = mem64[stack + frame.l24]
 			t0 *= t1
 			t0 = sext32(t0)
@@ -94166,43 +94357,41 @@ run_clip_pass_faces:
 			t0 = sext32(t0)
 			mem64[stack + frame.l52] = t0
 			// @loc csg_fast.hydro:7437
-			t0 = mem64[stack + frame.l38]
-			mem64[stack + frame.l53] = t0
+			r_s2 = mem64[stack + frame.l38]
 			// @loc csg_fast.hydro:7438
 			.L1482:
-			t0 = mem64[stack + frame.l53]
-			t1 = mem64[stack + frame.l40]
-			if t0 >s t1 then
+			t0 = mem64[stack + frame.l40]
+			if r_s2 >s t0 then
 				goto .L1483
 			end
 			// @loc csg_fast.hydro:7439
 			t0 = mem64[stack + frame.l52]
-			t1 = mem64[stack + frame.l53]
-			t0 += t1
+			t0 += r_s2
 			t0 = sext32(t0)
 			t1 = mem64[stack + frame.l28]
 			t0 = mem32[t1 + t0 * 4]
-			r_s4 := t0
+			mem64[stack + frame.l54] = t0
 			// @loc csg_fast.hydro:7440
 			.L1484:
-			if r_s4 == 0 then
+			t0 = mem64[stack + frame.l54]
+			if t0 == 0 then
 				goto .L1485
 			end
 			// @loc csg_fast.hydro:7441
-			t0 := r_s4
+			t0 = mem64[stack + frame.l54]
 			t0:32 -= 1
 			r_s1 := t0
 			// @loc csg_fast.hydro:7442
 			t1 = mem64[stack + frame.l29]
 			t0 = mem32[t1 + r_s1 * 4]
-			r_s2 := t0
+			r_s3 := t0
 			// @loc csg_fast.hydro:7443
 			t1 = mem64[stack + frame.l30]
 			t0 = mem32[t1 + r_s1 * 4]
-			r_s4 := t0
+			mem64[stack + frame.l54] = t0
 			// @loc csg_fast.hydro:7444
 			t1 = mem64[stack + frame.l31]
-			t0 = mem32[t1 + r_s2 * 4]
+			t0 = mem32[t1 + r_s3 * 4]
 			t1 = mem64[stack + frame.l49]
 			if t0 == t1 then
 				goto .L1484
@@ -94210,12 +94399,12 @@ run_clip_pass_faces:
 			// @loc csg_fast.hydro:7445
 			t0 = mem64[stack + frame.l49]
 			t1 = mem64[stack + frame.l31]
-			mem32[t1 + r_s2 * 4] = t0
+			mem32[t1 + r_s3 * 4] = t0
 			// @loc csg_fast.hydro:7446
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s3
 			t1 = 96
 			t0 *= t1
 			t1 = mem64[stack + frame.e0]
@@ -94423,30 +94612,34 @@ run_clip_pass_faces:
 				// @loc csg_fast.hydro:7449
 				t0 = mem64[stack + frame.l5]
 				t0:32 := t0:32
-				if r_s3 <u t0 then
+				t1 := t0
+				t0 = mem64[stack + frame.l36]
+				if t0 <u t1 then
 					// @loc csg_fast.hydro:7450
-					t0 := r_s2
+					t0 = mem64[stack + frame.l36]
+					t0 <<= 2
 					t1 = mem64[stack + frame.l7]
-					mem32[t1 + r_s3 * 4] = t0
+					t0 += t1
+					t1 := t0
+					t0 := r_s3
+					mem32[t1] = t0
 					// @loc csg_fast.hydro:7451
-					r_s3:32 += 1
+					t0 = mem64[stack + frame.l36]
+					t0:32 += 1
+					mem64[stack + frame.l36] = t0
 				end
 			end
 			.L1486:
 			goto .L1484
 			.L1485:
 			// @loc csg_fast.hydro:7456
-			t0 = mem64[stack + frame.l53]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l53] = t0
+			r_s2 += 1
+			r_s2 = sext32(r_s2)
 			goto .L1482
 			.L1483:
 			// @loc csg_fast.hydro:7458
-			t0 = mem64[stack + frame.l51]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l51] = t0
+			r_s4 += 1
+			r_s4 = sext32(r_s4)
 			goto .L1480
 			.L1481:
 			// @loc csg_fast.hydro:7460
@@ -94458,7 +94651,8 @@ run_clip_pass_faces:
 			.L1479:
 			.L1470:
 			// @loc csg_fast.hydro:7464
-			if r_s3 == 0 then
+			t0 = mem64[stack + frame.l36]
+			if t0 == 0 then
 				// @loc csg_fast.hydro:7465
 				// @loc csg_fast.hydro:7466
 				a0 := r_s0
@@ -94516,11 +94710,10 @@ run_clip_pass_faces:
 					a2 = mem64[stack + frame.l1]
 					invoke emit_face_fan_cached
 					t0 := r0
-					mem64[stack + frame.l61] = t0
+					r_s1 := t0
 					// @loc csg_fast.hydro:7472
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l61]
-						r0 := t0
+					if r_s1 ~= 0 then
+						r0 := r_s1
 						goto .L1455
 					end
 				end
@@ -94666,12 +94859,12 @@ run_clip_pass_faces:
 			addr_stack @t0, frame.l62
 			a0 := t0
 			a1 = mem64[stack + frame.l7]
-			a2 := r_s3
+			a2 = mem64[stack + frame.l36]
 			invoke face_region_2d
 			t0 := r0
-			mem64[stack + frame.l63] = t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:7500
-			if t0 == 0 then
+			if r_s1 == 0 then
 				// @loc csg_fast.hydro:7501
 				t0 = mem64[stack + frame.l33]
 				t0:32 += 1
@@ -94680,10 +94873,8 @@ run_clip_pass_faces:
 				goto .L1466
 			end
 			// @loc csg_fast.hydro:7504
-			t0 = mem64[stack + frame.l63]
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l63]
-				r0 := t0
+			if r_s1 <s 0 then
+				r0 := r_s1
 				goto .L1455
 			end
 			// @loc csg_fast.hydro:7505
@@ -94699,11 +94890,10 @@ run_clip_pass_faces:
 			a3 := r_s0
 			invoke fallback_face_legacy
 			t0 := r0
-			mem64[stack + frame.l64] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7507
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l64]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L1455
 			end
 			// @loc csg_fast.hydro:7508
@@ -94720,14 +94910,14 @@ run_clip_pass_faces:
 	end
 
 // @hydro-local fast_boolean ma const*u8 csg_fast.hydro 7520 1 0 0 8 7
-// @hydro-local fast_boolean mb const*u8 csg_fast.hydro 7520 1 2 0 8 7
+// @hydro-local fast_boolean mb const*u8 csg_fast.hydro 7520 1 1 0 8 7
 // @hydro-local fast_boolean op u32 csg_fast.hydro 7520 0 0 48 4 3
 // @hydro-local fast_boolean mout *u8 csg_fast.hydro 7520 0 0 56 8 3
-// @hydro-local fast_boolean a const*RegiEditMesh csg_fast.hydro 7525 1 1 0 8 6
-// @hydro-local fast_boolean b const*RegiEditMesh csg_fast.hydro 7526 1 2 0 8 6
-// @hydro-local fast_boolean out *RegiEditMesh csg_fast.hydro 7527 1 0 0 8 6
-// @hydro-local fast_boolean aabb_a Aabb3 csg_fast.hydro 7551 0 0 280 48 2
-// @hydro-local fast_boolean aabb_b Aabb3 csg_fast.hydro 7552 0 0 328 48 2
+// @hydro-local fast_boolean a const*RegiEditMesh csg_fast.hydro 7525 1 2 0 8 6
+// @hydro-local fast_boolean b const*RegiEditMesh csg_fast.hydro 7526 1 3 0 8 6
+// @hydro-local fast_boolean out *RegiEditMesh csg_fast.hydro 7527 1 1 0 8 6
+// @hydro-local fast_boolean aabb_a Aabb3 csg_fast.hydro 7551 0 0 256 48 2
+// @hydro-local fast_boolean aabb_b Aabb3 csg_fast.hydro 7552 0 0 304 48 2
 // @hydro-local fast_boolean cmin_x f64 csg_fast.hydro 7556 0 0 64 8 2
 // @hydro-local fast_boolean cmin_y f64 csg_fast.hydro 7557 0 0 72 8 2
 // @hydro-local fast_boolean cmin_z f64 csg_fast.hydro 7558 0 0 80 8 2
@@ -94740,54 +94930,54 @@ run_clip_pass_faces:
 // @hydro-local fast_boolean scale f64 csg_fast.hydro 7566 0 0 136 8 2
 // @hydro-local fast_boolean inv_scale f64 csg_fast.hydro 7567 0 0 144 8 2
 // @hydro-local fast_boolean pad_w f64 csg_fast.hydro 7570 0 0 152 8 2
-// @hydro-local fast_boolean disjoint bool csg_fast.hydro 7571 1 3 0 1 6
+// @hydro-local fast_boolean disjoint bool csg_fast.hydro 7571 1 0 0 1 6
 // @hydro-local fast_boolean est_v64 u64 csg_fast.hydro 7586 0 0 160 8 2
 // @hydro-local fast_boolean est_t64 u64 csg_fast.hydro 7587 0 0 168 8 2
-// @hydro-local fast_boolean max_tc u32 csg_fast.hydro 7594 1 3 0 4 6
-// @hydro-local fast_boolean max_vc u32 csg_fast.hydro 7597 1 4 0 4 6
-// @hydro-local fast_boolean arena_est usize csg_fast.hydro 7600 0 0 176 8 2
-// @hydro-local fast_boolean arena ScratchArena csg_fast.hydro 7601 0 0 376 40 2
-// @hydro-local fast_boolean rc i64 csg_fast.hydro 7602 0 0 184 8 2
-// @hydro-local fast_boolean farena ScratchArena csg_fast.hydro 7607 0 0 416 40 2
-// @hydro-local fast_boolean farena_est usize csg_fast.hydro 7608 0 0 192 8 2
-// @hydro-local fast_boolean nf NormFrame csg_fast.hydro 7617 0 0 456 80 2
-// @hydro-local fast_boolean pad2 f64 csg_fast.hydro 7622 0 0 200 8 2
-// @hydro-local fast_boolean nm_a NormMesh csg_fast.hydro 7630 0 0 536 208 2
-// @hydro-local fast_boolean nm_b NormMesh csg_fast.hydro 7641 0 0 744 208 2
-// @hydro-local fast_boolean rg_a RayGrid csg_fast.hydro 7647 0 0 952 72 2
-// @hydro-local fast_boolean rg_b RayGrid csg_fast.hydro 7649 0 0 1024 72 2
-// @hydro-local fast_boolean grid_a TriGrid csg_fast.hydro 7651 0 0 1096 96 2
-// @hydro-local fast_boolean grid_b TriGrid csg_fast.hydro 7653 0 0 1192 96 2
-// @hydro-local fast_boolean oracle_a MeshOracle csg_fast.hydro 7655 0 0 1288 96 2
-// @hydro-local fast_boolean oracle_b MeshOracle csg_fast.hydro 7663 0 0 1384 96 2
-// @hydro-local fast_boolean fs_a FaceSet csg_fast.hydro 7673 0 0 1480 32 2
-// @hydro-local fast_boolean fs_b FaceSet csg_fast.hydro 7676 0 0 1512 32 2
-// @hydro-local fast_boolean fg_a FaceGrid csg_fast.hydro 7679 0 0 1544 120 2
-// @hydro-local fast_boolean fg_b FaceGrid csg_fast.hydro 7682 0 0 1664 120 2
-// @hydro-local fast_boolean pool PolyPool csg_fast.hydro 7688 0 0 1784 24 2
-// @hydro-local fast_boolean dnc_pool PolyPool csg_fast.hydro 7692 0 0 1808 24 2
-// @hydro-local fast_boolean dnc_cap u32 csg_fast.hydro 7696 0 0 208 4 2
-// @hydro-local fast_boolean vmap_bytes usize csg_fast.hydro 7698 1 4 0 8 6
+// @hydro-local fast_boolean max_tc u32 csg_fast.hydro 7594 1 4 0 4 6
+// @hydro-local fast_boolean max_vc u32 csg_fast.hydro 7597 0 0 176 4 2
+// @hydro-local fast_boolean arena_est usize csg_fast.hydro 7600 1 0 0 8 6
+// @hydro-local fast_boolean arena ScratchArena csg_fast.hydro 7601 0 0 352 40 2
+// @hydro-local fast_boolean rc i64 csg_fast.hydro 7602 1 0 0 8 6
+// @hydro-local fast_boolean farena ScratchArena csg_fast.hydro 7607 0 0 392 40 2
+// @hydro-local fast_boolean farena_est usize csg_fast.hydro 7608 0 0 184 8 2
+// @hydro-local fast_boolean nf NormFrame csg_fast.hydro 7617 0 0 432 80 2
+// @hydro-local fast_boolean pad2 f64 csg_fast.hydro 7622 0 0 192 8 2
+// @hydro-local fast_boolean nm_a NormMesh csg_fast.hydro 7630 0 0 512 208 2
+// @hydro-local fast_boolean nm_b NormMesh csg_fast.hydro 7641 0 0 720 208 2
+// @hydro-local fast_boolean rg_a RayGrid csg_fast.hydro 7647 0 0 928 72 2
+// @hydro-local fast_boolean rg_b RayGrid csg_fast.hydro 7649 0 0 1000 72 2
+// @hydro-local fast_boolean grid_a TriGrid csg_fast.hydro 7651 0 0 1072 96 2
+// @hydro-local fast_boolean grid_b TriGrid csg_fast.hydro 7653 0 0 1168 96 2
+// @hydro-local fast_boolean oracle_a MeshOracle csg_fast.hydro 7655 0 0 1264 96 2
+// @hydro-local fast_boolean oracle_b MeshOracle csg_fast.hydro 7663 0 0 1360 96 2
+// @hydro-local fast_boolean fs_a FaceSet csg_fast.hydro 7673 0 0 1456 32 2
+// @hydro-local fast_boolean fs_b FaceSet csg_fast.hydro 7676 0 0 1488 32 2
+// @hydro-local fast_boolean fg_a FaceGrid csg_fast.hydro 7679 0 0 1520 120 2
+// @hydro-local fast_boolean fg_b FaceGrid csg_fast.hydro 7682 0 0 1640 120 2
+// @hydro-local fast_boolean pool PolyPool csg_fast.hydro 7688 0 0 1760 24 2
+// @hydro-local fast_boolean dnc_pool PolyPool csg_fast.hydro 7692 0 0 1784 24 2
+// @hydro-local fast_boolean dnc_cap u32 csg_fast.hydro 7696 0 0 200 4 2
+// @hydro-local fast_boolean vmap_bytes usize csg_fast.hydro 7698 0 0 208 8 2
 // @hydro-local fast_boolean ch_cap u32 csg_fast.hydro 7699 0 0 216 4 2
-// @hydro-local fast_boolean vmap_buf *u8 csg_fast.hydro 7702 1 3 0 8 6
-// @hydro-local fast_boolean vmap_ptr *i32 csg_fast.hydro 7704 1 4 0 8 6
-// @hydro-local fast_boolean cop_ptr *u32 csg_fast.hydro 7705 0 0 224 8 2
-// @hydro-local fast_boolean cand_ptr *CandPlane csg_fast.hydro 7706 0 0 232 8 2
-// @hydro-local fast_boolean est_v u32 csg_fast.hydro 7709 1 3 0 4 6
-// @hydro-local fast_boolean est_t u32 csg_fast.hydro 7710 0 0 240 4 2
-// @hydro-local fast_boolean wt WeldTable csg_fast.hydro 7717 0 0 1832 40 2
-// @hydro-local fast_boolean vi u32 csg_fast.hydro 7725 1 3 0 4 4
-// @hydro-local fast_boolean pctx PassCtx csg_fast.hydro 7726 0 0 1872 184 2
-// @hydro-local fast_boolean vi u32 csg_fast.hydro 7759 1 1 0 4 4
-// @hydro-local fast_boolean wt_fast i64 csg_fast.hydro 7777 0 0 248 8 2
-// @hydro-local fast_boolean tj_rc i64 csg_fast.hydro 7785 0 0 256 8 2
-// @hydro-local fast_boolean is_wt u32 csg_fast.hydro 7785 1 1 0 4 6
-// @hydro-local fast_boolean nm_rc i64 csg_fast.hydro 7792 0 0 264 8 2
-// @hydro-local fast_boolean wt_ok i64 csg_fast.hydro 7798 0 0 272 8 2
-// @hydro-local fast_boolean ovx *f64 csg_fast.hydro 7811 1 1 0 8 6
-// @hydro-local fast_boolean ovy *f64 csg_fast.hydro 7812 1 2 0 8 6
-// @hydro-local fast_boolean ovz *f64 csg_fast.hydro 7813 1 3 0 8 6
-// @hydro-local fast_boolean ovc u32 csg_fast.hydro 7814 1 4 0 4 6
+// @hydro-local fast_boolean vmap_buf *u8 csg_fast.hydro 7702 1 4 0 8 6
+// @hydro-local fast_boolean vmap_ptr *i32 csg_fast.hydro 7704 0 0 224 8 2
+// @hydro-local fast_boolean cop_ptr *u32 csg_fast.hydro 7705 0 0 232 8 2
+// @hydro-local fast_boolean cand_ptr *CandPlane csg_fast.hydro 7706 0 0 240 8 2
+// @hydro-local fast_boolean est_v u32 csg_fast.hydro 7709 1 4 0 4 6
+// @hydro-local fast_boolean est_t u32 csg_fast.hydro 7710 0 0 248 4 2
+// @hydro-local fast_boolean wt WeldTable csg_fast.hydro 7717 0 0 1808 40 2
+// @hydro-local fast_boolean vi u32 csg_fast.hydro 7725 1 4 0 4 4
+// @hydro-local fast_boolean pctx PassCtx csg_fast.hydro 7726 0 0 1848 184 2
+// @hydro-local fast_boolean vi u32 csg_fast.hydro 7759 1 2 0 4 4
+// @hydro-local fast_boolean wt_fast i64 csg_fast.hydro 7777 1 0 0 8 6
+// @hydro-local fast_boolean tj_rc i64 csg_fast.hydro 7785 1 0 0 8 6
+// @hydro-local fast_boolean is_wt u32 csg_fast.hydro 7785 1 2 0 4 6
+// @hydro-local fast_boolean nm_rc i64 csg_fast.hydro 7792 1 0 0 8 6
+// @hydro-local fast_boolean wt_ok i64 csg_fast.hydro 7798 1 0 0 8 6
+// @hydro-local fast_boolean ovx *f64 csg_fast.hydro 7811 1 2 0 8 6
+// @hydro-local fast_boolean ovy *f64 csg_fast.hydro 7812 1 3 0 8 6
+// @hydro-local fast_boolean ovz *f64 csg_fast.hydro 7813 1 4 0 8 6
+// @hydro-local fast_boolean ovc u32 csg_fast.hydro 7814 1 1 0 4 6
 // @hydro-local fast_boolean i u32 csg_fast.hydro 7815 1 0 0 4 4
 // @loc csg_fast.hydro:7520
 align 4
@@ -94797,9 +94987,9 @@ fast_boolean:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, dr0: u64, dr1: u64, l2: u64, l3: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l26: u64, l28: u64, l30: u64, l32: u64, l47: u64, l49: u64, l52: u64, l53: u64, l55: u64, l60: u64, l61: u64, l63: u64, l64: u64, l7: u8[48], l8: u8[48], l27: u8[40], l29: u8[40], l31: u8[80], l33: u8[208], l34: u8[208], l35: u8[72], l36: u8[72], l37: u8[96], l38: u8[96], l39: u8[96], l40: u8[96], l41: u8[32], l42: u8[32], l43: u8[120], l44: u8[120], l45: u8[24], l46: u8[24], l56: u8[40], l58: u8[184]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, dr0: u64, dr1: u64, l2: u64, l3: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l25: u64, l30: u64, l32: u64, l47: u64, l48: u64, l49: u64, l51: u64, l52: u64, l53: u64, l55: u64, l7: u8[48], l8: u8[48], l27: u8[40], l29: u8[40], l31: u8[80], l33: u8[208], l34: u8[208], l35: u8[72], l36: u8[72], l37: u8[96], l38: u8[96], l39: u8[96], l40: u8[96], l41: u8[32], l42: u8[32], l43: u8[120], l44: u8[120], l45: u8[24], l46: u8[24], l56: u8[40], l58: u8[184]), align 16
 			r_s0 := a0
-			r_s2 := a1
+			r_s1 := a1
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			mem64[stack + frame.l3] = a3
@@ -94808,7 +94998,7 @@ fast_boolean:
 			if t0 == 0 then
 				goto .L1489
 			end
-			t0 := r_s2
+			t0 := r_s1
 			if t0 == 0 then
 				goto .L1489
 			end
@@ -94828,21 +95018,21 @@ fast_boolean:
 			.L1488:
 			// @loc csg_fast.hydro:7525
 			t0 := r_s0
-			r_s1 := t0
-			// @loc csg_fast.hydro:7526
-			t0 := r_s2
 			r_s2 := t0
+			// @loc csg_fast.hydro:7526
+			t0 := r_s1
+			r_s3 := t0
 			// @loc csg_fast.hydro:7527
 			t0 = mem64[stack + frame.l3]
-			r_s0 := t0
+			r_s1 := t0
 			// @loc csg_fast.hydro:7529
-			a0 := r_s1
+			a0 := r_s2
 			invoke mesh_validate
 			t0 := r0
 			if t0 == 0 then
 				goto .L1491
 			end
-			a0 := r_s2
+			a0 := r_s3
 			invoke mesh_validate
 			t0 := r0
 			if t0 ~= 0 then
@@ -94855,42 +95045,42 @@ fast_boolean:
 			goto .L1487
 			.L1490:
 			// @loc csg_fast.hydro:7534
-			t0 = mem32[r_s1 + 64]
-			if t0 ~= 0 then
-				goto .L1492
-			end
 			t0 = mem32[r_s2 + 64]
 			if t0 ~= 0 then
 				goto .L1492
 			end
+			t0 = mem32[r_s3 + 64]
+			if t0 ~= 0 then
+				goto .L1492
+			end
 			// @loc csg_fast.hydro:7535
-			a0 := r_s0
+			a0 := r_s1
 			a1 = 16
 			a2 = 16
 			invoke mesh_init
 			goto .L1487
 			.L1492:
 			// @loc csg_fast.hydro:7537
-			t0 = mem32[r_s1 + 64]
+			t0 = mem32[r_s2 + 64]
 			if t0 == 0 then
 				// @loc csg_fast.hydro:7538
 				t0 = mem64[stack + frame.l2]
 				if t0 == 0 then
 					// @loc csg_fast.hydro:7539
-					a0 := r_s0
-					a1 := r_s2
+					a0 := r_s1
+					a1 := r_s3
 					invoke mesh_clone
 					goto .L1487
 				end
 				// @loc csg_fast.hydro:7541
-				a0 := r_s0
+				a0 := r_s1
 				a1 = 16
 				a2 = 16
 				invoke mesh_init
 				goto .L1487
 			end
 			// @loc csg_fast.hydro:7543
-			t0 = mem32[r_s2 + 64]
+			t0 = mem32[r_s3 + 64]
 			if t0 == 0 then
 				// @loc csg_fast.hydro:7544
 				t0 = mem64[stack + frame.l2]
@@ -94903,13 +95093,13 @@ fast_boolean:
 				end
 				.L1494:
 				// @loc csg_fast.hydro:7545
-				a0 := r_s0
-				a1 := r_s1
+				a0 := r_s1
+				a1 := r_s2
 				invoke mesh_clone
 				goto .L1487
 				.L1493:
 				// @loc csg_fast.hydro:7547
-				a0 := r_s0
+				a0 := r_s1
 				a1 = 16
 				a2 = 16
 				invoke mesh_init
@@ -94918,12 +95108,12 @@ fast_boolean:
 			// @loc csg_fast.hydro:7551
 			// @loc csg_fast.hydro:7552
 			// @loc csg_fast.hydro:7553
-			a0 := r_s1
+			a0 := r_s2
 			addr_stack @t0, frame.l7
 			a1 := t0
 			invoke compute_mesh_aabb
 			// @loc csg_fast.hydro:7554
-			a0 := r_s2
+			a0 := r_s3
 			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke compute_mesh_aabb
@@ -95748,14 +95938,14 @@ fast_boolean:
 				movzx @t0:32, r10b
 			end
 			.L1513:
-			r_s3 := t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7575
-			if r_s3 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc csg_fast.hydro:7576
 				t0 = mem64[stack + frame.l2]
 				if t0 == 2 then
 					// @loc csg_fast.hydro:7577
-					a0 := r_s0
+					a0 := r_s1
 					a1 = 16
 					a2 = 16
 					invoke mesh_init
@@ -95765,32 +95955,32 @@ fast_boolean:
 					t0 = mem64[stack + frame.l2]
 					if t0 == 1 then
 						// @loc csg_fast.hydro:7579
-						a0 := r_s0
-						a1 := r_s1
+						a0 := r_s1
+						a1 := r_s2
 						invoke mesh_clone
 						goto .L1487
 					else
 						// @loc csg_fast.hydro:7581
-						a0 := r_s0
-						a1 := r_s1
-						a2 := r_s2
+						a0 := r_s1
+						a1 := r_s2
+						a2 := r_s3
 						invoke mesh_concat
 						goto .L1487
 					end
 				end
 			end
 			// @loc csg_fast.hydro:7586
-			t0 = mem32[r_s1 + 56]
-			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s2 + 56]
+			mem64[stack + frame.e0] = t0
+			t0 = mem32[r_s3 + 56]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l22] = t0
 			// @loc csg_fast.hydro:7587
-			t0 = mem32[r_s1 + 64]
-			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s2 + 64]
+			mem64[stack + frame.e0] = t0
+			t0 = mem32[r_s3 + 64]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -95813,29 +96003,30 @@ fast_boolean:
 			goto .L1487
 			.L1518:
 			// @loc csg_fast.hydro:7594
-			t0 = mem32[r_s1 + 64]
-			r_s3 := t0
-			// @loc csg_fast.hydro:7595
 			t0 = mem32[r_s2 + 64]
-			if t0 >u r_s3 then
-				t0 = mem32[r_s2 + 64]
-				r_s3 := t0
+			r_s4 := t0
+			// @loc csg_fast.hydro:7595
+			t0 = mem32[r_s3 + 64]
+			if t0 >u r_s4 then
+				t0 = mem32[r_s3 + 64]
+				r_s4 := t0
 			end
 			// @loc csg_fast.hydro:7596
 			movi @t0, 268435455
-			if r_s3 >u t0 then
+			if r_s4 >u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L1487
 			end
 			// @loc csg_fast.hydro:7597
-			t0 = mem32[r_s1 + 56]
-			r_s4 := t0
-			// @loc csg_fast.hydro:7598
 			t0 = mem32[r_s2 + 56]
-			if t0 >u r_s4 then
-				t0 = mem32[r_s2 + 56]
-				r_s4 := t0
+			mem64[stack + frame.l25] = t0
+			// @loc csg_fast.hydro:7598
+			t0 = mem32[r_s3 + 56]
+			t1 = mem64[stack + frame.l25]
+			if t0 >u t1 then
+				t0 = mem32[r_s3 + 56]
+				mem64[stack + frame.l25] = t0
 			end
 			// @loc csg_fast.hydro:7600
 			t0 = mem64[stack + frame.l22]
@@ -95850,19 +96041,18 @@ fast_boolean:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.l26] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7601
 			// @loc csg_fast.hydro:7602
 			addr_stack @t0, frame.l27
 			a0 := t0
-			a1 = mem64[stack + frame.l26]
+			a1 := r_s0
 			invoke arena_init
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7603
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L1487
 			end
 			// @loc csg_fast.hydro:7607
@@ -95879,11 +96069,10 @@ fast_boolean:
 			a1 = mem64[stack + frame.l30]
 			invoke arena_init
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7610
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7605
 				addr_stack @t0, frame.l27
@@ -96252,16 +96441,15 @@ fast_boolean:
 			a0 := t0
 			addr_stack @t0, frame.l27
 			a1 := t0
-			a2 := r_s1
+			a2 := r_s2
 			addr_stack @t0, frame.l31
 			a3 := t0
 			invoke norm_mesh_build
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7632
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -96586,16 +96774,15 @@ fast_boolean:
 			a0 := t0
 			addr_stack @t0, frame.l27
 			a1 := t0
-			a2 := r_s2
+			a2 := r_s3
 			addr_stack @t0, frame.l31
 			a3 := t0
 			invoke norm_mesh_build
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7643
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -96767,11 +96954,10 @@ fast_boolean:
 			a3 := t0
 			invoke extract_planar_faces
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7675
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -96797,11 +96983,10 @@ fast_boolean:
 			a3 := t0
 			invoke extract_planar_faces
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7678
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -96827,11 +97012,10 @@ fast_boolean:
 			a3 := t0
 			invoke face_grid_build
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7681
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -96857,11 +97041,10 @@ fast_boolean:
 			a3 := t0
 			invoke face_grid_build
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7684
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -96903,7 +97086,7 @@ fast_boolean:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc csg_fast.hydro:7696
-			t0 := r_s3
+			t0 := r_s4
 			t0:32 <<= 4
 			mem64[stack + frame.l47] = t0
 			// @loc csg_fast.hydro:7697
@@ -96913,11 +97096,11 @@ fast_boolean:
 				mem64[stack + frame.l47] = t0
 			end
 			// @loc csg_fast.hydro:7698
-			t0 := r_s4
+			t0 = mem64[stack + frame.l25]
 			t0 <<= 2
-			r_s4 := t0
+			mem64[stack + frame.l48] = t0
 			// @loc csg_fast.hydro:7699
-			t0 := r_s3
+			t0 := r_s4
 			t0 <<= 1
 			a0 := t0
 			invoke next_pow2_u64
@@ -96932,12 +97115,12 @@ fast_boolean:
 			// @loc csg_fast.hydro:7702
 			addr_stack @t0, frame.l27
 			a0 := t0
-			a1 := r_s4
+			a1 = mem64[stack + frame.l48]
 			invoke arena_alloc
 			t0 := r0
-			r_s3 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:7703
-			t0 := r_s3
+			t0 := r_s4
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -96954,8 +97137,8 @@ fast_boolean:
 				goto .L1487
 			end
 			// @loc csg_fast.hydro:7704
-			t0 := r_s3
-			r_s4 := t0
+			t0 := r_s4
+			mem64[stack + frame.l51] = t0
 			// @loc csg_fast.hydro:7705
 			t0 = 0
 			mem64[stack + frame.l52] = t0
@@ -96965,14 +97148,14 @@ fast_boolean:
 			// @loc csg_fast.hydro:7709
 			t0 = mem64[stack + frame.l22]
 			t0:32 := t0:32
-			r_s3 := t0
+			r_s4 := t0
 			// @loc csg_fast.hydro:7710
 			t0 = mem64[stack + frame.l23]
 			t0:32 := t0:32
 			mem64[stack + frame.l55] = t0
 			// @loc csg_fast.hydro:7711
-			a0 := r_s0
-			t0 := r_s3
+			a0 := r_s1
+			t0 := r_s4
 			t0:32 <<= 1
 			a1 := t0
 			t0 = mem64[stack + frame.l55]
@@ -96980,11 +97163,10 @@ fast_boolean:
 			a2 := t0
 			invoke mesh_init
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7712
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -96998,34 +97180,33 @@ fast_boolean:
 				goto .L1487
 			end
 			// @loc csg_fast.hydro:7713
-			t0 = mem32[r_s1 + 72]
-			mem32[r_s0 + 72] = t0
+			t0 = mem32[r_s2 + 72]
+			mem32[r_s1 + 72] = t0
 			// @loc csg_fast.hydro:7714
-			t0 = mem32[r_s1 + 76]
-			mem32[r_s0 + 76] = t0
+			t0 = mem32[r_s2 + 76]
+			mem32[r_s1 + 76] = t0
 			// @loc csg_fast.hydro:7715
-			t0 = mem32[r_s1 + 80]
+			t0 = mem32[r_s2 + 80]
 			movi @t1, 4294967284
 			t0:32 &= t1:32
-			mem32[r_s0 + 80] = t0
+			mem32[r_s1 + 80] = t0
 			// @loc csg_fast.hydro:7717
 			// @loc csg_fast.hydro:7718
 			addr_stack @t0, frame.l56
 			a0 := t0
 			addr_stack @t0, frame.l27
 			a1 := t0
-			a2 := r_s3
+			a2 := r_s4
 			invoke weld_init
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7719
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc csg_fast.hydro:7720
-				a0 := r_s0
+				a0 := r_s1
 				invoke mesh_free
 				// @loc csg_fast.hydro:7721
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -97040,18 +97221,19 @@ fast_boolean:
 			end
 			// @loc csg_fast.hydro:7725
 			t0 = 0
-			r_s3 := t0
-			t0 = mem32[r_s1 + 56]
+			r_s4 := t0
+			t0 = mem32[r_s2 + 56]
 			mem64[stack + frame.e0] = t0
 			.L1520:
 			t1 = mem64[stack + frame.e0]
-			if r_s3 >=u t1 then
+			if r_s4 >=u t1 then
 				goto .L1522
 			end
 			movi @t0, 18446744073709551615
-			mem32[r_s4 + r_s3 * 4] = t0
+			t1 = mem64[stack + frame.l51]
+			mem32[t1 + r_s4 * 4] = t0
 			.L1521:
-			r_s3:32 += 1
+			r_s4:32 += 1
 			goto .L1520
 			.L1522:
 			// @loc csg_fast.hydro:7726
@@ -97139,13 +97321,13 @@ fast_boolean:
 			addr_stack @t0, frame.l58
 			t0 += 96
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l51]
 			mem64[t1] = t0
 			// @loc csg_fast.hydro:7740
 			addr_stack @t0, frame.l58
 			t0 += 104
 			t1 := t0
-			t0 := r_s0
+			t0 := r_s1
 			mem64[t1] = t0
 			// @loc csg_fast.hydro:7741
 			addr_stack @t0, frame.l58
@@ -97226,15 +97408,14 @@ fast_boolean:
 			a3 := t0
 			invoke run_clip_pass_faces
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7753
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc csg_fast.hydro:7754
-				a0 := r_s0
+				a0 := r_s1
 				invoke mesh_free
 				// @loc csg_fast.hydro:7755
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -97249,18 +97430,19 @@ fast_boolean:
 			end
 			// @loc csg_fast.hydro:7759
 			t0 = 0
-			r_s1 := t0
-			t0 = mem32[r_s2 + 56]
+			r_s2 := t0
+			t0 = mem32[r_s3 + 56]
 			mem64[stack + frame.e0] = t0
 			.L1523:
 			t1 = mem64[stack + frame.e0]
-			if r_s1 >=u t1 then
+			if r_s2 >=u t1 then
 				goto .L1525
 			end
 			movi @t0, 18446744073709551615
-			mem32[r_s4 + r_s1 * 4] = t0
+			t1 = mem64[stack + frame.l51]
+			mem32[t1 + r_s2 * 4] = t0
 			.L1524:
-			r_s1:32 += 1
+			r_s2:32 += 1
 			goto .L1523
 			.L1525:
 			// @loc csg_fast.hydro:7760
@@ -97308,15 +97490,14 @@ fast_boolean:
 			a3 := t0
 			invoke run_clip_pass_faces
 			t0 := r0
-			mem64[stack + frame.l28] = t0
+			r_s0 := t0
 			// @loc csg_fast.hydro:7767
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc csg_fast.hydro:7768
-				a0 := r_s0
+				a0 := r_s1
 				invoke mesh_free
 				// @loc csg_fast.hydro:7769
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
+				r0 := r_s0
 				mem64[stack + frame.dr0] = r0
 				// @loc csg_fast.hydro:7612
 				addr_stack @t0, frame.l29
@@ -97330,28 +97511,27 @@ fast_boolean:
 				goto .L1487
 			end
 			// @loc csg_fast.hydro:7775
-			t0 = mem32[r_s0 + 64]
+			t0 = mem32[r_s1 + 64]
 			if t0 >u 0 then
 				// @loc csg_fast.hydro:7776
 				addr_stack @t0, frame.l27
 				a0 := t0
 				invoke arena_reset
 				// @loc csg_fast.hydro:7777
-				t0 := r_s0
+				t0 := r_s1
 				a0 := t0
 				addr_stack @t0, frame.l27
 				a1 := t0
 				invoke verify_watertight_manifold
 				t0 := r0
-				mem64[stack + frame.l60] = t0
+				r_s0 := t0
 				// @loc csg_fast.hydro:7778
-				if t0 <s 0 then
+				if r_s0 <s 0 then
 					// @loc csg_fast.hydro:7779
-					a0 := r_s0
+					a0 := r_s1
 					invoke mesh_free
 					// @loc csg_fast.hydro:7780
-					t0 = mem64[stack + frame.l60]
-					r0 := t0
+					r0 := r_s0
 					mem64[stack + frame.dr0] = r0
 					// @loc csg_fast.hydro:7612
 					addr_stack @t0, frame.l29
@@ -97365,8 +97545,7 @@ fast_boolean:
 					goto .L1487
 				end
 				// @loc csg_fast.hydro:7783
-				t0 = mem64[stack + frame.l60]
-				if t0 == 0 then
+				if r_s0 == 0 then
 					// @loc csg_fast.hydro:7784
 					addr_stack @t0, frame.l27
 					a0 := t0
@@ -97376,18 +97555,16 @@ fast_boolean:
 					addr_stack @t0, frame.l27
 					a1 := t0
 					invoke repair_tjunctions_arena
-					mem64[stack + frame.l61] = r0
+					r_s0 := r0
 					t0:32 := r1:32
-					r_s1 := t0
+					r_s2 := t0
 					// @loc csg_fast.hydro:7786
-					t0 = mem64[stack + frame.l61]
-					if t0 <s 0 then
+					if r_s0 <s 0 then
 						// @loc csg_fast.hydro:7787
-						a0 := r_s0
+						a0 := r_s1
 						invoke mesh_free
 						// @loc csg_fast.hydro:7788
-						t0 = mem64[stack + frame.l61]
-						r0 := t0
+						r0 := r_s0
 						mem64[stack + frame.dr0] = r0
 						// @loc csg_fast.hydro:7612
 						addr_stack @t0, frame.l29
@@ -97401,20 +97578,19 @@ fast_boolean:
 						goto .L1487
 					end
 					// @loc csg_fast.hydro:7791
-					if r_s1 == 0 then
+					if r_s2 == 0 then
 						// @loc csg_fast.hydro:7792
 						a0 = mem64[stack + frame.l3]
 						invoke cad_ops.split_nonmanifold
 						t0 := r0
-						mem64[stack + frame.l63] = t0
+						r_s0 := t0
 						// @loc csg_fast.hydro:7793
-						if t0 <s 0 then
+						if r_s0 <s 0 then
 							// @loc csg_fast.hydro:7794
-							a0 := r_s0
+							a0 := r_s1
 							invoke mesh_free
 							// @loc csg_fast.hydro:7795
-							t0 = mem64[stack + frame.l63]
-							r0 := t0
+							r0 := r_s0
 							mem64[stack + frame.dr0] = r0
 							// @loc csg_fast.hydro:7612
 							addr_stack @t0, frame.l29
@@ -97432,21 +97608,20 @@ fast_boolean:
 						a0 := t0
 						invoke arena_reset
 						// @loc csg_fast.hydro:7798
-						t0 := r_s0
+						t0 := r_s1
 						a0 := t0
 						addr_stack @t0, frame.l27
 						a1 := t0
 						invoke verify_watertight_manifold
 						t0 := r0
-						mem64[stack + frame.l64] = t0
+						r_s0 := t0
 						// @loc csg_fast.hydro:7799
-						if t0 <s 0 then
+						if r_s0 <s 0 then
 							// @loc csg_fast.hydro:7800
-							a0 := r_s0
+							a0 := r_s1
 							invoke mesh_free
 							// @loc csg_fast.hydro:7801
-							t0 = mem64[stack + frame.l64]
-							r0 := t0
+							r0 := r_s0
 							mem64[stack + frame.dr0] = r0
 							// @loc csg_fast.hydro:7612
 							addr_stack @t0, frame.l29
@@ -97460,10 +97635,9 @@ fast_boolean:
 							goto .L1487
 						end
 						// @loc csg_fast.hydro:7803
-						t0 = mem64[stack + frame.l64]
-						if t0 == 0 then
+						if r_s0 == 0 then
 							// @loc csg_fast.hydro:7804
-							a0 := r_s0
+							a0 := r_s1
 							invoke mesh_free
 							// @loc csg_fast.hydro:7805
 							r0 = 1
@@ -97482,21 +97656,21 @@ fast_boolean:
 					end
 				end
 				// @loc csg_fast.hydro:7811
-				t0 = mem64[r_s0]
-				r_s1 := t0
-				// @loc csg_fast.hydro:7812
-				t0 = mem64[r_s0 + 8]
+				t0 = mem64[r_s1]
 				r_s2 := t0
-				// @loc csg_fast.hydro:7813
-				t0 = mem64[r_s0 + 16]
+				// @loc csg_fast.hydro:7812
+				t0 = mem64[r_s1 + 8]
 				r_s3 := t0
-				// @loc csg_fast.hydro:7814
-				t0 = mem32[r_s0 + 56]
+				// @loc csg_fast.hydro:7813
+				t0 = mem64[r_s1 + 16]
 				r_s4 := t0
+				// @loc csg_fast.hydro:7814
+				t0 = mem32[r_s1 + 56]
+				r_s1 := t0
 				// @loc csg_fast.hydro:7815
 				t0 = 0
 				r_s0 := t0
-				t0 := r_s4
+				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				.L1526:
 				t1 = mem64[stack + frame.e0]
@@ -97505,9 +97679,9 @@ fast_boolean:
 				end
 				// @loc csg_fast.hydro:7816
 				if_arch aarch64
-					ldr d0, [@r_s1, @r_s0, lsl #3]
+					ldr d0, [@r_s2, @r_s0, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@r_s1 + @r_s0 * 8]
+					movsd xmm0, [@r_s2 + @r_s0 * 8]
 				end
 				addr_stack @t1, frame.l18
 				if_arch aarch64
@@ -97532,15 +97706,15 @@ fast_boolean:
 					addsd xmm0, xmm1
 				end
 				if_arch aarch64
-					str d0, [@r_s1, @r_s0, lsl #3]
+					str d0, [@r_s2, @r_s0, lsl #3]
 				elseif_arch x86
-					movsd [@r_s1 + @r_s0 * 8], xmm0
+					movsd [@r_s2 + @r_s0 * 8], xmm0
 				end
 				// @loc csg_fast.hydro:7817
 				if_arch aarch64
-					ldr d0, [@r_s2, @r_s0, lsl #3]
+					ldr d0, [@r_s3, @r_s0, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@r_s2 + @r_s0 * 8]
+					movsd xmm0, [@r_s3 + @r_s0 * 8]
 				end
 				addr_stack @t1, frame.l18
 				if_arch aarch64
@@ -97565,15 +97739,15 @@ fast_boolean:
 					addsd xmm0, xmm1
 				end
 				if_arch aarch64
-					str d0, [@r_s2, @r_s0, lsl #3]
+					str d0, [@r_s3, @r_s0, lsl #3]
 				elseif_arch x86
-					movsd [@r_s2 + @r_s0 * 8], xmm0
+					movsd [@r_s3 + @r_s0 * 8], xmm0
 				end
 				// @loc csg_fast.hydro:7818
 				if_arch aarch64
-					ldr d0, [@r_s3, @r_s0, lsl #3]
+					ldr d0, [@r_s4, @r_s0, lsl #3]
 				elseif_arch x86
-					movsd xmm0, [@r_s3 + @r_s0 * 8]
+					movsd xmm0, [@r_s4 + @r_s0 * 8]
 				end
 				addr_stack @t1, frame.l18
 				if_arch aarch64
@@ -97598,9 +97772,9 @@ fast_boolean:
 					addsd xmm0, xmm1
 				end
 				if_arch aarch64
-					str d0, [@r_s3, @r_s0, lsl #3]
+					str d0, [@r_s4, @r_s0, lsl #3]
 				elseif_arch x86
-					movsd [@r_s3 + @r_s0 * 8], xmm0
+					movsd [@r_s4 + @r_s0 * 8], xmm0
 				end
 				.L1527:
 				r_s0:32 += 1
@@ -97638,10 +97812,10 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=csg_fast.hydro ver=1.0.0 blake3=f54d9d02920d70713dc83249b932814ad03b6b11f6321c7ec2f51fa3d1be341d
-// @hydro-input kind=asm path=modeling_ops.asm ver=1.0.0 blake3=f97eb48b0e0c9ca9b7ab7d5090f585c6686e6d1bea4280c4700c42b4833f2cf2
-// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
-// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=68906101a9837d13835a955c0d5c460b5a3500f70147502cb0dc6879bec129ad
-// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=49fa3d7bd6488ed9df8b2ce6c99968c867ccd0e7420eacc17045f9cabb08ba54
+// @hydro-input kind=asm path=modeling_ops.asm ver=1.0.0 blake3=4d50f499b07c4c29ac6cf6c3b2854c945224b35cd114adb6fd81075c0426e8be
+// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
+// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
+// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
+// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-provenance-end

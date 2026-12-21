@@ -595,7 +595,6 @@ _format_albedo_path:
 				// @loc codec_spk.hydro:124
 				t0 := r_s3
 				t0:32 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l3
 				mem8[t1 + r_s8] = t0
 				// @loc codec_spk.hydro:125
@@ -860,19 +859,19 @@ _write_extra_slot_path:
 	end
 
 // @hydro-local _add_texture_entry builder *spk.SpkBuilder codec_spk.hydro 217 0 0 16 8 3
-// @hydro-local _add_texture_entry rgba_ptr u64 codec_spk.hydro 218 1 2 0 8 7
-// @hydro-local _add_texture_entry tw u32 codec_spk.hydro 219 1 3 0 4 7
-// @hydro-local _add_texture_entry th u32 codec_spk.hydro 220 1 4 0 4 7
+// @hydro-local _add_texture_entry rgba_ptr u64 codec_spk.hydro 218 1 3 0 8 7
+// @hydro-local _add_texture_entry tw u32 codec_spk.hydro 219 1 4 0 4 7
+// @hydro-local _add_texture_entry th u32 codec_spk.hydro 220 0 0 24 4 3
 // @hydro-local _add_texture_entry idx_and_kind u64 codec_spk.hydro 221 1 1 0 8 7
 // @hydro-local _add_texture_entry tbb *bb.ByteBuf codec_spk.hydro 222 1 0 0 8 7
-// @hydro-local _add_texture_entry tex_idx u32 codec_spk.hydro 224 0 0 24 4 2
-// @hydro-local _add_texture_entry kind u32 codec_spk.hydro 225 1 1 0 4 6
-// @hydro-local _add_texture_entry trc i64 codec_spk.hydro 229 0 0 32 8 2
-// @hydro-local _add_texture_entry path_buf [48]u8 codec_spk.hydro 249 0 0 56 48 2
-// @hydro-local _add_texture_entry plen usize codec_spk.hydro 250 1 2 0 8 6
-// @hydro-local _add_texture_entry req spk.SpkBuildAddReq codec_spk.hydro 257 0 0 104 40 2
+// @hydro-local _add_texture_entry tex_idx u32 codec_spk.hydro 224 0 0 32 4 2
+// @hydro-local _add_texture_entry kind u32 codec_spk.hydro 225 1 2 0 4 6
+// @hydro-local _add_texture_entry trc i64 codec_spk.hydro 229 1 1 0 8 6
+// @hydro-local _add_texture_entry path_buf [48]u8 codec_spk.hydro 249 0 0 48 48 2
+// @hydro-local _add_texture_entry plen usize codec_spk.hydro 250 1 1 0 8 6
+// @hydro-local _add_texture_entry req spk.SpkBuildAddReq codec_spk.hydro 257 0 0 96 40 2
 // @hydro-local _add_texture_entry _z *u8 codec_spk.hydro 258 0 0 40 8 2
-// @hydro-local _add_texture_entry arc i32 codec_spk.hydro 267 0 0 48 4 2
+// @hydro-local _add_texture_entry arc i32 codec_spk.hydro 267 1 0 0 4 6
 // @loc codec_spk.hydro:216
 align 4
 _add_texture_entry:
@@ -891,14 +890,15 @@ _add_texture_entry:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l6: u64, l8: u64, l12: u64, l13: u64, l9: u8[48], l11: u8[40]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l6: u64, l12: u64, l9: u8[48], l11: u8[40]), align 16
 			r_s1 := t0
 			t0 := t1
 			r_s0 := t0
 			mem64[stack + frame.l0] = a0
-			r_s2 := a1
-			r_s3:32 := a2:32
-			r_s4:32 := a3:32
+			r_s3 := a1
+			r_s4:32 := a2:32
+			t0:32 := a3:32
+			mem64[stack + frame.l3] = t0
 			// @loc codec_spk.hydro:224
 			t0 := r_s1
 			movi @t1, 4294967295
@@ -911,7 +911,7 @@ _add_texture_entry:
 			movi @t1, 4294967295
 			t0 &= t1
 			t0:32 := t0:32
-			r_s1 := t0
+			r_s2 := t0
 			// @loc codec_spk.hydro:226
 			t0 = 0
 			mem64[r_s0 + 8] = t0
@@ -919,45 +919,42 @@ _add_texture_entry:
 			t0 = 0
 			mem32[r_s0 + 28] = t0
 			// @loc codec_spk.hydro:229
-			t0 = 0
-			mem64[stack + frame.l8] = t0
+			r_s1 = 0
 			// @loc codec_spk.hydro:230
-			if r_s1 == 2 then
+			if r_s2 == 2 then
 				// @loc codec_spk.hydro:231
-				t0 := r_s2
+				t0 := r_s3
 				a0 := t0
-				a1 := r_s3
-				a2 := r_s4
+				a1 := r_s4
+				a2 = mem64[stack + frame.l3]
 				t0 := r_s0
 				a3 := t0
 				invoke ctex.export_tex_bc4_linear
 				t0 := r0
-				mem64[stack + frame.l8] = t0
+				r_s1 := t0
 			else
 				// @loc codec_spk.hydro:238
-				t0 := r_s2
+				t0 := r_s3
 				a0 := t0
-				a1 := r_s3
-				a2 := r_s4
+				a1 := r_s4
+				a2 = mem64[stack + frame.l3]
 				t0 := r_s0
 				a3 := t0
 				invoke ctex.export_tex_auto_bc7
 				t0 := r0
-				mem64[stack + frame.l8] = t0
+				r_s1 := t0
 			end
 			// @loc codec_spk.hydro:245
-			t0 = mem64[stack + frame.l8]
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc codec_spk.hydro:246
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s1
 				goto .L18
 			end
 			// @loc codec_spk.hydro:249
 			// @loc codec_spk.hydro:250
-			r_s2 = 0
+			r_s1 = 0
 			// @loc codec_spk.hydro:251
-			if r_s1 == 0 then
+			if r_s2 == 0 then
 				// @loc codec_spk.hydro:252
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
@@ -968,7 +965,7 @@ _add_texture_entry:
 				a1 = mem64[stack + frame.l6]
 				invoke _format_albedo_path
 				t0 := r0
-				r_s2 := t0
+				r_s1 := t0
 			else
 				// @loc codec_spk.hydro:254
 				addr_stack @t0, frame.l9
@@ -977,12 +974,12 @@ _add_texture_entry:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a0 := t0
-				t0 := r_s1
+				t0 := r_s2
 				t0:32 -= 1
 				a1 := t0
 				invoke _write_extra_slot_path
 				t0 := r0
-				r_s2 := t0
+				r_s1 := t0
 			end
 			// @loc codec_spk.hydro:257
 			// @loc codec_spk.hydro:258
@@ -1006,7 +1003,7 @@ _add_texture_entry:
 			addr_stack @t0, frame.l11
 			t0 += 8
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s1
 			mem64[t1] = t0
 			// @loc codec_spk.hydro:261
 			addr_stack @t0, frame.l11
@@ -1047,13 +1044,12 @@ _add_texture_entry:
 			invoke spk.spk_build_add
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l13] = t0
+			r_s0 := t0
 			// @loc codec_spk.hydro:268
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc codec_spk.hydro:269
-				t0 = mem64[stack + frame.l13]
-				movi @t1, 18446744073709551612
-				if t0 == t1 then
+				movi @t0, 18446744073709551612
+				if r_s0 == t0 then
 					// @loc codec_spk.hydro:270
 					movi @t0, 18446744073709551609
 					r0 := t0
@@ -1077,8 +1073,8 @@ _add_texture_entry:
 // @hydro-local export_spk_bundle mesh_count u64 codec_spk.hydro 281 0 0 56 8 3
 // @hydro-local export_spk_bundle out_bb *u8 codec_spk.hydro 282 1 0 0 8 7
 // @hydro-local export_spk_bundle outb *bb.ByteBuf codec_spk.hydro 291 0 0 64 8 2
-// @hydro-local export_spk_bundle page_size u64 codec_spk.hydro 296 1 4 0 8 6
-// @hydro-local export_spk_bundle tex_count u32 codec_spk.hydro 299 1 3 0 4 6
+// @hydro-local export_spk_bundle page_size u64 codec_spk.hydro 296 1 3 0 8 6
+// @hydro-local export_spk_bundle tex_count u32 codec_spk.hydro 299 1 4 0 4 6
 // @hydro-local export_spk_bundle max_tex_bound u64 codec_spk.hydro 300 0 0 72 8 2
 // @hydro-local export_spk_bundle total_tex_payload u64 codec_spk.hydro 301 0 0 80 8 2
 // @hydro-local export_spk_bundle mi u64 codec_spk.hydro 304 0 0 88 8 2
@@ -1117,43 +1113,43 @@ _add_texture_entry:
 // @hydro-local export_spk_bundle tex_tmp_cap usize codec_spk.hydro 397 0 0 200 8 2
 // @hydro-local export_spk_bundle _f1 i64 codec_spk.hydro 401 0 0 208 8 2
 // @hydro-local export_spk_bundle _f2 i64 codec_spk.hydro 402 0 0 216 8 2
-// @hydro-local export_spk_bundle rc i64 codec_spk.hydro 407 0 0 224 8 2
-// @hydro-local export_spk_bundle cfg spk.SpkBuildConfig codec_spk.hydro 410 0 0 360 64 2
-// @hydro-local export_spk_bundle _z *u8 codec_spk.hydro 411 0 0 232 8 2
-// @hydro-local export_spk_bundle builder spk.SpkBuilder codec_spk.hydro 426 0 0 424 136 2
-// @hydro-local export_spk_bundle irc i32 codec_spk.hydro 427 0 0 240 4 2
-// @hydro-local export_spk_bundle model_path [32]u8 codec_spk.hydro 434 0 0 560 32 2
+// @hydro-local export_spk_bundle rc i64 codec_spk.hydro 407 1 3 0 8 6
+// @hydro-local export_spk_bundle cfg spk.SpkBuildConfig codec_spk.hydro 410 0 0 336 64 2
+// @hydro-local export_spk_bundle _z *u8 codec_spk.hydro 411 0 0 224 8 2
+// @hydro-local export_spk_bundle builder spk.SpkBuilder codec_spk.hydro 426 0 0 400 136 2
+// @hydro-local export_spk_bundle irc i32 codec_spk.hydro 427 1 0 0 4 6
+// @hydro-local export_spk_bundle model_path [32]u8 codec_spk.hydro 434 0 0 536 32 2
 // @hydro-local export_spk_bundle mplen usize codec_spk.hydro 435 1 0 0 8 6
-// @hydro-local export_spk_bundle mreq spk.SpkBuildAddReq codec_spk.hydro 436 0 0 592 40 2
-// @hydro-local export_spk_bundle mrc i32 codec_spk.hydro 446 0 0 248 4 2
-// @hydro-local export_spk_bundle tbb bb.ByteBuf codec_spk.hydro 458 0 0 632 32 2
+// @hydro-local export_spk_bundle mreq spk.SpkBuildAddReq codec_spk.hydro 436 0 0 568 40 2
+// @hydro-local export_spk_bundle mrc i32 codec_spk.hydro 446 1 0 0 4 6
+// @hydro-local export_spk_bundle tbb bb.ByteBuf codec_spk.hydro 458 0 0 608 32 2
 // @hydro-local export_spk_bundle tex_idx u32 codec_spk.hydro 465 1 2 0 4 6
-// @hydro-local export_spk_bundle extra_used_mask u32 codec_spk.hydro 466 1 3 0 4 6
-// @hydro-local export_spk_bundle mi u64 codec_spk.hydro 467 0 0 256 8 2
-// @hydro-local export_spk_bundle mp_addr u64 codec_spk.hydro 469 0 0 264 8 2
+// @hydro-local export_spk_bundle extra_used_mask u32 codec_spk.hydro 466 1 4 0 4 6
+// @hydro-local export_spk_bundle mi u64 codec_spk.hydro 467 0 0 232 8 2
+// @hydro-local export_spk_bundle mp_addr u64 codec_spk.hydro 469 0 0 240 8 2
 // @hydro-local export_spk_bundle _cp_m *u8 codec_spk.hydro 470 1 0 0 8 6
 // @hydro-local export_spk_bundle mp const*abi0.EditMesh codec_spk.hydro 475 1 0 0 8 6
 // @hydro-local export_spk_bundle flags u32 codec_spk.hydro 476 1 1 0 4 6
 // @hydro-local export_spk_bundle ex_addr u64 codec_spk.hydro 477 1 0 0 8 6
-// @hydro-local export_spk_bundle ex const*abi0.MeshExtra codec_spk.hydro 479 0 0 272 8 2
+// @hydro-local export_spk_bundle ex const*abi0.MeshExtra codec_spk.hydro 479 0 0 248 8 2
 // @hydro-local export_spk_bundle p0 u64 codec_spk.hydro 480 1 0 0 8 6
 // @hydro-local export_spk_bundle w0 u32 codec_spk.hydro 481 1 1 0 4 6
-// @hydro-local export_spk_bundle h0 u32 codec_spk.hydro 482 1 4 0 4 6
+// @hydro-local export_spk_bundle h0 u32 codec_spk.hydro 482 0 0 256 4 2
 // @hydro-local export_spk_bundle s u64 codec_spk.hydro 488 1 0 0 8 6
 // @hydro-local export_spk_bundle slot_p const*u8 codec_spk.hydro 490 1 1 0 8 6
-// @hydro-local export_spk_bundle sp u64 codec_spk.hydro 491 1 4 0 8 6
-// @hydro-local export_spk_bundle sw u32 codec_spk.hydro 492 0 0 280 4 2
+// @hydro-local export_spk_bundle sp u64 codec_spk.hydro 491 0 0 264 8 2
+// @hydro-local export_spk_bundle sw u32 codec_spk.hydro 492 0 0 272 4 2
 // @hydro-local export_spk_bundle sh u32 codec_spk.hydro 493 1 1 0 4 6
-// @hydro-local export_spk_bundle bit u32 codec_spk.hydro 495 0 0 288 4 2
-// @hydro-local export_spk_bundle kind u64 codec_spk.hydro 496 0 0 296 8 2
-// @hydro-local export_spk_bundle ik u64 codec_spk.hydro 501 0 0 304 8 2
-// @hydro-local export_spk_bundle out_file_bytes usize codec_spk.hydro 514 0 0 312 8 2
-// @hydro-local export_spk_bundle frc i32 codec_spk.hydro 515 0 0 320 4 2
-// @hydro-local export_spk_bundle arch spk.SpkArchive codec_spk.hydro 523 0 0 664 144 2
-// @hydro-local export_spk_bundle vrc i32 codec_spk.hydro 524 0 0 328 4 2
-// @hydro-local export_spk_bundle _ft i64 codec_spk.hydro 556 0 0 336 8 2
-// @hydro-local export_spk_bundle _fw i64 codec_spk.hydro 558 0 0 344 8 2
-// @hydro-local export_spk_bundle _fo i64 codec_spk.hydro 560 0 0 352 8 2
+// @hydro-local export_spk_bundle bit u32 codec_spk.hydro 495 0 0 280 4 2
+// @hydro-local export_spk_bundle kind u64 codec_spk.hydro 496 0 0 288 8 2
+// @hydro-local export_spk_bundle ik u64 codec_spk.hydro 501 0 0 296 8 2
+// @hydro-local export_spk_bundle out_file_bytes usize codec_spk.hydro 514 0 0 304 8 2
+// @hydro-local export_spk_bundle frc i32 codec_spk.hydro 515 1 0 0 4 6
+// @hydro-local export_spk_bundle arch spk.SpkArchive codec_spk.hydro 523 0 0 640 144 2
+// @hydro-local export_spk_bundle vrc i32 codec_spk.hydro 524 1 0 0 4 6
+// @hydro-local export_spk_bundle _ft i64 codec_spk.hydro 556 0 0 312 8 2
+// @hydro-local export_spk_bundle _fw i64 codec_spk.hydro 558 0 0 320 8 2
+// @hydro-local export_spk_bundle _fo i64 codec_spk.hydro 560 0 0 328 8 2
 // @loc codec_spk.hydro:277
 align 4
 export_spk_bundle:
@@ -1169,7 +1165,7 @@ export_spk_bundle:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l1: u64, l2: u64, l3: u64, l5: u64, l8: u64, l9: u64, l10: u64, l11: u64, l16: u64, l23: u64, l28: u64, l29: u64, l32: u64, l34: u64, l36: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l48: u64, l50: u64, l54: u64, l58: u64, l59: u64, l64: u64, l71: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l79: u64, l80: u64, l81: u64, l82: u64, l47: u8[64], l49: u8[136], l51: u8[32], l53: u8[40], l55: u8[32], l78: u8[144]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l1: u64, l2: u64, l3: u64, l5: u64, l8: u64, l9: u64, l10: u64, l11: u64, l16: u64, l23: u64, l28: u64, l29: u64, l32: u64, l34: u64, l36: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l48: u64, l58: u64, l59: u64, l64: u64, l67: u64, l70: u64, l71: u64, l73: u64, l74: u64, l75: u64, l76: u64, l80: u64, l81: u64, l82: u64, l47: u8[64], l49: u8[136], l51: u8[32], l53: u8[40], l55: u8[32], l78: u8[144]), outargs 48, align 16
 			r_s0 := t0
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
@@ -1217,9 +1213,9 @@ export_spk_bundle:
 			elseif_arch aarch64
 				lslv @t0, @t0, @t1
 			end
-			r_s4 := t0
+			r_s3 := t0
 			// @loc codec_spk.hydro:299
-			r_s3 = 0
+			r_s4 = 0
 			// @loc codec_spk.hydro:300
 			t0 = 0
 			mem64[stack + frame.l8] = t0
@@ -1330,7 +1326,7 @@ export_spk_bundle:
 				mem64[stack + frame.l8] = t0
 			end
 			// @loc codec_spk.hydro:325
-			t0 := r_s4
+			t0 := r_s3
 			t0 -= 1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -1346,12 +1342,12 @@ export_spk_bundle:
 			t1 := t0
 			t0 = mem64[stack + frame.l9]
 			t0 += t1
-			t0 += r_s4
+			t0 += r_s3
 			mem64[stack + frame.l9] = t0
 			// @loc codec_spk.hydro:326
-			t0 := r_s3
+			t0 := r_s4
 			t0:32 += 1
-			r_s3 := t0
+			r_s4 := t0
 			.L25:
 			// @loc codec_spk.hydro:329
 			r_s0 = 0
@@ -1420,7 +1416,7 @@ export_spk_bundle:
 				mem64[stack + frame.l8] = t0
 			end
 			// @loc codec_spk.hydro:340
-			t0 := r_s4
+			t0 := r_s3
 			t0 -= 1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -1436,12 +1432,12 @@ export_spk_bundle:
 			t1 := t0
 			t0 = mem64[stack + frame.l9]
 			t0 += t1
-			t0 += r_s4
+			t0 += r_s3
 			mem64[stack + frame.l9] = t0
 			// @loc codec_spk.hydro:341
-			t0 := r_s3
+			t0 := r_s4
 			t0:32 += 1
-			r_s3 := t0
+			r_s4 := t0
 			.L29:
 			// @loc codec_spk.hydro:343
 			t0 := r_s0
@@ -1460,11 +1456,11 @@ export_spk_bundle:
 			// @loc codec_spk.hydro:351
 			movi @r_s2, 65536
 			// @loc codec_spk.hydro:352
-			t0 := r_s3
+			t0 := r_s4
 			t0:32 += 1
 			mem64[stack + frame.l28] = t0
 			// @loc codec_spk.hydro:353
-			t0 := r_s3
+			t0 := r_s4
 			t0:32 += 1
 			mem64[stack + frame.l29] = t0
 			// @loc codec_spk.hydro:354
@@ -1496,7 +1492,7 @@ export_spk_bundle:
 				r_s1 := t0
 			end
 			// @loc codec_spk.hydro:359
-			t0 := r_s3
+			t0 := r_s4
 			t1 = 40
 			t0:32 *= t1:32
 			t0:32 += 32
@@ -1682,15 +1678,15 @@ export_spk_bundle:
 			// @loc codec_spk.hydro:378
 			t0 = mem64[stack + frame.l1]
 			t1 := t0
-			t0 := r_s4
+			t0 := r_s3
 			t0 += t1
 			t1 = mem64[stack + frame.l36]
 			t0 += t1
-			t0 += r_s4
+			t0 += r_s3
 			t1 = mem64[stack + frame.l9]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
+			t0 := r_s3
 			t0 -= 1
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
@@ -1706,7 +1702,7 @@ export_spk_bundle:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			t0 += r_s4
+			t0 += r_s3
 			r_s0 := t0
 			// @loc codec_spk.hydro:382
 			t0 := r_s0
@@ -1748,7 +1744,7 @@ export_spk_bundle:
 			t0 = mem64[stack + frame.l8]
 			mem64[stack + frame.l43] = t0
 			// @loc codec_spk.hydro:398
-			if r_s3 >u 0 then
+			if r_s4 >u 0 then
 				// @loc codec_spk.hydro:399
 				a0 = mem64[stack + frame.l43]
 				invoke vm.alloc_rw
@@ -1775,8 +1771,7 @@ export_spk_bundle:
 				end
 			end
 			// @loc codec_spk.hydro:407
-			t0 = 0
-			mem64[stack + frame.l46] = t0
+			r_s3 = 0
 			// @loc codec_spk.hydro:410
 			// @loc codec_spk.hydro:411
 			addr_stack @t0, frame.l47
@@ -1873,16 +1868,14 @@ export_spk_bundle:
 			invoke spk.spk_build_init
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l50] = t0
+			r_s0 := t0
 			// @loc codec_spk.hydro:428
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc codec_spk.hydro:429
-				movi @t0, 18446744073709551610
-				mem64[stack + frame.l46] = t0
+				movi @r_s3, 18446744073709551610
 			end
 			// @loc codec_spk.hydro:433
-			t0 = mem64[stack + frame.l46]
-			if t0 == 0 then
+			if r_s3 == 0 then
 				// @loc codec_spk.hydro:434
 				// @loc codec_spk.hydro:435
 				addr_stack @t0, frame.l51
@@ -1956,29 +1949,25 @@ export_spk_bundle:
 				invoke spk.spk_build_add
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l54] = t0
+				r_s0 := t0
 				// @loc codec_spk.hydro:447
-				if t0 ~= 0 then
+				if r_s0 ~= 0 then
 					// @loc codec_spk.hydro:448
-					t0 = mem64[stack + frame.l54]
-					movi @t1, 18446744073709551612
-					if t0 == t1 then
+					movi @t0, 18446744073709551612
+					if r_s0 == t0 then
 						// @loc codec_spk.hydro:449
-						movi @t0, 18446744073709551609
-						mem64[stack + frame.l46] = t0
+						movi @r_s3, 18446744073709551609
 					else
 						// @loc codec_spk.hydro:451
-						movi @t0, 18446744073709551610
-						mem64[stack + frame.l46] = t0
+						movi @r_s3, 18446744073709551610
 					end
 				end
 			end
 			// @loc codec_spk.hydro:457
-			t0 = mem64[stack + frame.l46]
-			if t0 ~= 0 then
+			if r_s3 ~= 0 then
 				goto .L38
 			end
-			if r_s3 <=u 0 then
+			if r_s4 <=u 0 then
 				goto .L38
 			end
 			t0 = mem64[stack + frame.l2]
@@ -2001,9 +1990,8 @@ export_spk_bundle:
 			// @loc codec_spk.hydro:461
 			addr_stack @t0, frame.l55
 			t0 += 16
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l43]
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc codec_spk.hydro:462
 			addr_stack @t0, frame.l55
@@ -2020,7 +2008,7 @@ export_spk_bundle:
 			// @loc codec_spk.hydro:465
 			r_s2 = 0
 			// @loc codec_spk.hydro:466
-			r_s3 = 0
+			r_s4 = 0
 			// @loc codec_spk.hydro:467
 			t0 = 0
 			mem64[stack + frame.l58] = t0
@@ -2031,8 +2019,7 @@ export_spk_bundle:
 			if t0 >=u t1 then
 				goto .L40
 			end
-			t0 = mem64[stack + frame.l46]
-			if t0 ~= 0 then
+			if r_s3 ~= 0 then
 				goto .L40
 			end
 			// @loc codec_spk.hydro:469
@@ -2095,7 +2082,7 @@ export_spk_bundle:
 			// @loc codec_spk.hydro:482
 			t0 = mem64[stack + frame.l64]
 			t0 = mem32[t0 + 28]
-			r_s4 := t0
+			mem64[stack + frame.l67] = t0
 			// @loc codec_spk.hydro:483
 			if r_s0 == 0 then
 				goto .L42
@@ -2103,7 +2090,8 @@ export_spk_bundle:
 			if r_s1 <=u 0 then
 				goto .L42
 			end
-			if r_s4 <=u 0 then
+			t0 = mem64[stack + frame.l67]
+			if t0 <=u 0 then
 				goto .L42
 			end
 			// @loc codec_spk.hydro:484
@@ -2111,7 +2099,7 @@ export_spk_bundle:
 			a0 := t0
 			a1 := r_s0
 			a2 := r_s1
-			a3 := r_s4
+			a3 = mem64[stack + frame.l67]
 			t0 := r_s2
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -2130,7 +2118,7 @@ export_spk_bundle:
 			end
 			invoke _add_texture_entry
 			t0 := r0
-			mem64[stack + frame.l46] = t0
+			r_s3 := t0
 			// @loc codec_spk.hydro:485
 			t0 := r_s2
 			t0:32 += 1
@@ -2143,8 +2131,7 @@ export_spk_bundle:
 			if r_s0 >=u 3 then
 				goto .L44
 			end
-			t0 = mem64[stack + frame.l46]
-			if t0 ~= 0 then
+			if r_s3 ~= 0 then
 				goto .L44
 			end
 			// @loc codec_spk.hydro:490
@@ -2167,7 +2154,7 @@ export_spk_bundle:
 			a0 := r_s1
 			invoke _read_u64
 			t0 := r0
-			r_s4 := t0
+			mem64[stack + frame.l70] = t0
 			// @loc codec_spk.hydro:492
 			t0 := r_s1
 			t0 += 8
@@ -2183,7 +2170,8 @@ export_spk_bundle:
 			t0:32 := r0:32
 			r_s1 := t0
 			// @loc codec_spk.hydro:494
-			if r_s4 == 0 then
+			t0 = mem64[stack + frame.l70]
+			if t0 == 0 then
 				goto .L45
 			end
 			t0 = mem64[stack + frame.l71]
@@ -2208,15 +2196,15 @@ export_spk_bundle:
 			t0 = 0
 			mem64[stack + frame.l74] = t0
 			// @loc codec_spk.hydro:497
-			t0 := r_s3
+			t0 := r_s4
 			t1 = mem64[stack + frame.l73]
 			t0:32 &= t1:32
 			if t0 == 0 then
 				// @loc codec_spk.hydro:498
-				t0 := r_s3
+				t0 := r_s4
 				t1 = mem64[stack + frame.l73]
 				t0:32 |= t1:32
-				r_s3 := t0
+				r_s4 := t0
 				// @loc codec_spk.hydro:499
 				t0 := r_s0
 				t0 += 1
@@ -2234,7 +2222,7 @@ export_spk_bundle:
 			// @loc codec_spk.hydro:502
 			addr_stack @t0, frame.l49
 			a0 := t0
-			a1 := r_s4
+			a1 = mem64[stack + frame.l70]
 			a2 = mem64[stack + frame.l71]
 			a3 := r_s1
 			t0 = mem64[stack + frame.l75]
@@ -2255,7 +2243,7 @@ export_spk_bundle:
 			end
 			invoke _add_texture_entry
 			t0 := r0
-			mem64[stack + frame.l46] = t0
+			r_s3 := t0
 			// @loc codec_spk.hydro:503
 			t0 := r_s2
 			t0:32 += 1
@@ -2276,8 +2264,7 @@ export_spk_bundle:
 			.L40:
 			.L38:
 			// @loc codec_spk.hydro:513
-			t0 = mem64[stack + frame.l46]
-			if t0 == 0 then
+			if r_s3 == 0 then
 				// @loc codec_spk.hydro:514
 				t0 = 0
 				mem64[stack + frame.l76] = t0
@@ -2289,20 +2276,17 @@ export_spk_bundle:
 				invoke spk.spk_build_finish
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l77] = t0
+				r_s0 := t0
 				// @loc codec_spk.hydro:516
-				if t0 ~= 0 then
+				if r_s0 ~= 0 then
 					// @loc codec_spk.hydro:517
-					t0 = mem64[stack + frame.l77]
-					movi @t1, 18446744073709551612
-					if t0 == t1 then
+					movi @t0, 18446744073709551612
+					if r_s0 == t0 then
 						// @loc codec_spk.hydro:518
-						movi @t0, 18446744073709551609
-						mem64[stack + frame.l46] = t0
+						movi @r_s3, 18446744073709551609
 					else
 						// @loc codec_spk.hydro:520
-						movi @t0, 18446744073709551610
-						mem64[stack + frame.l46] = t0
+						movi @r_s3, 18446744073709551610
 					end
 				else
 					// @loc codec_spk.hydro:523
@@ -2324,12 +2308,11 @@ export_spk_bundle:
 					invoke spk.spk_validate
 					t0 := r0
 					t0 = sext32(t0)
-					mem64[stack + frame.l79] = t0
+					r_s0 := t0
 					// @loc codec_spk.hydro:531
-					if t0 ~= 0 then
+					if r_s0 ~= 0 then
 						// @loc codec_spk.hydro:532
-						movi @t0, 18446744073709551610
-						mem64[stack + frame.l46] = t0
+						movi @r_s3, 18446744073709551610
 					else
 						// @loc codec_spk.hydro:533
 						t0 = mem64[stack + frame.l76]
@@ -2354,16 +2337,14 @@ export_spk_bundle:
 								// @loc codec_spk.hydro:536
 								t0 = mem64[stack + frame.l5]
 								t0 += 8
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 = mem64[stack + frame.l76]
-								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
 								// @loc codec_spk.hydro:537
 								t0 = mem64[stack + frame.l5]
 								t0 += 16
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 = mem64[stack + frame.l38]
-								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
 								// @loc codec_spk.hydro:538
 								t0 = mem64[stack + frame.l5]
@@ -2381,12 +2362,10 @@ export_spk_bundle:
 								t0 = 0
 								mem64[stack + frame.l39] = t0
 								// @loc codec_spk.hydro:541
-								t0 = 0
-								mem64[stack + frame.l46] = t0
+								r_s3 = 0
 							else
 								// @loc codec_spk.hydro:543
-								movi @t0, 18446744073709551609
-								mem64[stack + frame.l46] = t0
+								movi @r_s3, 18446744073709551609
 							end
 						else
 							// @loc codec_spk.hydro:546
@@ -2402,9 +2381,8 @@ export_spk_bundle:
 							// @loc codec_spk.hydro:547
 							t0 = mem64[stack + frame.l5]
 							t0 += 8
-							mem64[stack + frame.e0] = t0
+							t1 := t0
 							t0 = mem64[stack + frame.l76]
-							t1 = mem64[stack + frame.e0]
 							mem64[t1] = t0
 							// @loc codec_spk.hydro:548
 							t0 = mem64[stack + frame.l5]
@@ -2413,8 +2391,7 @@ export_spk_bundle:
 							t0 = 0
 							mem32[t1] = t0
 							// @loc codec_spk.hydro:549
-							t0 = 0
-							mem64[stack + frame.l46] = t0
+							r_s3 = 0
 						end
 					end
 				end
@@ -2446,8 +2423,7 @@ export_spk_bundle:
 				mem64[stack + frame.l82] = t0
 			end
 			// @loc codec_spk.hydro:562
-			t0 = mem64[stack + frame.l46]
-			r0 := t0
+			r0 := r_s3
 			.L19:
 		end
 		ret
@@ -2458,10 +2434,10 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=codec_spk.hydro ver=1.0.0 blake3=0f3ac0ec917dfa0e528c41f41c210de4e1bf3a992ce3cc06a45e2ff9803b8d61
-// @hydro-input kind=asm path=codec_tex.asm ver=1.0.0 blake3=5b9677402a9376587a055f89339f70154fd00e501b236d054c154bae85db2015
+// @hydro-input kind=asm path=codec_tex.asm ver=1.0.0 blake3=285a65400c19c1b778cbe1b718e2d609bb26b9d181d54aea0e787b1faebf6ca1
 // @hydro-input kind=asm path=l0_abi/core.asm ver=0.0.0 blake3=1c43c4b4102fd9290baba6e3865a47375238f3f7131eac9dab93f9a4f5f89ba7
-// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
-// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=e2f96b74f91092632d74929a7c6d37362a1155814cb44423aa49f5048cf792e6
+// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
+// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
 // @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
 // @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa
@@ -2478,13 +2454,13 @@ end
 // @hydro-input kind=asm path=std/ds/bytebuf.asm ver=1.0.0 blake3=a925d37be2055a16f27f5cd5c6b591160e349179ba22514fdbece0646b529145
 // @hydro-input kind=asm path=std/enc/rans.asm ver=1.0.0 blake3=6571bb077cc5c03c8e3c54749d3c0f9b0638146145ab27c4302ce2b1e3919242
 // @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
-// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488
+// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=2b19f21796768dc2b4f7faadbc31bcbe71780c3447155610fc99af7378605c03
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=c08e51d9f55757776385f2498206c5ed299b4d6aa2c641d58a4bbcc2289e9738
-// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=5061e77c41d6f2e999cfabd1ed0616a077b8dde9e2f58ae0acd7e0a58c2faf74
-// @hydro-input kind=asm path=std/image/tex_mip.asm ver=1.0.0 blake3=e2d853f60f3366e3d5d901ecf054c2e1b7ea7a13c7adcd296d9be805689be982
+// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=c0eb3985b60af908631e644e79a4cd333ddf0c9f7e77312069eb4824bf6f10a6
+// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=d725c278a9f70d2ed506d072eaf52bd9a81455f58f822e34e854d92daf994451
+// @hydro-input kind=asm path=std/image/tex_mip.asm ver=1.0.0 blake3=58f1c63615aa9534f9393153860494ea1aefc15a473aa1d814149b6981ad4fdf
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=f58221923f7d19dffc4796b66e93e23b677ce7711f794a231d03591a4f9c8c3e
+// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=e27c625f9b6e30361e445938ae3baa88ce6f3bf863ecf0a434b35e7831518e0a
 // @hydro-provenance-end

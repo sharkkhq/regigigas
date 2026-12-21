@@ -10663,7 +10663,6 @@ pt_fast_hit_bvh2:
 				if r_s0 <u 128 then
 					// @loc pt_fast.hydro:891
 					t0 = mem64[stack + frame.l75]
-					t0:32 := t0:32
 					addr_stack @t1, frame.l23
 					mem32[t1 + r_s0 * 4] = t0
 					// @loc pt_fast.hydro:892
@@ -10694,7 +10693,7 @@ pt_fast_hit_bvh2:
 				// @loc pt_fast.hydro:898
 				if r_s0 <u 128 then
 					// @loc pt_fast.hydro:899
-					t0:32 := r_s2:32
+					t0 := r_s2
 					addr_stack @t1, frame.l23
 					mem32[t1 + r_s0 * 4] = t0
 					// @loc pt_fast.hydro:900
@@ -13916,24 +13915,24 @@ pt_fast_denoise_rows:
 	end
 
 // @hydro-local pt_fast_tonemap_rows beauty_f32 const*f32 pt_fast.hydro 3844 0 0 8 8 3
-// @hydro-local pt_fast_tonemap_rows rgba8 *u8 pt_fast.hydro 3845 1 2 0 8 7
+// @hydro-local pt_fast_tonemap_rows rgba8 *u8 pt_fast.hydro 3845 1 3 0 8 7
 // @hydro-local pt_fast_tonemap_rows w u32 pt_fast.hydro 3846 0 0 16 4 3
 // @hydro-local pt_fast_tonemap_rows y_start u32 pt_fast.hydro 3847 1 0 0 4 7
 // @hydro-local pt_fast_tonemap_rows y_end u32 pt_fast.hydro 3848 0 0 24 4 3
 // @hydro-local pt_fast_tonemap_rows tone_mode u32 pt_fast.hydro 3849 1 1 0 4 7
-// @hydro-local pt_fast_tonemap_rows mode u32 pt_fast.hydro 3857 1 4 0 4 6
+// @hydro-local pt_fast_tonemap_rows mode u32 pt_fast.hydro 3857 0 0 32 4 2
 // @hydro-local pt_fast_tonemap_rows srgb [3]f64 pt_fast.hydro 3859 0 0 80 24 2
-// @hydro-local pt_fast_tonemap_rows y u32 pt_fast.hydro 3860 0 0 32 4 2
-// @hydro-local pt_fast_tonemap_rows x u32 pt_fast.hydro 3862 1 3 0 4 6
+// @hydro-local pt_fast_tonemap_rows y u32 pt_fast.hydro 3860 0 0 40 4 2
+// @hydro-local pt_fast_tonemap_rows x u32 pt_fast.hydro 3862 1 4 0 4 6
 // @hydro-local pt_fast_tonemap_rows idx u64 pt_fast.hydro 3864 1 1 0 8 6
 // @hydro-local pt_fast_tonemap_rows k3 u64 pt_fast.hydro 3865 1 0 0 8 6
-// @hydro-local pt_fast_tonemap_rows r f64 pt_fast.hydro 3866 0 0 40 8 2
-// @hydro-local pt_fast_tonemap_rows g f64 pt_fast.hydro 3867 0 0 48 8 2
-// @hydro-local pt_fast_tonemap_rows b f64 pt_fast.hydro 3868 0 0 56 8 2
-// @hydro-local pt_fast_tonemap_rows o u64 pt_fast.hydro 3886 1 1 0 8 6
-// @hydro-local pt_fast_tonemap_rows i u32 pt_fast.hydro 3887 1 0 0 4 6
-// @hydro-local pt_fast_tonemap_rows v f64 pt_fast.hydro 3889 0 0 64 8 2
-// @hydro-local pt_fast_tonemap_rows q i64 pt_fast.hydro 3891 0 0 72 8 2
+// @hydro-local pt_fast_tonemap_rows r f64 pt_fast.hydro 3866 0 0 48 8 2
+// @hydro-local pt_fast_tonemap_rows g f64 pt_fast.hydro 3867 0 0 56 8 2
+// @hydro-local pt_fast_tonemap_rows b f64 pt_fast.hydro 3868 0 0 64 8 2
+// @hydro-local pt_fast_tonemap_rows o u64 pt_fast.hydro 3886 1 2 0 8 6
+// @hydro-local pt_fast_tonemap_rows i u32 pt_fast.hydro 3887 1 1 0 4 6
+// @hydro-local pt_fast_tonemap_rows v f64 pt_fast.hydro 3889 0 0 72 8 2
+// @hydro-local pt_fast_tonemap_rows q i64 pt_fast.hydro 3891 1 0 0 8 6
 // @loc pt_fast.hydro:3843
 align 4
 pt_fast_tonemap_rows:
@@ -13952,14 +13951,14 @@ pt_fast_tonemap_rows:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l2: u64, l4: u64, l8: u64, l12: u64, l13: u64, l14: u64, l17: u64, l18: u64, l7: u8[24]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l2: u64, l4: u64, l6: u64, l8: u64, l12: u64, l13: u64, l14: u64, l17: u64, l7: u8[24]), align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			t0:32 := t0:32
 			r_s1 := t0
 			mem64[stack + frame.l0] = a0
-			r_s2 := a1
+			r_s3 := a1
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s0:32 := a3:32
@@ -13968,7 +13967,7 @@ pt_fast_tonemap_rows:
 			if t0 == 0 then
 				goto .L158
 			end
-			if r_s2 == 0 then
+			if r_s3 == 0 then
 				goto .L158
 			end
 			t0 = mem64[stack + frame.l2]
@@ -13986,10 +13985,12 @@ pt_fast_tonemap_rows:
 				goto .L156
 			end
 			// @loc pt_fast.hydro:3857
-			r_s4 := r_s1
+			t0 := r_s1
+			mem64[stack + frame.l6] = t0
 			// @loc pt_fast.hydro:3858
-			if r_s4 == 0 then
-				r_s4 = 2
+			if t0 == 0 then
+				t0 = 2
+				mem64[stack + frame.l6] = t0
 			end
 			// @loc pt_fast.hydro:3859
 			// @loc pt_fast.hydro:3860
@@ -14003,11 +14004,11 @@ pt_fast_tonemap_rows:
 				goto .L160
 			end
 			// @loc pt_fast.hydro:3862
-			r_s3 = 0
+			r_s4 = 0
 			// @loc pt_fast.hydro:3863
 			.L161:
 			t0 = mem64[stack + frame.l2]
-			if r_s3 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L162
 			end
 			// @loc pt_fast.hydro:3864
@@ -14018,7 +14019,7 @@ pt_fast_tonemap_rows:
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s4
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -14088,7 +14089,8 @@ pt_fast_tonemap_rows:
 				movsd [@t1], xmm0
 			end
 			// @loc pt_fast.hydro:3870
-			if r_s4 == 1 then
+			t0 = mem64[stack + frame.l6]
+			if t0 == 1 then
 				// @loc pt_fast.hydro:3871
 				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
@@ -14130,7 +14132,8 @@ pt_fast_tonemap_rows:
 				mem64[t1] = t0
 			else
 				// @loc pt_fast.hydro:3874
-				if r_s4 == 3 then
+				t0 = mem64[stack + frame.l6]
+				if t0 == 3 then
 					// @loc pt_fast.hydro:3875
 					addr_stack @t0, frame.l7
 					mem64[stack + frame.e0] = t0
@@ -14172,7 +14175,8 @@ pt_fast_tonemap_rows:
 					mem64[t1] = t0
 				else
 					// @loc pt_fast.hydro:3878
-					if r_s4 == 4 then
+					t0 = mem64[stack + frame.l6]
+					if t0 == 4 then
 						// @loc pt_fast.hydro:3879
 						a0 = mem64[stack + frame.l12]
 						a1 = mem64[stack + frame.l13]
@@ -14187,7 +14191,8 @@ pt_fast_tonemap_rows:
 						invoke _khronos_rgb
 					else
 						// @loc pt_fast.hydro:3880
-						if r_s4 == 5 then
+						t0 = mem64[stack + frame.l6]
+						if t0 == 5 then
 							// @loc pt_fast.hydro:3881
 							a0 = mem64[stack + frame.l12]
 							a1 = mem64[stack + frame.l13]
@@ -14220,20 +14225,20 @@ pt_fast_tonemap_rows:
 			// @loc pt_fast.hydro:3886
 			t0 := r_s1
 			t0 <<= 2
-			r_s1 := t0
+			r_s2 := t0
 			// @loc pt_fast.hydro:3887
-			r_s0 = 0
+			r_s1 = 0
 			// @loc pt_fast.hydro:3888
 			.L163:
-			if r_s0 >=u 3 then
+			if r_s1 >=u 3 then
 				goto .L164
 			end
 			// @loc pt_fast.hydro:3889
 			addr_stack @t1, frame.l7
 			if_arch aarch64
-				ldr d0, [@t1, @r_s0, lsl #3]
+				ldr d0, [@t1, @r_s1, lsl #3]
 			elseif_arch x86
-				movsd xmm0, [@t1 + @r_s0 * 8]
+				movsd xmm0, [@t1 + @r_s1 * 8]
 			end
 			movi @t0, 4643176031446892544
 			if_arch aarch64
@@ -14285,44 +14290,37 @@ pt_fast_tonemap_rows:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc pt_fast.hydro:3892
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc pt_fast.hydro:3893
-				t0 = 0
-				mem64[stack + frame.l18] = t0
+				r_s0 = 0
 			end
 			// @loc pt_fast.hydro:3895
-			t0 = mem64[stack + frame.l18]
-			if t0 >s 255 then
+			if r_s0 >s 255 then
 				// @loc pt_fast.hydro:3896
-				t0 = 255
-				mem64[stack + frame.l18] = t0
+				r_s0 = 255
 			end
 			// @loc pt_fast.hydro:3898
-			t0 := r_s0
-			t1 := t0
 			t0 := r_s1
+			t1 := t0
+			t0 := r_s2
 			t0 += t1
-			t1 := r_s2
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l18]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
+			t1 := t0
+			t0 := r_s0
+			mem8[r_s3 + t1] = t0
 			// @loc pt_fast.hydro:3899
-			r_s0:32 += 1
+			r_s1:32 += 1
 			goto .L163
 			.L164:
 			// @loc pt_fast.hydro:3901
-			t0 := r_s1
+			t0 := r_s2
 			t0 += 3
 			t1 := t0
 			t0 = 255
-			mem8[r_s2 + t1] = t0
+			mem8[r_s3 + t1] = t0
 			// @loc pt_fast.hydro:3902
-			r_s3:32 += 1
+			r_s4:32 += 1
 			goto .L161
 			.L162:
 			// @loc pt_fast.hydro:3904
@@ -14358,8 +14356,8 @@ pt_fast_tonemap_rows:
 // @hydro-local pt_fast_trace_strip te0 const*u64 pt_fast.hydro 3974 1 2 0 8 6
 // @hydro-local pt_fast_trace_strip te1 const*u64 pt_fast.hydro 3975 1 3 0 8 6
 // @hydro-local pt_fast_trace_strip te2 const*u64 pt_fast.hydro 3976 1 1 0 8 6
-// @hydro-local pt_fast_trace_strip scratch [576]u64 pt_fast.hydro 3983 0 0 104 4608 2
-// @hydro-local pt_fast_trace_strip out i64 pt_fast.hydro 3987 0 0 96 8 2
+// @hydro-local pt_fast_trace_strip scratch [576]u64 pt_fast.hydro 3983 0 0 96 4608 2
+// @hydro-local pt_fast_trace_strip out i64 pt_fast.hydro 3987 1 0 0 8 6
 // @loc pt_fast.hydro:3912
 align 4
 pt_fast_trace_strip:
@@ -14396,7 +14394,7 @@ pt_fast_trace_strip:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l9: u64, l11: u64, l23: u64, l22: u8[4608], _fpad: u8[3480]), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l9: u64, l11: u64, l22: u8[4608], _fpad: u8[3488]), align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
 			t0 := t1
@@ -14703,8 +14701,7 @@ pt_fast_trace_strip:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc pt_fast.hydro:3987
-			t0 = 0
-			mem64[stack + frame.l23] = t0
+			r_s0 = 0
 			// @loc pt_fast.hydro:3988
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
@@ -27916,9 +27913,9 @@ pt_fast_trace_strip:
 			res := g0
 
 			t0 := r0
-			mem64[stack + frame.l23] = t0
+			r_s0 := t0
 			// @loc pt_fast.hydro:17182
-			r0 := t0
+			r0 := r_s0
 			.L165:
 		end
 		ret
@@ -27929,6 +27926,6 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=pt_fast.hydro ver=1.0.0 blake3=aa06cca5dfb767467253528c3fb97268569877229e609e05bf7d272fa20e9a94
-// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=68906101a9837d13835a955c0d5c460b5a3500f70147502cb0dc6879bec129ad
-// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=49fa3d7bd6488ed9df8b2ce6c99968c867ccd0e7420eacc17045f9cabb08ba54
+// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
+// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf
 // @hydro-provenance-end

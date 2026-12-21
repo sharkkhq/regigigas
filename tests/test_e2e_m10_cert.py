@@ -15,7 +15,7 @@ import time
 
 REGI_X64 = os.path.abspath("./regigigas")
 REGI_A64 = os.path.abspath("./tests/bin/regigigas_arm64")
-SAPPHIRE = os.environ.get("SAPPHIRE", "/home/sky/Projects/sapphire/sapphire")
+SAPPHIRE = os.environ.get("SAPPHIRE", os.path.expanduser("~/Sharkk/sapphire/sapphire"))
 WS_X64 = "/tmp/opencode/regi_m10_x64"
 WS_A64 = "/tmp/opencode/regi_m10_a64"
 

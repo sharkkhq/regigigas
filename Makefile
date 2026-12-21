@@ -1,8 +1,8 @@
-SAPPHIRE     ?= /home/sky/Projects/sapphire/sapphire
-HYDRO        ?= /home/sky/Projects/sapphire/hydro
-KAHLUA_DIR   ?= /home/sky/Projects/kahlua
-CHAI_DIR     ?= /home/sky/Projects/chai
-ESPRESSO_DIR ?= /home/sky/Projects/espresso
+SAPPHIRE     ?= $(HOME)/Sharkk/sapphire/sapphire
+HYDRO        ?= $(HOME)/Sharkk/sapphire/hydro
+KAHLUA_DIR   ?= $(HOME)/Sharkk/kahlua
+CHAI_DIR     ?= $(HOME)/Sharkk/chai
+ESPRESSO_DIR ?= $(HOME)/Sharkk/espresso
 HOST_ARCH := $(shell uname -m)
 ifeq ($(HOST_ARCH),aarch64)
 TARGET ?= aapcs64
@@ -73,7 +73,7 @@ endef
 
 all: regigigas
 
-hydro: src/l2_core/modeling_ops.asm src/l4_render/path_trace/pt_shading.asm src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm src/l7_runtime/project.asm src/l7_runtime/project_cli.asm tests/bench_zone_core.asm
+hydro: src/l2_core/modeling_ops.asm src/l2_core/csg_fast.asm src/l4_render/path_trace/pt_fast.asm src/l4_render/path_trace/pt_shading.asm src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm src/l7_runtime/project.asm src/l7_runtime/project_cli.asm src/l7_runtime/bind_kahlua.asm src/l7_runtime/bind_chai.asm src/l7_runtime/bind_espresso.asm tests/bench_zone_core.asm
 
 src/l2_core/modeling_ops.asm: src/l2_core/modeling_ops.hydro
 	$(HYDRO) compile -t portable --reproducible -I src $< -o $@

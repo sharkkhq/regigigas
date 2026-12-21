@@ -686,7 +686,7 @@ _sqrt_f64:
 		ret
 	end
 
-// @hydro-local _clamp_u8 v i32 codec_dds.hydro 95 0 0 0 4 3
+// @hydro-local _clamp_u8 v i32 codec_dds.hydro 95 2 0 0 4 7
 // @loc codec_dds.hydro:95
 align 4
 _clamp_u8:
@@ -694,27 +694,23 @@ _clamp_u8:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(l0: u64), align 16
-			t0 := a0
-			t0 = sext32(t0)
-			mem64[stack + frame.l0] = t0
-			// @loc codec_dds.hydro:96
-			if t0 <s 0 then
-				r0 = 0
-				goto .L10
-			end
-			// @loc codec_dds.hydro:97
-			t0 = mem64[stack + frame.l0]
-			if t0 >s 255 then
-				r0 = 255
-				goto .L10
-			end
-			// @loc codec_dds.hydro:98
-			t0 = mem64[stack + frame.l0]
-			t0 = zext8(t0)
-			r0 := t0
-			.L10:
+		let r_s5 @ abi.arg0
+		r_s5 = sext32(r_s5)
+		// @loc codec_dds.hydro:96
+		if r_s5 <s 0 then
+			r0 = 0
+			goto .L10
 		end
+		// @loc codec_dds.hydro:97
+		if r_s5 >s 255 then
+			r0 = 255
+			goto .L10
+		end
+		// @loc codec_dds.hydro:98
+		t0 := r_s5
+		t0 = zext8(t0)
+		r0 := t0
+		.L10:
 		ret
 	end
 
@@ -1410,30 +1406,24 @@ _decode_bc1_color_block:
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			addr_stack @t0, frame.l19
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s1
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			addr_stack @t0, frame.l20
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s2
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			addr_stack @t0, frame.l21
 			mem64[stack + frame.e0] = t0
@@ -1449,30 +1439,24 @@ _decode_bc1_color_block:
 			t0 = 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l15]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			addr_stack @t0, frame.l19
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l16]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			addr_stack @t0, frame.l20
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l17]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			addr_stack @t0, frame.l21
 			mem64[stack + frame.e0] = t0
@@ -1514,7 +1498,6 @@ _decode_bc1_color_block:
 			r0 += t1
 			r0 >>= 1
 			t0 := r0
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:235
@@ -1538,7 +1521,6 @@ _decode_bc1_color_block:
 			r0 += t1
 			r0 >>= 1
 			t0 := r0
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:236
@@ -1562,7 +1544,6 @@ _decode_bc1_color_block:
 			r0 += t1
 			r0 >>= 1
 			t0 := r0
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:237
@@ -1596,7 +1577,6 @@ _decode_bc1_color_block:
 			r0 += t1
 			r0 >>= 1
 			t0 := r0
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:239
@@ -1621,7 +1601,6 @@ _decode_bc1_color_block:
 			r0 += t1
 			r0 >>= 1
 			t0 := r0
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:240
@@ -1646,7 +1625,6 @@ _decode_bc1_color_block:
 			r0 += t1
 			r0 >>= 1
 			t0 := r0
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:241
@@ -1671,7 +1649,6 @@ _decode_bc1_color_block:
 			t1 = mem64[stack + frame.l15]
 			t0:32 += t1:32
 			t0 >>= 1
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:244
@@ -1685,7 +1662,6 @@ _decode_bc1_color_block:
 			t1 = mem64[stack + frame.l16]
 			t0:32 += t1:32
 			t0 >>= 1
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:245
@@ -1699,7 +1675,6 @@ _decode_bc1_color_block:
 			t1 = mem64[stack + frame.l17]
 			t0:32 += t1:32
 			t0 >>= 1
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:246
@@ -2462,10 +2437,8 @@ _decode_dxt5_rgba:
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:357
 			addr_stack @t0, frame.l16
@@ -2473,10 +2446,8 @@ _decode_dxt5_rgba:
 			t0 = 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s1
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc codec_dds.hydro:358
 			if r_s0 >u r_s1 then
@@ -2505,7 +2476,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:360
@@ -2533,7 +2503,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:361
@@ -2561,7 +2530,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:362
@@ -2589,7 +2557,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:363
@@ -2617,7 +2584,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:364
@@ -2645,7 +2611,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 			else
@@ -2674,7 +2639,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:367
@@ -2702,7 +2666,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:368
@@ -2730,7 +2693,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:369
@@ -2758,7 +2720,6 @@ _decode_dxt5_rgba:
 				r0 += t1
 				r0 >>= 2
 				t0 := r0
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:370
@@ -4295,12 +4256,12 @@ _decode_raw8_height_to_normal_rgba:
 // @hydro-local _decode_qwvu_rgba w u32 codec_dds.hydro 460 1 2 0 4 7
 // @hydro-local _decode_qwvu_rgba h u32 codec_dds.hydro 460 1 4 0 4 7
 // @hydro-local _decode_qwvu_rgba dst *u8 codec_dds.hydro 460 1 1 0 8 7
-// @hydro-local _decode_qwvu_rgba n_px u64 codec_dds.hydro 461 1 4 0 8 6
+// @hydro-local _decode_qwvu_rgba n_px u64 codec_dds.hydro 461 0 0 16 8 2
 // @hydro-local _decode_qwvu_rgba i u64 codec_dds.hydro 463 1 2 0 8 6
 // @hydro-local _decode_qwvu_rgba off u64 codec_dds.hydro 465 1 0 0 8 6
-// @hydro-local _decode_qwvu_rgba su i32 codec_dds.hydro 466 0 0 16 4 2
-// @hydro-local _decode_qwvu_rgba sv i32 codec_dds.hydro 467 0 0 24 4 2
-// @hydro-local _decode_qwvu_rgba sw i32 codec_dds.hydro 468 0 0 32 4 2
+// @hydro-local _decode_qwvu_rgba su i32 codec_dds.hydro 466 0 0 24 4 2
+// @hydro-local _decode_qwvu_rgba sv i32 codec_dds.hydro 467 0 0 32 4 2
+// @hydro-local _decode_qwvu_rgba sw i32 codec_dds.hydro 468 1 4 0 4 6
 // @hydro-local _decode_qwvu_rgba nx f64 codec_dds.hydro 469 0 0 40 8 2
 // @hydro-local _decode_qwvu_rgba ny f64 codec_dds.hydro 470 0 0 48 8 2
 // @hydro-local _decode_qwvu_rgba nz f64 codec_dds.hydro 471 0 0 56 8 2
@@ -4322,7 +4283,7 @@ _decode_qwvu_rgba:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64), align 16
 			r_s1 := t0
 			r_s3 := a0
 			r_s0 := a1
@@ -4335,9 +4296,8 @@ _decode_qwvu_rgba:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
-			r_s4 := t0
+			mem64[stack + frame.l5] = t0
 			// @loc codec_dds.hydro:462
-			t0 := r_s4
 			t0 <<= 2
 			if r_s0 <u t0 then
 				movi @t0, 18446744073709551613
@@ -4348,7 +4308,8 @@ _decode_qwvu_rgba:
 			r_s2 = 0
 			// @loc codec_dds.hydro:464
 			.L75:
-			if r_s2 >=u r_s4 then
+			t0 = mem64[stack + frame.l5]
+			if r_s2 >=u t0 then
 				goto .L76
 			end
 			// @loc codec_dds.hydro:465
@@ -4383,7 +4344,7 @@ _decode_qwvu_rgba:
 			t0 += t1
 			t0 = mem8[t0]
 			t0 = sext8(t0)
-			mem64[stack + frame.l10] = t0
+			r_s4 := t0
 			// @loc codec_dds.hydro:469
 			t0 = mem64[stack + frame.l8]
 			if_arch aarch64
@@ -4447,7 +4408,7 @@ _decode_qwvu_rgba:
 				movsd [@t1], xmm0
 			end
 			// @loc codec_dds.hydro:471
-			t0 = mem64[stack + frame.l10]
+			t0 := r_s4
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -4478,8 +4439,7 @@ _decode_qwvu_rgba:
 				movsd [@t1], xmm0
 			end
 			// @loc codec_dds.hydro:472
-			t0 = mem64[stack + frame.l10]
-			if t0 == 0 then
+			if r_s4 == 0 then
 				// @loc codec_dds.hydro:473
 				addr_stack @t1, frame.l11
 				if_arch aarch64
@@ -5806,37 +5766,37 @@ _decode_mask_rgba:
 // @hydro-local export_dds_to_tex req_cs u8 codec_dds.hydro 596 0 0 24 1 2
 // @hydro-local export_dds_to_tex req_mip u8 codec_dds.hydro 597 0 0 32 1 2
 // @hydro-local export_dds_to_tex comp_mode u8 codec_dds.hydro 598 0 0 40 1 2
-// @hydro-local export_dds_to_tex info DdsInfo codec_dds.hydro 599 0 0 136 36 2
-// @hydro-local export_dds_to_tex hrc i64 codec_dds.hydro 600 0 0 48 8 2
+// @hydro-local export_dds_to_tex info DdsInfo codec_dds.hydro 599 0 0 112 36 2
+// @hydro-local export_dds_to_tex hrc i64 codec_dds.hydro 600 1 0 0 8 6
 // @hydro-local export_dds_to_tex payload const*u8 codec_dds.hydro 604 1 3 0 8 6
 // @hydro-local export_dds_to_tex payload_len u64 codec_dds.hydro 605 1 4 0 8 6
 // @hydro-local export_dds_to_tex can_passthrough bool codec_dds.hydro 608 1 0 0 1 6
-// @hydro-local export_dds_to_tex pt_fmt u16 codec_dds.hydro 609 0 0 56 2 2
-// @hydro-local export_dds_to_tex mip_ptrs [16]u64 codec_dds.hydro 619 0 0 176 128 2
-// @hydro-local export_dds_to_tex mip_lens [16]u64 codec_dds.hydro 620 0 0 304 128 2
-// @hydro-local export_dds_to_tex max_m u32 codec_dds.hydro 621 0 0 64 4 2
+// @hydro-local export_dds_to_tex pt_fmt u16 codec_dds.hydro 609 0 0 48 2 2
+// @hydro-local export_dds_to_tex mip_ptrs [16]u64 codec_dds.hydro 619 0 0 152 128 2
+// @hydro-local export_dds_to_tex mip_lens [16]u64 codec_dds.hydro 620 0 0 280 128 2
+// @hydro-local export_dds_to_tex max_m u32 codec_dds.hydro 621 0 0 56 4 2
 // @hydro-local export_dds_to_tex off u64 codec_dds.hydro 623 1 1 0 8 6
 // @hydro-local export_dds_to_tex valid_m u32 codec_dds.hydro 624 1 0 0 4 6
-// @hydro-local export_dds_to_tex mq tex.TexMipQuery codec_dds.hydro 626 0 0 432 16 2
-// @hydro-local export_dds_to_tex ml tex.TexMipLayout codec_dds.hydro 633 0 0 448 24 2
+// @hydro-local export_dds_to_tex mq tex.TexMipQuery codec_dds.hydro 626 0 0 408 16 2
+// @hydro-local export_dds_to_tex ml tex.TexMipLayout codec_dds.hydro 633 0 0 424 24 2
 // @hydro-local export_dds_to_tex mb u64 codec_dds.hydro 635 1 2 0 8 6
-// @hydro-local export_dds_to_tex pcfg ctex.TexPrecompCfg codec_dds.hydro 643 0 0 472 32 2
-// @hydro-local export_dds_to_tex _zp *u8 codec_dds.hydro 644 0 0 72 8 2
-// @hydro-local export_dds_to_tex out_w u32 codec_dds.hydro 669 0 0 80 4 2
+// @hydro-local export_dds_to_tex pcfg ctex.TexPrecompCfg codec_dds.hydro 643 0 0 448 32 2
+// @hydro-local export_dds_to_tex _zp *u8 codec_dds.hydro 644 0 0 64 8 2
+// @hydro-local export_dds_to_tex out_w u32 codec_dds.hydro 669 0 0 72 4 2
 // @hydro-local export_dds_to_tex out_h u32 codec_dds.hydro 670 1 2 0 4 6
 // @hydro-local export_dds_to_tex n_px u64 codec_dds.hydro 674 1 0 0 8 6
-// @hydro-local export_dds_to_tex rgba_bytes usize codec_dds.hydro 678 0 0 88 8 2
+// @hydro-local export_dds_to_tex rgba_bytes usize codec_dds.hydro 678 0 0 80 8 2
 // @hydro-local export_dds_to_tex rgba_buf *u8 codec_dds.hydro 679 1 0 0 8 6
-// @hydro-local export_dds_to_tex drc i64 codec_dds.hydro 684 0 0 96 8 2
-// @hydro-local export_dds_to_tex finfo DdsInfo codec_dds.hydro 704 0 0 504 36 2
-// @hydro-local export_dds_to_tex _fr0 i64 codec_dds.hydro 713 0 0 104 8 2
+// @hydro-local export_dds_to_tex drc i64 codec_dds.hydro 684 1 1 0 8 6
+// @hydro-local export_dds_to_tex finfo DdsInfo codec_dds.hydro 704 0 0 480 36 2
+// @hydro-local export_dds_to_tex _fr0 i64 codec_dds.hydro 713 0 0 88 8 2
 // @hydro-local export_dds_to_tex eff_fmt u16 codec_dds.hydro 718 1 1 0 2 6
 // @hydro-local export_dds_to_tex eff_cs u8 codec_dds.hydro 737 1 4 0 1 6
 // @hydro-local export_dds_to_tex eff_mip u8 codec_dds.hydro 746 1 3 0 1 6
-// @hydro-local export_dds_to_tex cfg ctex.TexExportCfg codec_dds.hydro 759 0 0 544 16 2
-// @hydro-local export_dds_to_tex _zc *u8 codec_dds.hydro 760 0 0 112 8 2
-// @hydro-local export_dds_to_tex rc i64 codec_dds.hydro 769 0 0 120 8 2
-// @hydro-local export_dds_to_tex _fr1 i64 codec_dds.hydro 770 0 0 128 8 2
+// @hydro-local export_dds_to_tex cfg ctex.TexExportCfg codec_dds.hydro 759 0 0 520 16 2
+// @hydro-local export_dds_to_tex _zc *u8 codec_dds.hydro 760 0 0 96 8 2
+// @hydro-local export_dds_to_tex rc i64 codec_dds.hydro 769 1 1 0 8 6
+// @hydro-local export_dds_to_tex _fr1 i64 codec_dds.hydro 770 0 0 104 8 2
 // @loc codec_dds.hydro:586
 align 4
 export_dds_to_tex:
@@ -5845,7 +5805,7 @@ export_dds_to_tex:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l13: u64, l16: u64, l23: u64, l24: u64, l27: u64, l29: u64, l31: u64, l36: u64, l37: u64, l38: u64, l8: u8[40], l14: u8[128], l15: u8[128], l19: u8[16], l20: u8[24], l22: u8[32], l30: u8[40], l35: u8[16]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l13: u64, l16: u64, l23: u64, l24: u64, l27: u64, l31: u64, l36: u64, l38: u64, l8: u8[40], l14: u8[128], l15: u8[128], l19: u8[16], l20: u8[24], l22: u8[32], l30: u8[40], l35: u8[16]), outargs 48, align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
@@ -5890,12 +5850,11 @@ export_dds_to_tex:
 			a2 := t0
 			invoke dds_parse_header
 			t0 := r0
-			mem64[stack + frame.l9] = t0
+			r_s0 := t0
 			// @loc codec_dds.hydro:601
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc codec_dds.hydro:602
-				t0 = mem64[stack + frame.l9]
-				r0 := t0
+				r0 := r_s0
 				goto .L95
 			end
 			// @loc codec_dds.hydro:604
@@ -5995,10 +5954,8 @@ export_dds_to_tex:
 				// @loc codec_dds.hydro:629
 				addr_stack @t0, frame.l19
 				t0 += 3
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 := r_s0
-				t0 = zext8(t0)
-				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc codec_dds.hydro:630
 				addr_stack @t0, frame.l19
@@ -6126,10 +6083,8 @@ export_dds_to_tex:
 					// @loc codec_dds.hydro:653
 					addr_stack @t0, frame.l22
 					t0 += 11
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 := r_s0
-					t0 = zext8(t0)
-					t1 = mem64[stack + frame.e0]
 					mem8[t1] = t0
 					// @loc codec_dds.hydro:654
 					addr_stack @t0, frame.l22
@@ -6273,8 +6228,7 @@ export_dds_to_tex:
 				goto .L95
 			end
 			// @loc codec_dds.hydro:684
-			movi @t0, 18446744073709551608
-			mem64[stack + frame.l29] = t0
+			movi @r_s1, 18446744073709551608
 			// @loc codec_dds.hydro:685
 			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 12]
@@ -6294,7 +6248,7 @@ export_dds_to_tex:
 				end
 				invoke _decode_dxt1_rgba
 				t0 := r0
-				mem64[stack + frame.l29] = t0
+				r_s1 := t0
 			else
 				// @loc codec_dds.hydro:687
 				addr_stack @t0, frame.l8
@@ -6315,7 +6269,7 @@ export_dds_to_tex:
 					end
 					invoke _decode_dxt3_rgba
 					t0 := r0
-					mem64[stack + frame.l29] = t0
+					r_s1 := t0
 				else
 					// @loc codec_dds.hydro:689
 					addr_stack @t0, frame.l8
@@ -6336,7 +6290,7 @@ export_dds_to_tex:
 						end
 						invoke _decode_dxt5_rgba
 						t0 := r0
-						mem64[stack + frame.l29] = t0
+						r_s1 := t0
 					else
 						// @loc codec_dds.hydro:691
 						addr_stack @t0, frame.l8
@@ -6360,7 +6314,7 @@ export_dds_to_tex:
 								end
 								invoke _decode_raw8_height_to_normal_rgba
 								t0 := r0
-								mem64[stack + frame.l29] = t0
+								r_s1 := t0
 							else
 								// @loc codec_dds.hydro:695
 								a0 := r_s3
@@ -6377,7 +6331,7 @@ export_dds_to_tex:
 								end
 								invoke _decode_raw8_rgba
 								t0 := r0
-								mem64[stack + frame.l29] = t0
+								r_s1 := t0
 							end
 						else
 							// @loc codec_dds.hydro:697
@@ -6399,7 +6353,7 @@ export_dds_to_tex:
 								end
 								invoke _decode_qwvu_rgba
 								t0 := r0
-								mem64[stack + frame.l29] = t0
+								r_s1 := t0
 							else
 								// @loc codec_dds.hydro:699
 								addr_stack @t0, frame.l8
@@ -6413,7 +6367,7 @@ export_dds_to_tex:
 									a3 := r_s0
 									invoke _decode_raw32_rgba
 									t0 := r0
-									mem64[stack + frame.l29] = t0
+									r_s1 := t0
 								else
 									// @loc codec_dds.hydro:701
 									addr_stack @t0, frame.l8
@@ -6440,7 +6394,7 @@ export_dds_to_tex:
 									a3 := r_s0
 									invoke _decode_raw16_rgba
 									t0 := r0
-									mem64[stack + frame.l29] = t0
+									r_s1 := t0
 									goto .L109
 									.L107:
 									// @loc codec_dds.hydro:703
@@ -6480,7 +6434,7 @@ export_dds_to_tex:
 										a3 := r_s0
 										invoke _decode_raw32_rgba
 										t0 := r0
-										mem64[stack + frame.l29] = t0
+										r_s1 := t0
 									else
 										// @loc codec_dds.hydro:708
 										addr_stack @t0, frame.l8
@@ -6501,7 +6455,7 @@ export_dds_to_tex:
 											end
 											invoke _decode_mask_rgba
 											t0 := r0
-											mem64[stack + frame.l29] = t0
+											r_s1 := t0
 										end
 									end
 									.L109:
@@ -6512,8 +6466,7 @@ export_dds_to_tex:
 				end
 			end
 			// @loc codec_dds.hydro:712
-			t0 = mem64[stack + frame.l29]
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc codec_dds.hydro:713
 				a0 := r_s0
 				a1 = mem64[stack + frame.l27]
@@ -6521,8 +6474,7 @@ export_dds_to_tex:
 				t0 := r0
 				mem64[stack + frame.l31] = t0
 				// @loc codec_dds.hydro:714
-				t0 = mem64[stack + frame.l29]
-				r0 := t0
+				r0 := r_s1
 				goto .L95
 			end
 			// @loc codec_dds.hydro:718
@@ -6757,7 +6709,7 @@ export_dds_to_tex:
 			a2 = mem64[stack + frame.l3]
 			invoke ctex.export_tex_gpu
 			t0 := r0
-			mem64[stack + frame.l37] = t0
+			r_s1 := t0
 			// @loc codec_dds.hydro:770
 			a0 := r_s0
 			a1 = mem64[stack + frame.l27]
@@ -6765,8 +6717,7 @@ export_dds_to_tex:
 			t0 := r0
 			mem64[stack + frame.l38] = t0
 			// @loc codec_dds.hydro:771
-			t0 = mem64[stack + frame.l37]
-			r0 := t0
+			r0 := r_s1
 			.L95:
 		end
 		ret
@@ -6777,10 +6728,10 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=codec_dds.hydro ver=1.0.0 blake3=db0b9fb4696668c093cbfa3c68887612bfc27f88a66aa899eb1abbee9c623575
-// @hydro-input kind=asm path=codec_tex.asm ver=1.0.0 blake3=5b9677402a9376587a055f89339f70154fd00e501b236d054c154bae85db2015
+// @hydro-input kind=asm path=codec_tex.asm ver=1.0.0 blake3=285a65400c19c1b778cbe1b718e2d609bb26b9d181d54aea0e787b1faebf6ca1
 // @hydro-input kind=asm path=l0_abi/core.asm ver=0.0.0 blake3=1c43c4b4102fd9290baba6e3865a47375238f3f7131eac9dab93f9a4f5f89ba7
-// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
-// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=e2f96b74f91092632d74929a7c6d37362a1155814cb44423aa49f5048cf792e6
+// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
+// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
 // @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
 // @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa
@@ -6797,12 +6748,12 @@ end
 // @hydro-input kind=asm path=std/ds/bytebuf.asm ver=1.0.0 blake3=a925d37be2055a16f27f5cd5c6b591160e349179ba22514fdbece0646b529145
 // @hydro-input kind=asm path=std/enc/rans.asm ver=1.0.0 blake3=6571bb077cc5c03c8e3c54749d3c0f9b0638146145ab27c4302ce2b1e3919242
 // @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
-// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=8042697b58ad273cf06625f996fb4850c51b6133685aad3e72cc2bad539e3488
+// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=2b19f21796768dc2b4f7faadbc31bcbe71780c3447155610fc99af7378605c03
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=c08e51d9f55757776385f2498206c5ed299b4d6aa2c641d58a4bbcc2289e9738
-// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=5061e77c41d6f2e999cfabd1ed0616a077b8dde9e2f58ae0acd7e0a58c2faf74
-// @hydro-input kind=asm path=std/image/tex_mip.asm ver=1.0.0 blake3=e2d853f60f3366e3d5d901ecf054c2e1b7ea7a13c7adcd296d9be805689be982
+// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=c0eb3985b60af908631e644e79a4cd333ddf0c9f7e77312069eb4824bf6f10a6
+// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=d725c278a9f70d2ed506d072eaf52bd9a81455f58f822e34e854d92daf994451
+// @hydro-input kind=asm path=std/image/tex_mip.asm ver=1.0.0 blake3=58f1c63615aa9534f9393153860494ea1aefc15a473aa1d814149b6981ad4fdf
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
+// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-provenance-end
