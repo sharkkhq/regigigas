@@ -28,14 +28,14 @@ All 11 roadmap milestones (**M0–M10**) are implemented, contract-proven across
 
 | Metric | Verified Result (`1.0.0`, Sapphire 2.0 `--opt max`) | Spec Gate |
 |---|---|---|
-| **Standalone Binary (`sysv_x64`)** | **`1,656 KiB`** (`1,695,744 B`), zero libc, strict 3-seg W^X ELF64 | `< 8 MiB` |
-| **Standalone Binary (`aapcs64`)** | **`1,480 KiB`** (`1,515,520 B`), zero libc, strict 3-seg W^X ELF64 | `< 8 MiB` |
+| **Standalone Binary (`sysv_x64`)** | **`1,660 KiB`** (`1,699,840 B`), zero libc, strict 3-seg W^X ELF64 | `< 8 MiB` |
+| **Standalone Binary (`aapcs64`)** | **`1,492 KiB`** (`1,527,808 B`), zero libc, strict 3-seg W^X ELF64 | `< 8 MiB` |
 | **Cross-Arch Parity (`x86_64 == aarch64`)** | **Bit-exact identical** `?observe()` geometry invariants via QEMU | Bit-exact |
-| **Static Contract Verification** | **`3,221 / 3,221` (`sysv_x64`) & `3,215 / 3,215` (`aapcs64`) PROVEN** (`0 violated`, `0 unproven`, `0 findings`) | 100% proven |
+| **Static Contract Verification** | **`3,228 / 3,228` (`sysv_x64`) & `3,222 / 3,222` (`aapcs64`) PROVEN** (`0 violated`, `0 unproven`, `0 findings`) | 100% proven |
 | **Cold Start Latency** | **`0.40 ms`** median (`--version`, native AArch64) | `< 5 ms` |
 | **Token Efficiency vs `bpy`** | **`5.76×` fewer tokens** (`1,960 B` frozen cold MCP `tools/list`) | `>= 3.0×` / `<= 950` tok |
 | **Test & Fuzz Suites** | **50/50** assembly suites + **3/3** scripting bindings (Kahlua, Chai, Espresso) + **6/6** E2E & fuzz suites + **82,000** binary/parser fuzz inputs + **500** hostile MCP frames | `0` faults |
-| **Native Zero-Libc Export Formats** | **14 formats:** `PNG` (Studio/PathTrace/FastGI/Comp), `SVG`, `OBJ`, `STL`, `PLY`, `GLB`, `3MF`, `VOX`, `OTIO`, `.blend 504.13`, `USDA`, `EXR`, `QOI`, `HDR` | Full interchange |
+| **Native Zero-Libc Export Formats** | **Including** `MEX`, `MEXB`, `TEX`, `SPK`, `PNG` (Studio/PathTrace/FastGI/Comp), `SVG`, `OBJ`, `STL`, `PLY`, `GLB`, `3MF`, `VOX`, `OTIO`, `.blend 504.13`, `USDA`, `EXR`, `QOI`, `HDR` | Full interchange |
 
 ### Milestone Overview (M0–M10)
 - **M1 — Core Store, Security/WAL, `EditMesh`, CSG, `BrickTree`, Studio & MCP:** O(1) CoW 64-way trie + EBR, `.regigigas/intent.wal` crash recovery, `openat2` workspace jail (`RESOLVE_BENEATH`/`RESOLVE_NO_SYMLINKS`), streaming zlib bomb guard, exact `f64` non-recursive BSP CSG (`cut`/`union`/`intersect`), `bevel`/`shell`, 2-level sparse `BrickTree`, Studio 512² 4-view CPU PNG, and 4-tool MCP server (`eval`, `inspect`, `tx`, `export`).
@@ -48,6 +48,23 @@ All 11 roadmap milestones (**M0–M10**) are implemented, contract-proven across
 - **M8 — Compositor, 128-Ch Sequence & Motion Tracking:** 87-Node Compositor (Fog-Glow/Bloom Glare, Separable Blur, Vignette, Bright/Contrast, Chroma Key, Alpha Over, Invert), 128-ch Sequence Editor (13 transitions, 12 video/audio strip modifiers, Audio DSP, OpenTimelineIO `.otio`), 2D/Planar/SfM Motion Tracking (4 Lens Models, Homography, SfM Triangulation, 2D Patch Tracker, Cubic Bezier Masks), and end-to-end `*comp.png` headless job recipe.
 - **M9 — Full Production Interchange & `.blend 504.13` SDNA:** Source-verified native Blender `.blend 504.13` (v1 17-byte header, 32-byte `LargeBHead8`, `DNA1` SDNA R/W + legacy v0 parser), Pixar OpenUSD `.usda`, Biovision `.bvh`, Niantic `.spz` v2 Gaussian Splatting, OpenEXR 2.0 HALF-f16 `.exr`, lossless `.qoi`, Radiance RGBE `.hdr`, and 13-format explicit Loss Disclosure.
 - **M10 — Fuzzing, Dual-Arch Parity & 1.0.0 Certification:** 82,000-input native pure-Kyogre fuzz harness (`tests/test_fuzz_cert.asm`), 500-frame adversarial MCP stdio fuzzer, bit-exact `x86_64 == aarch64` live QEMU parity certification, cold-start/size/token gates (`tests/test_e2e_m10_cert.py`), and local Molmo3-8B visual certification.
+
+## Native assets and agent workflows
+
+Use `inspect({})` for a read-only scene summary. `inspect({"topic":"io"})` or `./regigigas spec --topic io` returns the format list and a `check_and_convert` example ready to pass to MCP `eval`. Paths are workspace-relative.
+
+```bash
+./regigigas eval 'Part=box(1,2,3)' --out part.mex --out part.mexb --out part.spk
+./regigigas eval 'Part=load("part.spk"); ?observe(); ?lint()' --out part.glb --out part.png
+./regigigas tex part.png --out color.tex --fmt bc7 --comp zstd
+./regigigas eval 'Part=load("part.mexb")|tex("color.tex")' --out textured.spk
+```
+
+- **`.mexb`** is the preferred binary interchange for UVs, skinning and larger models. `load()` merges geometry into one editable mesh, not a project with separate named parts.
+- **`.mex`** is quantized inline text for small meshes. It preserves triangle winding but not the full binary attributes. Sapphire Tier-1 allows 4,095 vertices, 4,096 triangles and 32 materials in one lattice chunk. If the scene cannot be represented, export fails rather than omitting the geometry; use `.mexb` instead.
+- **`.tex`** binds mip 0 to a UV mesh with `tex("color.tex"[,slot])` (slots 0–3). Export writes the first bound texture or a Studio render if none is bound. Use `_rgba8.tex` to avoid block compression.
+- **`.spk`** scene bundles carry `assets/model.mexb` and optional raw TEX entries `assets/{albedo_0,blend_layer1,blend_mask,detail_overlay}.tex`. Loading restores these four slots, not additional per-part albedos or external shared-pack references. `pack` builds general manifest archives; not every archive is a scene.
+- **`.crph`** wraps files independently of the scene: `./regigigas compress part.spk --out part.spk.crph` and `./regigigas decompress part.spk.crph --out restored.spk`.
 
 ## Building, Checking & Testing
 

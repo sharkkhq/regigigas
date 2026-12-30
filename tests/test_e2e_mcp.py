@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """M1 Exit-Gate End-to-End Certification Suite for `regigigas`:
-- Frozen cold tools/list (1,952 B / 501 o200k tokens) + exact caller ID echo + silent notifications
+- Frozen cold tools/list (1,952 B) + exact caller ID echo + silent notifications
 - Full Regigigas script: units, let, _tmp, primitives, bevel, shell, CSG cut/union/intersect, on/align, mat
 - All 8 M1 export formats independently validated: PNG, SVG, OBJ, STL, PLY, GLB, 3MF (ZIP+CRC32+XML), VOX
 - CLI == MCP bit-identical Studio 4-view PNGs & inline base64 delivery

@@ -48,17 +48,37 @@ def main():
 
         raw_out = subprocess.run([REGI, "mcp"], cwd=ws, input="".join(json.dumps(r) + "\n" for r in reqs), capture_output=True, text=True, check=True).stdout.splitlines(keepends=True)
         assert len(raw_out[0]) == 1952, f"Cold tools/list drifted from 1952 B: {len(raw_out[0])}"
+        inspect = next(t for t in json.loads(raw_out[0])["result"]["tools"] if t["name"] == "inspect")
+        assert {"maxProperties": 0} in inspect["inputSchema"]["oneOf"]
         for line in raw_out[1:-1]:
             resp = json.loads(line)
             assert not resp["result"].get("isError"), resp
             txt = resp["result"]["content"][0]["text"]
             doc = json.loads(txt)
             toks = est_tokens(txt)
+            if doc["topic"] == "io":
+                io_example = doc["check_and_convert"]
             if doc["topic"] == "root":
                 assert toks < 300 and len(doc["topics"]) == 18, (toks, doc)
             else:
                 assert toks <= 560, f"{doc['topic']}:{doc['page']} exceeded 560 tokens ({toks})"
         assert json.loads(raw_out[-1])["result"].get("isError") is True
+
+        # The topic's example is executable as-is, and an empty inspect reads without committing.
+        subprocess.run([REGI, "eval", "P=box(1,2,3)", "--out", "part.spk"], cwd=ws, capture_output=True, check=True)
+        calls = [
+            ("eval", io_example),
+            ("inspect", {}),
+            ("inspect", {}),
+        ]
+        replies = run_mcp_batch([
+            {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": args}}
+            for i, (name, args) in enumerate(calls)
+        ], ws)
+        assert all(not r["result"].get("isError") for r in replies), replies
+        summary = replies[-1]["result"]["content"][0]["text"]
+        assert summary == replies[-2]["result"]["content"][0]["text"] and "Part: V=8 F=12 WT=ok" in summary
+        assert all(os.path.getsize(os.path.join(ws, name)) for name in io_example["out"])
 
         # ---- 2. 20 Analytic SDF Golden Scenes (torus, ellipsoid, helix, sdf_blend + transforms/modifiers) ----
         sdf_scripts = [
