@@ -2078,7 +2078,7 @@ export function export_mex_text(meshes_ptr: *const u8, mesh_count: u64, out_bb: 
         pi += 1
     end
 
-    if total_v > 0 and total_v < 4096 and total_t <= 4096 then
+    if total_v > 0 and total_v <= (mtxt.MEX_TEXT_MAX_INLINE_VERTS as u64) and total_t <= 4096 and mesh_count <= 32 then
         local norm_sz: usize = 0
         local norm_p: *u8 = alloc_zero_buf((total_v as usize) * 24, &norm_sz)
         if norm_p == (0 as *u8) then
@@ -2249,16 +2249,16 @@ export function export_mex_text(meshes_ptr: *const u8, mesh_count: u64, out_bb: 
         tb_put_bytes(&w, "end\n", 4)
         local _frc: i64 = vm.free(norm_p, norm_sz)
     else
-        tb_put_bytes(&w, "\n// inline mesh omitted (", 25)
-        tb_put_u32(&w, total_v as u32)
-        tb_put_bytes(&w, " verts, ", 8)
-        tb_put_u32(&w, total_t as u32)
-        tb_put_bytes(&w, " tris; exceeds Tier-1 inline ceiling)\n", 38)
+        // Never publish a material-only file when Tier-1 cannot encode the scene.
+        return REGI_ERR_INVAL
     end
 
     if w.err then
         return REGI_ERR_CAP
     end
+    // The text compiler uses a single lattice chunk; reject unrepresentable spans.
+    local check: i64 = compile_inline(w.buf, w.len, nil)
+    if check ~= REGI_OK then return check end
     bb.len = w.len as u64
     _p = smem.copy(out_bb, (&bb) as *const u8, sizeof(RegiByteBuf))
     return REGI_OK
@@ -2470,6 +2470,10 @@ function imp_build_mesh_extra(a: *const ImportExtraArgs): i64
 end
 
 export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
+    return decode_mesh(data, len, out_mesh, nil, 0)
+end
+
+function decode_mesh(data: *const u8, len: usize, out_mesh: *u8, indices: *const u32, inline_count: u32): i64
     if data == (0 as *const u8) or len < sizeof(mex.MexHeader) or out_mesh == (0 as *u8) then
         return REGI_ERR_INVAL
     end
@@ -2521,8 +2525,9 @@ export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
             has_vextra = false
         end
     end
-    local tcount64: u64 = 0
     local has_meshlets: bool = has_mdesc and has_mverts and has_mtris
+    local tcount64: u64 = 0
+    if not has_meshlets then tcount64 = inline_count as u64 end
 
     if has_meshlets then
         local mi: u32 = 0
@@ -2610,7 +2615,18 @@ export function import_mexb(data: *const u8, len: usize, out_mesh: *u8): i64
         end
     end
 
-    if has_meshlets and tcount > 0 then
+    if not has_meshlets and inline_count > 0 then
+        local dst0: *u32 = em.tris_i0 as *u32
+        local dst1: *u32 = em.tris_i1 as *u32
+        local dst2: *u32 = em.tris_i2 as *u32
+        local i: u32 = 0
+        while i < inline_count do
+            dst0[i] = indices[i * 3]
+            dst1[i] = indices[i * 3 + 1]
+            dst2[i] = indices[i * 3 + 2]
+            i += 1
+        end
+    elseif has_meshlets and tcount > 0 then
         local ti0: *u32 = em.tris_i0 as *u32
         local ti1: *u32 = em.tris_i1 as *u32
         local ti2: *u32 = em.tris_i2 as *u32
@@ -2727,6 +2743,10 @@ export function import_mex_text(data: *const u8, len: usize, out_mesh: *u8): i64
         return REGI_ERR_INVAL
     end
 
+    return compile_inline(data, len, out_mesh)
+end
+
+function compile_inline(data: *const u8, len: usize, out_mesh: *u8): i64
     local scratch_sz: usize = 0
     local scratch_p: *u8 = alloc_zero_buf(mtxt.MEX_TEXT_SCRATCH_MIN, &scratch_sz)
     if scratch_p == (0 as *u8) then
@@ -2741,13 +2761,43 @@ export function import_mex_text(data: *const u8, len: usize, out_mesh: *u8): i64
     end
 
     local mexb_len, crc = mtxt.mex_text_compile_to_mexb(data, len, scratch_p, scratch_sz, tmp_p, tmp_sz)
-    local _f1: i64 = vm.free(scratch_p, scratch_sz)
-    if crc ~= mex.MEX_OK then
-        local _f2: i64 = vm.free(tmp_p, tmp_sz)
-        return REGI_ERR_PARSE
+    local irc: i64 = REGI_ERR_PARSE
+    if crc == mex.MEX_OK and out_mesh == nil then
+        irc = REGI_OK
+    elseif crc == mex.MEX_OK and mexb_len >= sizeof(mex.MexHeader) then
+        // Sapphire validates inline tri records but emits positions without meshlets.
+        // Reuse its released parser arena for the validated, global vertex indices.
+        local indices: *u32 = scratch_p as *u32
+        local count: usize = 0
+        local pos: usize = 0
+        while pos < len do
+            while pos < len and (data[pos] == 32 or data[pos] == 9) do pos += 1 end
+            if pos + 3 < len and data[pos] == 116 and data[pos+1] == 114 and data[pos+2] == 105 and (data[pos+3] == 32 or data[pos+3] == 9) then
+                pos += 3
+                local corner: u32 = 0
+                while corner < 3 do
+                    while pos < len and (data[pos] == 32 or data[pos] == 9) do pos += 1 end
+                    local idx: u32 = 0
+                    while pos < len and data[pos] >= 48 and data[pos] <= 57 do
+                        idx = idx * 10 + ((data[pos] - 48) as u32)
+                        pos += 1
+                    end
+                    if count >= scratch_sz / 4 or idx >= (tmp_p as *mex.MexHeader).vertex_count then
+                        local _fs = vm.free(scratch_p, scratch_sz)
+                        local _ft = vm.free(tmp_p, tmp_sz)
+                        return REGI_ERR_PARSE
+                    end
+                    indices[count] = idx
+                    count += 1
+                    corner += 1
+                end
+            end
+            while pos < len and data[pos] ~= 10 do pos += 1 end
+            pos += 1
+        end
+        irc = decode_mesh(tmp_p, mexb_len, out_mesh, indices, (count / 3) as u32)
     end
-
-    local irc: i64 = import_mexb(tmp_p, mexb_len, out_mesh)
+    local _f1: i64 = vm.free(scratch_p, scratch_sz)
     local _f3: i64 = vm.free(tmp_p, tmp_sz)
     return irc
 end

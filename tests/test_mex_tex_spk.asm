@@ -1401,6 +1401,11 @@ run_tests:
 						t0 = 18
 						mem64[stack + frame.rc] = t0
 					end
+					t0 = mem32[rtm + abi0.EditMesh.tri_count]
+					if t0 ~= 12 then
+						t0 = 18
+						mem64[stack + frame.rc] = t0
+					end
 					t0 = mem32[rtm + abi0.EditMesh.mat_rgba]
 					t1 = mem32[ma + abi0.EditMesh.mat_rgba]
 					if t0 ~= t1 then
