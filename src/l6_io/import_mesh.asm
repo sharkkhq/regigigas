@@ -276,6 +276,7 @@ import_obj:
 											// Count space-separated face tokens
 											p = a0
 											t0 = 0
+											mem64[stack + frame.f_idx] = t0
 											while p <u q do
 												a0 = p
 												a1 = q
@@ -284,7 +285,9 @@ import_obj:
 												if p >=u q then
 													break
 												end
+												t0 = mem64[stack + frame.f_idx]
 												t0 += 1
+												mem64[stack + frame.f_idx] = t0
 												while p <u q do
 													t1 = mem8[p]
 													if t1 == 32 then
@@ -295,6 +298,7 @@ import_obj:
 													p += 1
 												end
 											end
+											t0 = mem64[stack + frame.f_idx]
 											if t0 >=u 3 then
 												t0 -= 2
 												a1 = mem64[stack + frame.t_cnt]
@@ -310,6 +314,7 @@ import_obj:
 										elseif t0 == 'f' then
 											p = a0
 											t0 = 0
+											mem64[stack + frame.f_idx] = t0
 											while p <u q do
 												a0 = p
 												a1 = q
@@ -318,7 +323,9 @@ import_obj:
 												if p >=u q then
 													break
 												end
+												t0 = mem64[stack + frame.f_idx]
 												t0 += 1
+												mem64[stack + frame.f_idx] = t0
 												while p <u q do
 													t1 = mem8[p]
 													if t1 == 32 then
@@ -329,6 +336,7 @@ import_obj:
 													p += 1
 												end
 											end
+											t0 = mem64[stack + frame.f_idx]
 											if t0 >=u 3 then
 												t0 -= 2
 												a1 = mem64[stack + frame.t_cnt]

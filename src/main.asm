@@ -13,7 +13,6 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.hydro" as mem
 import "std/mem_simd.hydro" as smem
-import "std/bifrost/drivers/cpu_pixel.hydro" as spix
 import "std/str.hydro" as strings
 import "std/algo.hydro" as algo
 import "std/io.asm" as io

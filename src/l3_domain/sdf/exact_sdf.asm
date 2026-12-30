@@ -5007,20 +5007,20 @@ render_viewport:
 							if r0 <s 1 then
 								r0 = 1
 							end
-							a3 = r0
+							mem64[stack + frame.s + _E4_AO] = r0
 							a0 = mem64[stack + frame.s + _E4_NX]
 							a0 <<= 12
-							a1 = a3
+							a1 = mem64[stack + frame.s + _E4_AO]
 							invoke mops.div_s64_checked
 							mem64[stack + frame.s + _E4_NX] = r0
 							a0 = mem64[stack + frame.s + _E4_NY]
 							a0 <<= 12
-							a1 = a3
+							a1 = mem64[stack + frame.s + _E4_AO]
 							invoke mops.div_s64_checked
 							mem64[stack + frame.s + _E4_NY] = r0
 							a0 = mem64[stack + frame.s + _E4_NZ]
 							a0 <<= 12
-							a1 = a3
+							a1 = mem64[stack + frame.s + _E4_AO]
 							invoke mops.div_s64_checked
 							mem64[stack + frame.s + _E4_NZ] = r0
 

@@ -71,7 +71,7 @@ end
 contract resolve_glb_accessor
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 512
 	stack_net 0
 end

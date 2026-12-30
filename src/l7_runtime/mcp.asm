@@ -326,7 +326,7 @@ end
 contract _mcp_parse_view_size
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 512
 	stack_net 0
 end

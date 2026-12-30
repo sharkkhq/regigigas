@@ -1316,7 +1316,6 @@ drape_mesh:
 							a0 = mem64[msh + abi0.EditMesh.verts_z]
 							t1 = mem64[a0 + t0]         // vz
 
-							movi @a4, SC_F64_ONE
 							a0 = mem64[stack + frame.has_pin]
 							if a0 ~= 0 then
 								a0 = t1
@@ -1324,7 +1323,11 @@ drape_mesh:
 								invoke fb.cmp_ge
 								if r0 ~= 0 then
 									a4 = SC_F64_ZERO
+								else
+									movi @a4, SC_F64_ONE
 								end
+							else
+								movi @a4, SC_F64_ONE
 							end
 
 							t0 = idx

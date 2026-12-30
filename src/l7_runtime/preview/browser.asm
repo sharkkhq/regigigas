@@ -2094,14 +2094,17 @@ _brw_handle_ws:
 													a1 = 0
 													addr @a2, s_k_id
 													invoke js.object_get
-													t0 = 0
 													if r0 >=s 0 then
 														a1 = r0
 														a0 = docp
 														invoke js.as_u32
 														if r0 ~= 0 then
 															t0 = r1
+														else
+															t0 = 0
 														end
+													else
+														t0 = 0
 													end
 													a0 = bcl
 													a0 += BrowserClient.layout

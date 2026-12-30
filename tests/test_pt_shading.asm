@@ -1857,6 +1857,7 @@ test_surface:
 			a1 = a0
 			invoke fb.mul
 			mem64[stack + frame.v1] = r0
+			addr_stack @t1, frame.out
 			a0 = mem64[t1 + pt.PtShadeOut.normal + 8]
 			a1 = a0
 			invoke fb.mul
@@ -1864,6 +1865,7 @@ test_surface:
 			a1 = mem64[stack + frame.v1]
 			invoke fb.add
 			mem64[stack + frame.v1] = r0
+			addr_stack @t1, frame.out
 			a0 = mem64[t1 + pt.PtShadeOut.normal + 16]
 			a1 = a0
 			invoke fb.mul
@@ -3086,6 +3088,7 @@ test_mis_sss_dof:
 			invoke fb.mul
 			mem64[stack + frame.v4] = r0
 			movi @a0, 0x4000000000000000
+			addr_stack @t0, frame.out6
 			a1 = mem64[t0 + 8]
 			invoke fb.sub
 			mem64[stack + frame.v2] = r0
@@ -3115,10 +3118,12 @@ test_mis_sss_dof:
 			invoke fb.sub
 			mem64[stack + frame.v1] = r0
 			movi @a0, 0x4000000000000000
+			addr_stack @t0, frame.out6
 			a1 = mem64[t0 + 8]
 			invoke fb.sub
 			mem64[stack + frame.v2] = r0
 			movi @a0, 0xC000000000000000
+			addr_stack @t0, frame.out6
 			a1 = mem64[t0 + 16]
 			invoke fb.sub
 			mem64[stack + frame.v3] = r0
@@ -3142,10 +3147,12 @@ test_mis_sss_dof:
 			invoke fb.add
 			mem64[stack + frame.v4] = r0
 			// dot = dx*Dx + dy*Dy + dz*Dz
+			addr_stack @t0, frame.out6
 			a0 = mem64[stack + frame.v1]
 			a1 = mem64[t0 + 24]
 			invoke fb.mul
 			mem64[stack + frame.v5] = r0
+			addr_stack @t0, frame.out6
 			a0 = mem64[stack + frame.v2]
 			a1 = mem64[t0 + 32]
 			invoke fb.mul
@@ -3153,6 +3160,7 @@ test_mis_sss_dof:
 			a0 = mem64[stack + frame.v5]
 			invoke fb.add
 			mem64[stack + frame.v5] = r0
+			addr_stack @t0, frame.out6
 			a0 = mem64[stack + frame.v3]
 			a1 = mem64[t0 + 40]
 			invoke fb.mul
