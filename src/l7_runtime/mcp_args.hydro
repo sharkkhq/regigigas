@@ -227,7 +227,8 @@ region text
 				cur = js.next(doc, k)
 			end
 		end
-		if o.flags ~= 0 then o.view = SINGLE end
+		if (o.flags & 15) ~= 0 then o.view = SINGLE
+		elseif o.flags ~= 0 and o.view == QUAD then o.view = SINGLE end
 		return true
 	end
 

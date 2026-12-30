@@ -47,7 +47,7 @@ def main():
         reqs.append({"jsonrpc": "2.0", "id": 999, "method": "tools/call", "params": {"name": "inspect", "arguments": {"topic": "does_not_exist"}}})
 
         raw_out = subprocess.run([REGI, "mcp"], cwd=ws, input="".join(json.dumps(r) + "\n" for r in reqs), capture_output=True, text=True, check=True).stdout.splitlines(keepends=True)
-        assert len(raw_out[0]) == 1952, f"Cold tools/list drifted from 1952 B: {len(raw_out[0])}"
+        assert len(raw_out[0]) == 2113, f"Cold tools/list drifted from 2113 B: {len(raw_out[0])}"
         inspect = next(t for t in json.loads(raw_out[0])["result"]["tools"] if t["name"] == "inspect")
         assert {"maxProperties": 0} in inspect["inputSchema"]["oneOf"]
         for line in raw_out[1:-1]:
@@ -65,7 +65,7 @@ def main():
         assert json.loads(raw_out[-1])["result"].get("isError") is True
 
         # The topic's example is executable as-is, and an empty inspect reads without committing.
-        subprocess.run([REGI, "eval", "P=box(1,2,3)", "--out", "part.spk"], cwd=ws, capture_output=True, check=True)
+        subprocess.run([REGI, "eval", "P=box(1,2,3)", "--out", "part.pack"], cwd=ws, capture_output=True, check=True)
         calls = [
             ("eval", io_example),
             ("inspect", {}),

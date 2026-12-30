@@ -522,16 +522,26 @@ region text
 			p = _ptr_const_add(p, 1)
 			n -= 1
 		end
-		if _slice_eq_ci_cstr(p, n, "texture") or _slice_eq_ci_cstr(p, n, "tex") then
+		if _slice_eq_ci_cstr(p, n, "texture") then
 			return FMT_TEXTURE
-		elseif _slice_eq_ci_cstr(p, n, "pack") or _slice_eq_ci_cstr(p, n, "spk") then
+		elseif _slice_eq_ci_cstr(p, n, "pack") then
 			return FMT_PACK
 		elseif _slice_eq_ci_cstr(p, n, "crph") then
 			return FMT_CRPH
-		elseif _slice_eq_ci_cstr(p, n, "model") or _slice_eq_ci_cstr(p, n, "mexb") then
+		elseif _slice_eq_ci_cstr(p, n, "model") then
 			return FMT_MODEL_BIN
-		elseif _slice_eq_ci_cstr(p, n, "model.txt") or _slice_eq_ci_cstr(p, n, "mex") then
+		elseif _slice_eq_ci_cstr(p, n, "model.txt") then
 			return FMT_MODEL_TXT
+		// LEGACY_FORMAT_SHIM_START
+		elseif _slice_eq_ci_cstr(p, n, "tex") then
+			return FMT_TEXTURE
+		elseif _slice_eq_ci_cstr(p, n, "spk") then
+			return FMT_PACK
+		elseif _slice_eq_ci_cstr(p, n, "mexb") then
+			return FMT_MODEL_BIN
+		elseif _slice_eq_ci_cstr(p, n, "mex") then
+			return FMT_MODEL_TXT
+		// LEGACY_FORMAT_SHIM_END
 		elseif _slice_eq_ci_cstr(p, n, "obj") then
 			return FMT_OBJ
 		elseif _slice_eq_ci_cstr(p, n, "stl") then
@@ -720,19 +730,27 @@ region text
 		if _slice_eq_ci_cstr(p, n, "stl") or _slice_eq_ci_cstr(p, n, "off") then
 			return LOSS_UV | LOSS_MATERIALS | LOSS_TEXTURES | LOSS_HIERARCHY | LOSS_RIG
 		elseif _slice_eq_ci_cstr(p, n, "ply") then
-			return LOSS_MATERIALS | LOSS_TEXTURES | LOSS_HIERARCHY | LOSS_RIG
+			return LOSS_UV | LOSS_MATERIALS | LOSS_TEXTURES | LOSS_HIERARCHY | LOSS_RIG
 		elseif _slice_eq_ci_cstr(p, n, "obj") then
-			return LOSS_TEXTURES | LOSS_RIG
+			return LOSS_UV | LOSS_MATERIALS | LOSS_TEXTURES | LOSS_RIG
 		elseif _slice_eq_ci_cstr(p, n, "3mf") then
 			return LOSS_UV | LOSS_TEXTURES | LOSS_RIG
 		elseif _slice_eq_ci_cstr(p, n, "vox") then
 			return LOSS_EXACT_MESH | LOSS_UV | LOSS_MATERIALS | LOSS_TEXTURES | LOSS_RIG
 		elseif _slice_eq_ci_cstr(p, n, "step") or _slice_eq_ci_cstr(p, n, "stp") then
 			return LOSS_UV | LOSS_TEXTURES | LOSS_RIG
-		elseif _slice_eq_ci_cstr(p, n, "model.txt") or _slice_eq_ci_cstr(p, n, "mex") then
+		elseif _slice_eq_ci_cstr(p, n, "glb") then
 			return LOSS_TEXTURES | LOSS_RIG
-		elseif _slice_eq_ci_cstr(p, n, "glb") or _slice_eq_ci_cstr(p, n, "model") or _slice_eq_ci_cstr(p, n, "mexb") or _slice_eq_ci_cstr(p, n, "pack") or _slice_eq_ci_cstr(p, n, "spk") then
+		elseif _slice_eq_ci_cstr(p, n, "model.txt") then
+			return LOSS_TEXTURES | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "model") or _slice_eq_ci_cstr(p, n, "pack") then
 			return 0
+		// LEGACY_FORMAT_SHIM_START
+		elseif _slice_eq_ci_cstr(p, n, "mex") then
+			return LOSS_TEXTURES | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "mexb") or _slice_eq_ci_cstr(p, n, "spk") then
+			return 0
+		// LEGACY_FORMAT_SHIM_END
 		end
 		return 0
 	end
@@ -2063,6 +2081,23 @@ region text
 			end
 		elseif in_fmt == FMT_TEXTURE and out_fmt == FMT_PNG then
 			rc = _convert_texture_to_png(in_path, out_path, &written_bytes)
+			if rc == abi0.REGI_OK then
+				local tbuf: *u8 = nil
+				local tlen: usize = 0
+				local talloc: usize = 0
+				if _read_file_dynamic(in_path, &tbuf, &tlen, &talloc) == abi0.REGI_OK then
+					local th: texture.Header
+					if texture.open_header(tbuf, tlen, &th) == texture.OK and th.mip_count > 1 then
+						local lp: usize = 0
+						_buf_put_cstr(&loss_buf[0], 256, &lp, "loss: mips")
+						loss_len = lp as i64
+						local sp: usize = 0
+						_buf_put_cstr(&summary_buf[0], 256, &sp, "format=.png lossless=false drops=[mips]")
+						summary_len = sp as i64
+					end
+					local _ft = vm.free(tbuf, talloc)
+				end
+			end
 		elseif _is_mesh_fmt(in_fmt) and _is_mesh_fmt(out_fmt) then
 			rc = _convert_mesh_to_mesh(
 				in_path,
