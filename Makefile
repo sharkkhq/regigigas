@@ -11,7 +11,7 @@ TARGET ?= sysv_x64
 endif
 
 CHECK_TARGETS ?= sysv_x64,aapcs64
-SAPPHIRE_OPT  ?= --opt safe
+SAPPHIRE_OPT  ?= --opt max
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
            src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/modeling_ops.asm src/l2_core/csg_fast.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
