@@ -9,8 +9,8 @@
 module_version 1, 0, 0
 
 import "espresso/lib.asm" as espresso
-import "espresso/core.asm" as core
-import "espresso/str.asm" as jstr
+import "src/core.hydro" as core
+import "src/str.hydro" as jstr
 import "std/ds/bytebuf.asm" as bb
 import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm

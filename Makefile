@@ -168,24 +168,24 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 
 test-bind-kahlua: tests/test_bind_kahlua.asm src/l7_runtime/bind_kahlua.hydro $(SRC_ALL) | tests/bin
 	@if [ -d "$(KAHLUA_DIR)" ]; then \
-		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(KAHLUA_DIR) tests/test_bind_kahlua.asm && \
-		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(KAHLUA_DIR) tests/test_bind_kahlua.asm -o tests/bin/test_bind_kahlua && \
+		$(SAPPHIRE) check --no-cache --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(KAHLUA_DIR) tests/test_bind_kahlua.asm && \
+		$(SAPPHIRE) build --no-cache --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(KAHLUA_DIR) tests/test_bind_kahlua.asm -o tests/bin/test_bind_kahlua && \
 		$(call VERIFY_WX,tests/bin/test_bind_kahlua) && \
 		./tests/bin/test_bind_kahlua; \
 	else echo "SKIP: test-bind-kahlua ($(KAHLUA_DIR) not found)"; fi
 
 test-bind-chai: tests/test_bind_chai.asm src/l7_runtime/bind_chai.hydro $(SRC_ALL) | tests/bin
 	@if [ -d "$(CHAI_DIR)" ]; then \
-		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(CHAI_DIR) tests/test_bind_chai.asm && \
-		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(CHAI_DIR) tests/test_bind_chai.asm -o tests/bin/test_bind_chai && \
+		$(SAPPHIRE) check --no-cache --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(CHAI_DIR) tests/test_bind_chai.asm && \
+		$(SAPPHIRE) build --no-cache --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(CHAI_DIR) tests/test_bind_chai.asm -o tests/bin/test_bind_chai && \
 		$(call VERIFY_WX,tests/bin/test_bind_chai) && \
 		./tests/bin/test_bind_chai; \
 	else echo "SKIP: test-bind-chai ($(CHAI_DIR) not found)"; fi
 
 test-bind-espresso: tests/test_bind_espresso.asm src/l7_runtime/bind_espresso.hydro $(SRC_ALL) | tests/bin
 	@if [ -d "$(ESPRESSO_DIR)" ]; then \
-		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(ESPRESSO_DIR) tests/test_bind_espresso.asm && \
-		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(ESPRESSO_DIR) tests/test_bind_espresso.asm -o tests/bin/test_bind_espresso && \
+		$(SAPPHIRE) check --no-cache --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(ESPRESSO_DIR) tests/test_bind_espresso.asm && \
+		$(SAPPHIRE) build --no-cache --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(ESPRESSO_DIR) tests/test_bind_espresso.asm -o tests/bin/test_bind_espresso && \
 		$(call VERIFY_WX,tests/bin/test_bind_espresso) && \
 		./tests/bin/test_bind_espresso; \
 	else echo "SKIP: test-bind-espresso ($(ESPRESSO_DIR) not found)"; fi

@@ -11,7 +11,7 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/store.asm" as store
 import "l5_lang/eval.asm" as ev
 import "l7_runtime/project.hydro" as proj
-import "chai/core.asm" as core
+import "src/core.hydro" as core
 
 // ============================================================================
 // Constants, Mirror Structs & Host Context
