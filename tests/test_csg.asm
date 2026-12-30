@@ -15,8 +15,8 @@ import "std/crypto/blake3.hydro" as blake3
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "std/math/noise.hydro" as noise
-import "l2_core/modeling_ops.asm" as cad_ops
-import "l2_core/csg_fast.asm" as csg_fast
+import "l2_core/modeling_ops.hydro" as cad_ops
+import "l2_core/csg_fast.hydro" as csg_fast
 import "l2_core/csg.asm" as csg
 
 ehdr:

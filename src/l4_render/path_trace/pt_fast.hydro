@@ -973,6 +973,7 @@ region text
             in(sbase = (&scratch[0]) as u64 @ abi.t0),
             clobber(abi.volatile, flags)
         ) [=[
+            frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             let g3 @ abi.arg3
             let g4 @ abi.t1
             let g5 @ abi.s0
@@ -3833,6 +3834,7 @@ region text
             mem64[sbase + 64] = g0
             goto .den_row_loop_1
             .den_exit_1:
+            end
         ]=]
     end
 
@@ -3993,6 +3995,7 @@ region text
             out(res = out @ abi.ret0),
             clobber(abi.volatile, flags)
         ) [=[
+            frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             let g3 @ abi.arg3
             let g4 @ abi.t1
             let g5 @ abi.s0
@@ -17178,6 +17181,7 @@ region text
             goto .pf_after_shadow
             .pf_kernel_exit:
             res := g0
+            end
         ]=]
         return out
     end

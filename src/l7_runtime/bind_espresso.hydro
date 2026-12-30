@@ -17,7 +17,7 @@ import "std/os/vm.asm" as vm
 import "l0_abi/core.asm" as abi0
 import "l2_core/store.asm" as store
 import "l5_lang/eval.asm" as ev
-import "l7_runtime/project.asm" as proj
+import "l7_runtime/project.hydro" as proj
 
 const NAT_REGI_EVAL:          u32 = 0x8000
 const NAT_REGI_OBSERVE:       u32 = 0x8001

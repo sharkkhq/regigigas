@@ -21,7 +21,7 @@ import "std/json.hydro" as js
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l6_io/io_util.asm" as iou
-import "l6_io/glb_scene.asm" as cglb
+import "l6_io/glb_scene.hydro" as cglb
 
 GLB_MAGIC      = 0x46546C67
 GLB_CHUNK_JSON = 0x4E4F534A

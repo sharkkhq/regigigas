@@ -30,8 +30,8 @@ import "l2_core/store.asm" as store
 import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
 import "std/math/noise.hydro" as noise
-import "l2_core/modeling_ops.asm" as cad_ops
-import "l2_core/csg_fast.asm" as csg_fast
+import "l2_core/modeling_ops.hydro" as cad_ops
+import "l2_core/csg_fast.hydro" as csg_fast
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
@@ -60,10 +60,10 @@ import "l3_domain/modifiers.asm" as mods
 import "std/scene/mex.hydro" as mex_core
 import "std/scene/mex_mat.hydro" as mex_mat
 import "std/scene/mex_text.hydro" as mex_text
-import "l6_io/codec_mex.asm" as cmex
+import "l6_io/codec_mex.hydro" as cmex
 import "l5_lang/eval.asm" as ev
-import "l7_runtime/project.asm" as proj
-import "l7_runtime/bind_kahlua.asm" as bindk
+import "l7_runtime/project.hydro" as proj
+import "l7_runtime/bind_kahlua.hydro" as bindk
 import "kahlua/lib.asm" as klua
 
 HEAP_BYTES = 1048576

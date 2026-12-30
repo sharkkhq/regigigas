@@ -1,5 +1,16 @@
 # Regigigas — Agent-First 3D Creation Runtime in Pure Sapphire Assembly & Hydro
 
+[project]
+name = "regigigas"
+default = "regigigas"
+targets = ["sysv_x64", "aapcs64"]
+opt = "max"
+prune = true
+
+[check]
+failures_only = true
+max_steps = 65536
+
 [packages]
 l0_abi = "src/l0_abi"
 l2_core = "src/l2_core"
@@ -8,3 +19,7 @@ l4_render = "src/l4_render"
 l5_lang = "src/l5_lang"
 l6_io = "src/l6_io"
 l7_runtime = "src/l7_runtime"
+
+[bin.regigigas]
+entry = "src/main.asm"
+out = "regigigas"

@@ -15,7 +15,7 @@ import "std/math/f64_bits.hydro" as fb
 import "std/math/math3d_f64.hydro" as m3d
 import "l2_core/f64_ops.asm" as fm
 import "l4_render/core/render_core.asm" as rc
-import "l4_render/path_trace/pt_fast.asm" as pt_fast
+import "l4_render/path_trace/pt_fast.hydro" as pt_fast
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)

@@ -16,7 +16,7 @@ import "std/mem.hydro" as smem
 import "std/os/vm.asm" as vm
 import "std/atomic.asm" as atom
 import "std/os/thread_linux.asm" as thr
-import "l4_render/path_trace/pt_fast.asm" as pt_fast
+import "l4_render/path_trace/pt_fast.hydro" as pt_fast
 
 // ============================================================================
 // Public Structs (layout=c, f64 fields stored as u64 bit patterns in emitted asm)
@@ -2049,6 +2049,7 @@ region text
             in(g2 = r @ abi.arg2),
             clobber(abi.volatile, flags)
         ) [=[
+            frame save abi.s0, abi.s1, abi.s2, align 16
             let g3 @ abi.arg3
             let g4 @ abi.t1
             let g5 @ abi.s0
@@ -2225,6 +2226,7 @@ region text
             g1 += 1
             goto .bh_x
             .bh_done:
+            end
         ]=]
     end
 
@@ -2299,6 +2301,7 @@ region text
             in(sb = (&sbuf[0]) as u64 @ abi.t0),
             clobber(abi.volatile, flags)
         ) [=[
+            frame save abi.s0, abi.s1, abi.s2, align 16
             let g4 @ abi.t1
             let g5 @ abi.s0
             let g6 @ abi.s1
@@ -2542,6 +2545,7 @@ region text
             g5 += 1
             goto .bv_x
             .bv_done:
+            end
         ]=]
     end
 
@@ -2755,6 +2759,7 @@ region text
             out(o = out @ abi.ret0),
             clobber(abi.volatile, flags)
         ) [=[
+            frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
             let g4 @ abi.t0
             let g5 @ abi.t1
             let g6 @ abi.s0
@@ -2877,6 +2882,7 @@ region text
                 fmul s2, s2, s7
                 fadd s0, s0, s2
                 fmov @o:32, s0
+            end
             end
         ]=]
         return out

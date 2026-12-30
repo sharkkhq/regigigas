@@ -37,9 +37,9 @@ import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/compositor/compositor.asm" as comp
 import "l3_domain/sequencer/sequencer.asm" as seq
-import "l4_render/path_trace/pt_shading.asm" as pt_sh
+import "l4_render/path_trace/pt_shading.hydro" as pt_sh
 import "l4_render/path_trace/integrator.asm" as pt
-import "l4_render/path_trace/pt_fast.asm" as pt_fast
+import "l4_render/path_trace/pt_fast.hydro" as pt_fast
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)

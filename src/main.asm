@@ -71,8 +71,8 @@ import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
 import "std/math/f64_bits.hydro" as fb
 import "std/math/noise.hydro" as noise
-import "l2_core/modeling_ops.asm" as cad_ops
-import "l2_core/csg_fast.asm" as csg_fast
+import "l2_core/modeling_ops.hydro" as cad_ops
+import "l2_core/csg_fast.hydro" as csg_fast
 import "l2_core/csg.asm" as csg
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
@@ -102,8 +102,8 @@ import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "std/scene/env_sky.hydro" as env_sky
-import "l4_render/path_trace/pt_fast.asm" as pt_fast
-import "l4_render/path_trace/pt_shading.asm" as pt_sh
+import "l4_render/path_trace/pt_fast.hydro" as pt_fast
+import "l4_render/path_trace/pt_shading.hydro" as pt_sh
 import "l4_render/path_trace/integrator.asm" as pt
 import "l5_lang/eval.asm" as ev
 import "l5_lang/topics_data.asm" as tdata
@@ -117,9 +117,9 @@ import "l6_io/import_mesh.asm" as imesh
 import "l6_io/codec/blend.asm" as blnd
 import "l6_io/codec/usd_scene.asm" as usdc
 import "l6_io/codec/image_io.asm" as imgio
-import "l6_io/png_downscale.asm" as pngds
-import "l6_io/anim_export.asm" as animx
-import "l6_io/glb_scene.asm" as glbs
+import "l6_io/png_downscale.hydro" as pngds
+import "l6_io/anim_export.hydro" as animx
+import "l6_io/glb_scene.hydro" as glbs
 import "std/scene/mex.hydro" as mex_core
 import "std/scene/mex_mat.hydro" as mex_mat
 import "std/scene/mex_text.hydro" as mex_text
@@ -127,11 +127,11 @@ import "std/image/tex.hydro" as tex_core
 import "std/image/tex_mip.hydro" as tex_mip
 import "std/image/tex_codec.hydro" as tex_codec
 import "std/storage/spk.hydro" as spk_core
-import "l6_io/codec_mex.asm" as cmex
-import "l6_io/codec_tex.asm" as ctex
-import "l6_io/codec_dds.asm" as cdds
-import "l6_io/codec_spk.asm" as cspk
-import "l6_io/asset_cli.asm" as acli
+import "l6_io/codec_mex.hydro" as cmex
+import "l6_io/codec_tex.hydro" as ctex
+import "l6_io/codec_dds.hydro" as cdds
+import "l6_io/codec_spk.hydro" as cspk
+import "l6_io/asset_cli.hydro" as acli
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/anim_glb.asm" as aglb
 import "l7_runtime/wal_intent.asm" as wiw
@@ -139,8 +139,8 @@ import "l7_runtime/preview/events.asm" as pev
 import "l7_runtime/preview/browser.asm" as brw
 import "l7_runtime/preview/window.asm" as nwin
 import "l7_runtime/mcp.asm" as mcp
-import "l7_runtime/project.asm" as proj
-import "l7_runtime/project_cli.asm" as pcli
+import "l7_runtime/project.hydro" as proj
+import "l7_runtime/project_cli.hydro" as pcli
 
 // Pin ThreadCtx pointer across both architectures (reserves abi.s5)
 pin rt @ sysv_x64:r15, aapcs64:x28

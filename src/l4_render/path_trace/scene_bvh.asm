@@ -12,7 +12,7 @@ import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
 import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
-import "l4_render/path_trace/pt_fast.asm" as pt_fast
+import "l4_render/path_trace/pt_fast.hydro" as pt_fast
 
 // ---- Constants ----
 PT_MAX_INSTANCES   = 64

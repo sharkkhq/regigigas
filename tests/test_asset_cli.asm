@@ -33,9 +33,9 @@ import "std/image/webp.hydro" as webp
 import "std/image/bmp.hydro" as bmp
 import "std/image/tga.hydro" as tga
 import "std/image/qoi.hydro" as qoi
-import "l6_io/codec_tex.asm" as ctex
-import "l6_io/codec_dds.asm" as cdds
-import "l6_io/asset_cli.asm" as acli
+import "l6_io/codec_tex.hydro" as ctex
+import "l6_io/codec_dds.hydro" as cdds
+import "l6_io/asset_cli.hydro" as acli
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)

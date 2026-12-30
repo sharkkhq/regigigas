@@ -18,8 +18,8 @@ import "std/os/thread_linux.asm" as thr
 import "std/image/types.asm" as it
 import "std/image/png.hydro" as png
 import "std/scene/env_sky.hydro" as env_sky
-import "l4_render/path_trace/pt_shading.asm" as pt_sh
-import "l4_render/path_trace/pt_fast.asm" as pt_fast
+import "l4_render/path_trace/pt_shading.hydro" as pt_sh
+import "l4_render/path_trace/pt_fast.hydro" as pt_fast
 
 // ---- PtConfig.comp_flags Bits ----
 PT_FLAG_COMP        = 1                 // bit 0: M8 Compositor + Sequencer pipeline

@@ -20,7 +20,7 @@ import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
 import "l4_render/path_trace/scene_bvh.asm" as bvh
-import "l4_render/path_trace/pt_fast.asm" as pt_fast
+import "l4_render/path_trace/pt_fast.hydro" as pt_fast
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)

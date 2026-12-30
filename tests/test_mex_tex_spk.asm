@@ -24,9 +24,9 @@ import "std/image/tex.hydro" as tex_core
 import "std/image/tex_mip.hydro" as tex_mip
 import "std/image/tex_codec.hydro" as tex_codec
 import "std/storage/spk.hydro" as spk_core
-import "l6_io/codec_mex.asm" as cmex
-import "l6_io/codec_tex.asm" as ctex
-import "l6_io/codec_spk.asm" as cspk
+import "l6_io/codec_mex.hydro" as cmex
+import "l6_io/codec_tex.hydro" as ctex
+import "l6_io/codec_spk.hydro" as cspk
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 

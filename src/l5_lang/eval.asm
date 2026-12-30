@@ -20,9 +20,9 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/edit_mesh.asm" as em
-import "l2_core/csg_fast.asm" as csg_fast
+import "l2_core/csg_fast.hydro" as csg_fast
 import "l2_core/csg.asm" as csg
-import "l2_core/modeling_ops.asm" as cad_ops
+import "l2_core/modeling_ops.hydro" as cad_ops
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
@@ -45,7 +45,7 @@ import "l4_render/core/render_core.asm" as rc
 import "l6_io/io_util.asm" as iou
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/import_mesh.asm" as imesh
-import "l6_io/codec_mex.asm" as cmex
+import "l6_io/codec_mex.hydro" as cmex
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys

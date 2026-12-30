@@ -20,8 +20,8 @@ import "std/image/tex.hydro" as tex
 import "std/image/tex_mip.hydro" as tmip
 import "std/image/tex_codec.hydro" as tcod
 import "std/storage/spk.hydro" as spk
-import "l6_io/codec_mex.asm" as cmex
-import "l6_io/codec_tex.asm" as ctex
+import "l6_io/codec_mex.hydro" as cmex
+import "l6_io/codec_tex.hydro" as ctex
 
 const KIND_ALBEDO:  u32 = 0
 const KIND_FOLIAGE: u32 = 1

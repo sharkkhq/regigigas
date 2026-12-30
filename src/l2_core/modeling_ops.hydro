@@ -546,8 +546,9 @@ function fast_inv_core_small(mesh: *const u8, out_inv: *u8, mem_p: *u8, scratch_
         in(g1 = out_inv @ abi.arg1),
         in(g2 = mem_p @ abi.arg2),
         in(sb = scratch_p as u64 @ abi.arg3),
-        clobber(abi.volatile, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, flags)
+        clobber(abi.volatile, flags)
     ) [=[
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
         let g3 @ abi.t0
         let g4 @ abi.t1
         let g5 @ abi.s0
@@ -1908,6 +1909,7 @@ function fast_inv_core_small(mesh: *const u8, out_inv: *u8, mem_p: *u8, scratch_
         .gsi_wt_store:
         g3 = mem64[sb + 200]
         mem32[g3 + 92] = g7:32
+        end
     ]=]
     return REGI_OK
 end
@@ -1921,8 +1923,9 @@ function fast_inv_core_large(mesh: *const u8, out_inv: *u8, mem_p: *u8, scratch_
         in(g1 = out_inv @ abi.arg1),
         in(g2 = mem_p @ abi.arg2),
         in(sb = scratch_p as u64 @ abi.arg3),
-        clobber(abi.volatile, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, flags)
+        clobber(abi.volatile, flags)
     ) [=[
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
         let g3 @ abi.t0
         let g4 @ abi.t1
         let g5 @ abi.s0
@@ -3357,6 +3360,7 @@ function fast_inv_core_large(mesh: *const u8, out_inv: *u8, mem_p: *u8, scratch_
         .fi_wt_store:
         g3 = mem64[sb + 200]
         mem32[g3 + 92] = g7:32
+        end
     ]=]
     return REGI_OK
 end

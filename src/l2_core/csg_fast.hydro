@@ -8,7 +8,7 @@ module_version 1, 0, 0
 import "std/mem.hydro" as smem
 import "std/os/vm.asm" as vm
 import "std/math/f64_bits.hydro" as fb
-import "l2_core/modeling_ops.asm" as cad_ops
+import "l2_core/modeling_ops.hydro" as cad_ops
 
 // ============================================================================
 // Constants & Mirror Structs (100% compatible with abi0.EditMesh)

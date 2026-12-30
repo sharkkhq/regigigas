@@ -1,5 +1,4 @@
 SAPPHIRE     ?= ../sapphire/sapphire
-HYDRO        ?= ../sapphire/hydro
 KAHLUA_DIR   ?= ../kahlua
 CHAI_DIR     ?= ../chai
 ESPRESSO_DIR ?= ../espresso
@@ -14,7 +13,7 @@ CHECK_TARGETS ?= sysv_x64,aapcs64
 SAPPHIRE_OPT  ?= --opt max
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
-           src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/modeling_ops.asm src/l2_core/csg_fast.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \
+           src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/modeling_ops.hydro src/l2_core/csg_fast.hydro src/l2_core/csg.asm src/l2_core/brick_tree.asm \
            src/l3_domain/tape_verify.asm src/l3_domain/sdf/field.asm src/l3_domain/sdf/mesh_sdf.asm src/l3_domain/sdf/grid_sdf.asm \
            src/l3_domain/sdf/to_mesh.asm src/l3_domain/remesh.asm src/l3_domain/sculpt/sculpt.asm \
            src/l3_domain/uv/uv.asm src/l3_domain/rig/armature.asm src/l3_domain/rig/constraints.asm \
@@ -25,18 +24,18 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l4_render/compositor/compositor.asm \
            src/l3_domain/graph.asm src/l3_domain/modifiers.asm \
            src/l4_render/studio.asm src/l4_render/bifrost_studio.asm src/l4_render/core/render_core.asm \
-           src/l4_render/path_trace/pt_fast.asm src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/pt_shading.asm src/l4_render/path_trace/integrator.asm \
+           src/l4_render/path_trace/pt_fast.hydro src/l4_render/path_trace/scene_bvh.asm src/l4_render/path_trace/pt_shading.hydro src/l4_render/path_trace/integrator.asm \
            src/l5_lang/eval.asm src/l5_lang/topics_data.asm \
            src/l5_lang/topics.asm src/l6_io/io_util.asm src/l6_io/export.asm \
            src/l6_io/codec_vox.asm src/l6_io/codec_extra.asm \
            src/l6_io/codec_step.asm src/l6_io/import_mesh.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
-           src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm \
-           src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm \
+           src/l6_io/png_downscale.hydro src/l6_io/anim_export.hydro src/l6_io/glb_scene.hydro \
+           src/l6_io/codec_mex.hydro src/l6_io/codec_tex.hydro src/l6_io/codec_dds.hydro src/l6_io/codec_spk.hydro src/l6_io/asset_cli.hydro \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm \
-           src/l7_runtime/project.asm src/l7_runtime/project_cli.asm
+           src/l7_runtime/project.hydro src/l7_runtime/project_cli.hydro
 
 define VERIFY_WX
 chmod +x $(1) && \
@@ -66,75 +65,19 @@ check-$(1):
 	$$(SAPPHIRE) check --target $$(CHECK_TARGETS) --contracts --lint --fmt $(2)
 endef
 
-.PHONY: all hydro check check-main check-bench bench-zone-stream test gen-topics clean \
+.PHONY: all check check-main check-bench bench-zone-stream test gen-topics clean \
         test-preview-http test-preview-window test-m3 test-m10 test-mcp \
         test-csg-fuzz test-edge-cases \
         test-bind-kahlua test-bind-chai test-bind-espresso test-bindings
 
 all: regigigas
 
-hydro: src/l2_core/modeling_ops.asm src/l2_core/csg_fast.asm src/l4_render/path_trace/pt_fast.asm src/l4_render/path_trace/pt_shading.asm src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm src/l6_io/codec_spk.asm src/l6_io/asset_cli.asm src/l6_io/png_downscale.asm src/l6_io/anim_export.asm src/l6_io/glb_scene.asm src/l7_runtime/project.asm src/l7_runtime/project_cli.asm src/l7_runtime/bind_kahlua.asm src/l7_runtime/bind_chai.asm src/l7_runtime/bind_espresso.asm tests/bench_zone_core.asm
-
-src/l2_core/modeling_ops.asm: src/l2_core/modeling_ops.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l2_core/csg_fast.asm: src/l2_core/csg_fast.hydro src/l2_core/modeling_ops.asm
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l4_render/path_trace/pt_fast.asm: src/l4_render/path_trace/pt_fast.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l4_render/path_trace/pt_shading.asm: src/l4_render/path_trace/pt_shading.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l7_runtime/project.asm: src/l7_runtime/project.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l7_runtime/project_cli.asm: src/l7_runtime/project_cli.hydro src/l7_runtime/project.asm
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l7_runtime/bind_kahlua.asm: src/l7_runtime/bind_kahlua.hydro src/l7_runtime/project.asm
-	$(HYDRO) compile -t portable --reproducible -I src -I $(KAHLUA_DIR) $< -o $@
-
-src/l7_runtime/bind_chai.asm: src/l7_runtime/bind_chai.hydro src/l7_runtime/project.asm
-	$(HYDRO) compile -t portable --reproducible -I src -I $(CHAI_DIR) $< -o $@
-
-src/l7_runtime/bind_espresso.asm: src/l7_runtime/bind_espresso.hydro src/l7_runtime/project.asm
-	$(HYDRO) compile -t portable --reproducible -I src -I $(ESPRESSO_DIR) $< -o $@
-
-src/l6_io/glb_scene.asm: src/l6_io/glb_scene.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l6_io/png_downscale.asm: src/l6_io/png_downscale.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l6_io/anim_export.asm: src/l6_io/anim_export.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-tests/bench_zone_core.asm: tests/bench_zone_core.hydro src/l6_io/codec_mex.asm src/l6_io/codec_tex.asm
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-tests/bin/bench_zone_stream: tests/bench_zone_stream.asm tests/bench_zone_core.asm $(SRC_ALL) | tests/bin
+tests/bin/bench_zone_stream: tests/bench_zone_stream.asm tests/bench_zone_core.hydro $(SRC_ALL) | tests/bin
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt tests/bench_zone_stream.asm
 	$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) tests/bench_zone_stream.asm -o $@
 	$(call VERIFY_WX,$@)
 
 bench-zone-stream: tests/bin/bench_zone_stream
-
-src/l6_io/codec_mex.asm: src/l6_io/codec_mex.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l6_io/codec_tex.asm: src/l6_io/codec_tex.hydro
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l6_io/codec_dds.asm: src/l6_io/codec_dds.hydro src/l6_io/codec_tex.asm
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l6_io/codec_spk.asm: src/l6_io/codec_spk.hydro src/l6_io/codec_tex.asm
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
-
-src/l6_io/asset_cli.asm: src/l6_io/asset_cli.hydro src/l6_io/codec_tex.asm src/l6_io/codec_dds.asm
-	$(HYDRO) compile -t portable --reproducible -I src $< -o $@
 
 regigigas: $(SRC_ALL)
 	$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) src/main.asm -o $@.tmp
@@ -191,12 +134,12 @@ $(eval $(call ASM_TEST,test-mex-tex-spk,tests/test_mex_tex_spk.asm))
 $(eval $(call ASM_TEST,test-import-glb,tests/test_import_glb.asm))
 $(eval $(call ASM_TEST,test-asset-cli,tests/test_asset_cli.asm))
 $(eval $(call ASM_TEST,test-bifrost-studio,tests/test_bifrost_studio.asm,src/l4_render/bifrost_studio.asm))
-$(eval $(call ASM_TEST,test-glb-scene,tests/test_glb_scene.asm,src/l6_io/glb_scene.asm))
-$(eval $(call ASM_TEST,test-project,tests/test_project.asm,src/l7_runtime/project.asm))
-$(eval $(call ASM_TEST,test-modeling-ops,tests/test_modeling_ops.asm,src/l2_core/modeling_ops.asm))
-$(eval $(call ASM_TEST,test-csg-fast,tests/test_csg_fast.asm,src/l2_core/csg_fast.asm))
-$(eval $(call ASM_TEST,test-pt-shading,tests/test_pt_shading.asm,src/l4_render/path_trace/pt_shading.asm))
-$(eval $(call ASM_TEST,test-pt-fast,tests/test_pt_fast.asm,src/l4_render/path_trace/pt_fast.asm))
+$(eval $(call ASM_TEST,test-glb-scene,tests/test_glb_scene.asm,src/l6_io/glb_scene.hydro))
+$(eval $(call ASM_TEST,test-project,tests/test_project.asm,src/l7_runtime/project.hydro))
+$(eval $(call ASM_TEST,test-modeling-ops,tests/test_modeling_ops.asm,src/l2_core/modeling_ops.hydro))
+$(eval $(call ASM_TEST,test-csg-fast,tests/test_csg_fast.asm,src/l2_core/csg_fast.hydro))
+$(eval $(call ASM_TEST,test-pt-shading,tests/test_pt_shading.asm,src/l4_render/path_trace/pt_shading.hydro))
+$(eval $(call ASM_TEST,test-pt-fast,tests/test_pt_fast.asm,src/l4_render/path_trace/pt_fast.hydro))
 
 check-main:
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
@@ -223,7 +166,7 @@ test-mcp: regigigas tests/test_e2e_mcp.py
 	$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt src/main.asm
 	python3 tests/test_e2e_mcp.py
 
-test-bind-kahlua: tests/test_bind_kahlua.asm src/l7_runtime/bind_kahlua.asm $(SRC_ALL) | tests/bin
+test-bind-kahlua: tests/test_bind_kahlua.asm src/l7_runtime/bind_kahlua.hydro $(SRC_ALL) | tests/bin
 	@if [ -d "$(KAHLUA_DIR)" ]; then \
 		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(KAHLUA_DIR) tests/test_bind_kahlua.asm && \
 		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(KAHLUA_DIR) tests/test_bind_kahlua.asm -o tests/bin/test_bind_kahlua && \
@@ -231,7 +174,7 @@ test-bind-kahlua: tests/test_bind_kahlua.asm src/l7_runtime/bind_kahlua.asm $(SR
 		./tests/bin/test_bind_kahlua; \
 	else echo "SKIP: test-bind-kahlua ($(KAHLUA_DIR) not found)"; fi
 
-test-bind-chai: tests/test_bind_chai.asm src/l7_runtime/bind_chai.asm $(SRC_ALL) | tests/bin
+test-bind-chai: tests/test_bind_chai.asm src/l7_runtime/bind_chai.hydro $(SRC_ALL) | tests/bin
 	@if [ -d "$(CHAI_DIR)" ]; then \
 		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(CHAI_DIR) tests/test_bind_chai.asm && \
 		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(CHAI_DIR) tests/test_bind_chai.asm -o tests/bin/test_bind_chai && \
@@ -239,7 +182,7 @@ test-bind-chai: tests/test_bind_chai.asm src/l7_runtime/bind_chai.asm $(SRC_ALL)
 		./tests/bin/test_bind_chai; \
 	else echo "SKIP: test-bind-chai ($(CHAI_DIR) not found)"; fi
 
-test-bind-espresso: tests/test_bind_espresso.asm src/l7_runtime/bind_espresso.asm $(SRC_ALL) | tests/bin
+test-bind-espresso: tests/test_bind_espresso.asm src/l7_runtime/bind_espresso.hydro $(SRC_ALL) | tests/bin
 	@if [ -d "$(ESPRESSO_DIR)" ]; then \
 		$(SAPPHIRE) check --target $(CHECK_TARGETS) --contracts --lint --fmt -I src -I $(ESPRESSO_DIR) tests/test_bind_espresso.asm && \
 		$(SAPPHIRE) build --target $(TARGET) --prune $(SAPPHIRE_OPT) -I src -I $(ESPRESSO_DIR) tests/test_bind_espresso.asm -o tests/bin/test_bind_espresso && \

@@ -17,7 +17,7 @@ import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "l2_core/modeling_ops.asm" as mo
+import "l2_core/modeling_ops.hydro" as mo
 
 ehdr:
 	emit elf_exe.wx3(entry=elf_exe._start, text_end=rx_end, ro_end=ro_end, data_end=rw_start, mem_end=mem_end)

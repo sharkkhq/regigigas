@@ -27,8 +27,8 @@ const CONTACT_OVERLAPPING: u64 = 2
 
 const F64_1E_6_BITS: u64 = 0x3EB0C6F7A0B5ED8D // 1e-6 m contact tolerance
 
-const FORMAT_JSON:   u32 = 0
-const FORMAT_SCRIPT: u32 = 1
+export const FORMAT_JSON:   u32 = 0
+export const FORMAT_SCRIPT: u32 = 1
 
 export struct ProjectOpenDesc
     rev:        *const u8
