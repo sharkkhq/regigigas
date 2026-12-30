@@ -1,8 +1,8 @@
 # Regigigas
 
-**Full Blender 5.4.0 Alpha 3D creation, procedural modeling, simulation, animation, compositing, and rendering — reimagined as an agent-first, minimal runtime written 100% in portable Kyogre assembly.**
+**Full Blender 5.4.0 Alpha 3D creation, procedural modeling, simulation, animation, compositing, and rendering — reimagined as an agent-first, minimal runtime written 100% in portable Sapphire assembly & Hydro.**
 
-> Zero libc. Zero Python bloat. Zero desktop GUI overhead. Single standalone strict W^X ELF64 binary per ABI (`sysv_x64` and `aapcs64`) with portable Kyogre GPU shaders (`amd_rdna2`, `amd_rdna3`, `adreno_a7xx`, `spirv10`), a CI-gated 4-tool MCP server (`<= 950 o200k` cold tokens), 3-tier headless CPU+GPU rendering, and zero-token out-of-band Live Preview of an agent working.
+> Zero libc. Zero Python bloat. Zero desktop GUI overhead. Single standalone strict W^X ELF64 binary per ABI (`sysv_x64` and `aapcs64`) compiled directly by Sapphire 2.0 with portable GPU shaders (`amd_rdna2`, `amd_rdna3`, `adreno_a7xx`, `spirv10`), a CI-gated 4-tool MCP server (`<= 950 o200k` cold tokens), 3-tier headless CPU+GPU rendering, and zero-token out-of-band Live Preview of an agent working.
 
 ---
 
@@ -26,15 +26,15 @@ Co-authored and cross-reviewed by **GPT-6.2 Sol** and **Gemini 4 Neon** directly
 
 All 11 roadmap milestones (**M0–M10**) are implemented, contract-proven across both `sysv_x64` and `aapcs64`, fuzz-certified, and visually verified:
 
-| Metric | Verified Result (`1.0.0`) | Spec Gate |
+| Metric | Verified Result (`1.0.0`, Sapphire 2.0 `--opt max`) | Spec Gate |
 |---|---|---|
-| **Standalone Binary (`sysv_x64`)** | **`328 KiB`** (`335,872 B`), zero libc, strict 3-seg W^X ELF64 | `< 8 MiB` |
-| **Standalone Binary (`aapcs64`)** | **`304 KiB`** (`311,296 B`), zero libc, strict 3-seg W^X ELF64 | `< 8 MiB` |
-| **Cross-Arch Parity (`x86_64 == aarch64`)** | **Bit-exact identical** `?observe()` geometry invariants via `qemu-aarch64` | Bit-exact |
-| **Static Contract Verification** | **`869 / 869` PROVEN** (`0 violated`, `0 unproven`, `0 findings`) on both ABIs | 100% proven |
-| **Cold Start Latency** | **`0.11 ms`** median (`--version`) | `< 5 ms` |
+| **Standalone Binary (`sysv_x64`)** | **`1,656 KiB`** (`1,695,744 B`), zero libc, strict 3-seg W^X ELF64 | `< 8 MiB` |
+| **Standalone Binary (`aapcs64`)** | **`1,480 KiB`** (`1,515,520 B`), zero libc, strict 3-seg W^X ELF64 | `< 8 MiB` |
+| **Cross-Arch Parity (`x86_64 == aarch64`)** | **Bit-exact identical** `?observe()` geometry invariants via QEMU | Bit-exact |
+| **Static Contract Verification** | **`3,221 / 3,221` (`sysv_x64`) & `3,215 / 3,215` (`aapcs64`) PROVEN** (`0 violated`, `0 unproven`, `0 findings`) | 100% proven |
+| **Cold Start Latency** | **`0.40 ms`** median (`--version`, native AArch64) | `< 5 ms` |
 | **Token Efficiency vs `bpy`** | **`5.76×` fewer tokens** (`1,960 B` frozen cold MCP `tools/list`) | `>= 3.0×` / `<= 950` tok |
-| **Test & Fuzz Suites** | **38/38** pure-Kyogre assembly suites + **5/5** E2E suites + **82,000** binary/parser fuzz inputs + **500** hostile MCP frames | `0` faults |
+| **Test & Fuzz Suites** | **50/50** assembly suites + **3/3** scripting bindings (Kahlua, Chai, Espresso) + **6/6** E2E & fuzz suites + **82,000** binary/parser fuzz inputs + **500** hostile MCP frames | `0` faults |
 | **Native Zero-Libc Export Formats** | **14 formats:** `PNG` (Studio/PathTrace/FastGI/Comp), `SVG`, `OBJ`, `STL`, `PLY`, `GLB`, `3MF`, `VOX`, `OTIO`, `.blend 504.13`, `USDA`, `EXR`, `QOI`, `HDR` | Full interchange |
 
 ### Milestone Overview (M0–M10)
@@ -51,12 +51,12 @@ All 11 roadmap milestones (**M0–M10**) are implemented, contract-proven across
 
 ## Building, Checking & Testing
 
-Requires the [Kyogre](https://github.com/sharkkhq/kyogre) assembler toolchain:
+Requires the **Sapphire 2.0** toolchain (`../sapphire/sapphire` by default; override with `SAPPHIRE=...`):
 
 ```bash
-make check          # Prove all 869+ contracts across both sysv_x64 and aapcs64
-make                # Build standalone 328 KiB strict W^X ELF64 ./regigigas binary
-make test           # Run all 38 pure-Kyogre assembly suites + all 5 E2E & M10 cert suites
+make check          # Prove all contracts across both sysv_x64 and aapcs64
+make                # Build standalone strict W^X ELF64 ./regigigas binary (--opt max, direct Hydro)
+make test           # Run all 50 assembly suites + 3 scripting bindings + E2E & M10 cert suites
 ```
 
 Quick CLI examples:

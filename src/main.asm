@@ -1,5 +1,5 @@
 // src/main.asm — Regigigas Standalone Dual-Arch 3-Segment W^X ELF64 Binary
-// Targets: sysv_x64 & aapcs64 (100% pure Kyogre assembly, zero libc, strict RX + RO + RW ELF64)
+// Targets: sysv_x64 & aapcs64 (100% pure Sapphire assembly & Hydro, zero libc, strict RX + RO + RW ELF64)
 // Subcommands:
 //   regigigas --version
 //   regigigas spec
@@ -1314,7 +1314,7 @@ s_cmd_decompress:    byte "decompress", 0
 s_cmd_project:       byte "project", 0
 
 s_version:
-	byte "regigigas 1.0.0 (pure Kyogre assembly, 3-segment W^X ELF64)\n"
+	byte "regigigas 1.0.0 (pure Sapphire assembly & Hydro, 3-segment W^X ELF64)\n"
 s_version_end:
 
 s_usage:

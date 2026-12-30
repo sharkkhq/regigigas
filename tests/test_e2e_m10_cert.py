@@ -7,15 +7,32 @@
 """
 import json
 import os
+import platform
 import re
+import shlex
 import shutil
 import statistics
 import subprocess
 import time
 
-REGI_X64 = os.path.abspath("./regigigas")
-REGI_A64 = os.path.abspath("./tests/bin/regigigas_arm64")
-SAPPHIRE = os.environ.get("SAPPHIRE", os.path.expanduser("~/Sharkk/sapphire/sapphire"))
+HOST_IS_ARM64 = platform.machine() in ("aarch64", "arm64")
+NATIVE_BIN = os.path.abspath("./regigigas")
+SAPPHIRE = os.environ.get("SAPPHIRE", os.path.abspath("../sapphire/sapphire"))
+SAPPHIRE_OPT = shlex.split(os.environ.get("SAPPHIRE_OPT", "--opt max"))
+if HOST_IS_ARM64:
+    REGI_A64 = NATIVE_BIN
+    REGI_X64 = os.path.abspath("./tests/bin/regigigas_x64")
+    CROSS_TARGET = "sysv_x64"
+    CROSS_BIN = REGI_X64
+    CMD_A64 = [REGI_A64]
+    CMD_X64 = ["qemu-x86_64", REGI_X64]
+else:
+    REGI_X64 = NATIVE_BIN
+    REGI_A64 = os.path.abspath("./tests/bin/regigigas_arm64")
+    CROSS_TARGET = "aapcs64"
+    CROSS_BIN = REGI_A64
+    CMD_X64 = [REGI_X64]
+    CMD_A64 = ["qemu-aarch64", REGI_A64]
 WS_X64 = "/tmp/opencode/regi_m10_x64"
 WS_A64 = "/tmp/opencode/regi_m10_a64"
 
@@ -43,17 +60,17 @@ def main() -> None:
     os.makedirs(WS_A64, exist_ok=True)
 
     # 1. Dual-Arch (x86_64 + aarch64) Build, W^X ELF64, < 8 MiB Gate & Bit-Exact Live QEMU Parity!
-    sz_x64 = check_wx_elf(REGI_X64)
     subprocess.run(
-        [SAPPHIRE, "build", "--target", "aapcs64", "--prune", "src/main.asm", "-o", REGI_A64],
+        [SAPPHIRE, "build", "--target", CROSS_TARGET, "--prune", *SAPPHIRE_OPT, "src/main.asm", "-o", CROSS_BIN],
         check=True,
         stdout=subprocess.DEVNULL,
     )
-    os.chmod(REGI_A64, 0o755)
+    os.chmod(CROSS_BIN, 0o755)
+    sz_x64 = check_wx_elf(REGI_X64)
     sz_a64 = check_wx_elf(REGI_A64)
 
-    v_x64 = subprocess.run([REGI_X64, "--version"], capture_output=True, text=True, check=True).stdout
-    v_a64 = subprocess.run(["qemu-aarch64", REGI_A64, "--version"], capture_output=True, text=True, check=True).stdout
+    v_x64 = subprocess.run([*CMD_X64, "--version"], capture_output=True, text=True, check=True).stdout
+    v_a64 = subprocess.run([*CMD_A64, "--version"], capture_output=True, text=True, check=True).stdout
     assert "regigigas 1.0.0" in v_x64 and v_x64 == v_a64, (v_x64, v_a64)
 
     parity_script = (
@@ -65,9 +82,9 @@ def main() -> None:
         "Halo = stroke_loop(0.8m, 0.07m, 0.10m) | move((0m, 0m, 1.7m)) | mat(gold); "
         "?observe()"
     )
-    out_x64 = subprocess.run([REGI_X64, "eval", parity_script], cwd=WS_X64, capture_output=True, text=True, check=True).stdout
+    out_x64 = subprocess.run([*CMD_X64, "eval", parity_script], cwd=WS_X64, capture_output=True, text=True, check=True).stdout
     out_a64 = subprocess.run(
-        ["qemu-aarch64", REGI_A64, "eval", parity_script], cwd=WS_A64, capture_output=True, text=True, check=True
+        [*CMD_A64, "eval", parity_script], cwd=WS_A64, capture_output=True, text=True, check=True
     ).stdout
     assert out_x64.count("WT=ok NM=0 B=0") == 4, out_x64
     assert out_x64 == out_a64, f"Cross-arch mismatch!\nx64:\n{out_x64}\na64:\n{out_a64}"
@@ -76,7 +93,7 @@ def main() -> None:
     times_ms = []
     for _ in range(50):
         t0 = time.perf_counter()
-        subprocess.run([REGI_X64, "--version"], stdout=subprocess.DEVNULL, check=True)
+        subprocess.run([NATIVE_BIN, "--version"], stdout=subprocess.DEVNULL, check=True)
         times_ms.append((time.perf_counter() - t0) * 1000.0)
     med_ms = statistics.median(times_ms)
     assert med_ms < 5.0, f"Cold start too slow: {med_ms:.2f} ms"
@@ -212,9 +229,9 @@ bpy.ops.object.mode_set(mode="OBJECT")""",
     hostile_lines.append('{"jsonrpc":"2.0","id":"final_ok","method":"tools/list"}')
 
     proc = subprocess.run(
-        [REGI_X64, "mcp"],
+        [NATIVE_BIN, "mcp"],
         input="\n".join(hostile_lines) + "\n",
-        cwd=WS_X64,
+        cwd=WS_A64 if HOST_IS_ARM64 else WS_X64,
         capture_output=True,
         text=True,
         check=True,
