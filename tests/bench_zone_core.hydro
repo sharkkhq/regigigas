@@ -14,14 +14,14 @@ import "std/image/types.asm" as img
 import "std/image/png.hydro" as png
 import "std/compress/zstd.hydro" as zstd
 import "l0_abi/core.asm" as abi0
-import "std/scene/mex.hydro" as mex
-import "std/scene/mex_filter.hydro" as mflt
-import "std/image/tex.hydro" as tex
-import "std/image/tex_mip.hydro" as tmip
-import "std/image/tex_codec.hydro" as tcod
-import "std/storage/spk.hydro" as spk
-import "l6_io/codec_mex.hydro" as cmex
-import "l6_io/codec_tex.hydro" as ctex
+import "std/scene/model.hydro" as model
+import "std/scene/model_filter.hydro" as mflt
+import "std/image/texture.hydro" as tex
+import "std/image/texture_mip.hydro" as tmip
+import "std/image/texture_codec.hydro" as tcod
+import "std/storage/pack.hydro" as pack
+import "l6_io/codec_model.hydro" as cmod
+import "l6_io/codec_texture.hydro" as ctex
 
 const KIND_ALBEDO:  u32 = 0
 const KIND_FOLIAGE: u32 = 1
@@ -33,9 +33,9 @@ export struct RoomRec
     disk_off:    u64
     disk_len:    u64
     glb_bytes:   u64
-    mexb_ptr:    *u8
-    mexb_len:    u64
-    mexb_cap:    u64
+    model_bin_ptr:    *u8
+    model_bin_len:    u64
+    model_bin_cap:    u64
     verts:       u64
     tris:        u64
     meshlets:    u64
@@ -89,11 +89,11 @@ struct ManifestData
     uniqs_cap_b:   u64
 end
 
-struct SpkStreamState
+struct PackStreamState
     zstd_scr:       *u8
     zstd_scr_cap:   u64
-    mex_buf:        *u8
-    mex_cap:        u64
+    model_buf:        *u8
+    model_cap:        u64
     stg_buf:        *u8
     stg_cap:        u64
     gpu_vpos_vattr: u64
@@ -123,7 +123,7 @@ export struct PackCtx
     path_cap:       u64
     t_start_ns:     u64
     tot_glb_bytes:  u64
-    tot_mexb_bytes: u64
+    tot_model_bin_bytes: u64
     tot_verts:      u64
     tot_tris:       u64
     tot_meshlets:   u64
@@ -533,7 +533,7 @@ region text
         local ch: u32 = h
         local tot: u64 = 0
         local m: u32 = 0
-        while m < tex.TEX_MAX_MIPS do
+        while m < tex.MAX_MIPS do
             tot = tot + (((cw as u64) * (ch as u64)) << 2)
             if cw == 1 and ch == 1 then
                 break
@@ -553,15 +553,15 @@ region text
         local ch: u32 = h
         local tot: u64 = 0
         local m: u8 = 0
-        while m < tex.TEX_MAX_MIPS do
-            local mq: tex.TexMipQuery
+        while m < tex.MAX_MIPS do
+            local mq: tex.MipQuery
             mq.pixel_format = fmt
-            mq.dimension = tex.TEX_DIM_2D
+            mq.dimension = tex.DIM_2D
             mq.mip_level = m
             mq.width = w
             mq.height = h
             mq.depth_or_layers = 1
-            local ml: tex.TexMipLayout
+            local ml: tex.MipLayout
             local rc: i64 = tex.mip_layout(&mq, &ml)
             if rc == tex.OK then
                 tot = tot + (ml.total_bytes as u64)
@@ -824,14 +824,14 @@ region text
                     kind = KIND_NORMAL
                 end
 
-                // Determine room_idx from prefix "rooms/<name>/" matching room[r]'s "rooms/<name>.mexb"
+                // Determine room_idx from prefix "rooms/<name>/" matching room[r]'s "rooms/<name>.model"
                 local matched_room: u32 = 0
                 local rj: u32 = 0
                 while rj < ri do
                     local rr: *const RoomRec = _ptr_const_add(rooms as *const u8, (rj as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
-                    // Room logical path is "rooms/<name>.mexb" -> prefixlen = rr.logical_len - 5 ("rooms/<name>")
-                    if rr.logical_len > 5 then
-                        local plen: u64 = rr.logical_len - 5
+                    // Room logical path is "rooms/<name>.model" -> prefixlen = rr.logical_len - 6 ("rooms/<name>")
+                    if rr.logical_len > 6 then
+                        local plen: u64 = rr.logical_len - 6
                         if tok_len[1] > plen and _ptr_const_add(mbuf as *const u8, tok_off[1] + plen).* == 47 then
                             if _bytes_eq(_ptr_const_add(mbuf as *const u8, tok_off[1]), plen, _ptr_const_add(mbuf as *const u8, rr.logical_off), plen) then
                                 matched_room = rj
@@ -928,7 +928,7 @@ region text
         _print_u64(fbytes)
         _print_nl()
 
-        // Compare mips 0..3: TEX_MIP_NORMAL vs naive TEX_MIP_LINEAR
+        // Compare mips 0..3: NORMAL vs naive LINEAR
         local buf_sem: *u8 = vm.alloc_rw(rcap as usize)
         local buf_nav: *u8 = vm.alloc_rw(rcap as usize)
         local nxt_sem: *u8 = vm.alloc_rw(rcap as usize)
@@ -985,8 +985,8 @@ region text
             _print_nl()
 
             if m < 3 then
-                local _ds: i64 = tmip.downsample_mip(buf_sem as *const u8, cw, ch, nxt_sem, tmip.TEX_MIP_NORMAL, 0)
-                local _dn: i64 = tmip.downsample_mip(buf_nav as *const u8, cw, ch, nxt_nav, tmip.TEX_MIP_LINEAR, 0)
+                local _ds: i64 = tmip.downsample_mip(buf_sem as *const u8, cw, ch, nxt_sem, tmip.NORMAL, 0)
+                local _dn: i64 = tmip.downsample_mip(buf_nav as *const u8, cw, ch, nxt_nav, tmip.LINEAR, 0)
                 cw = cw >> 1
                 if cw == 0 then cw = 1 end
                 ch = ch >> 1
@@ -998,24 +998,24 @@ region text
             m = m + 1
         end
 
-        // Encode via ctex.export_tex_gpu (BC5 + TEX_MIP_NORMAL), decode mip 0, measure PSNR & angular error
+        // Encode via ctex.export_texture_gpu (BC5 + NORMAL), decode mip 0, measure PSNR & angular error
         local tcap: u64 = _align_up((rcap * 2) + 65536, 4096)
         local tbuf: *u8 = vm.alloc_rw(tcap as usize)
         if tbuf ~= nil then
             local tbb: bb.ByteBuf
             local _bi: bool = bb.init(&tbb, tbuf, tcap as usize)
-            local cfg: ctex.TexExportCfg
-            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+            local cfg: ctex.TextureExportCfg
+            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TextureExportCfg))
             cfg.w = w
             cfg.h = h
-            cfg.fmt = tex.TEX_FMT_BC5
-            cfg.color_space = tex.TEX_CS_LINEAR
-            cfg.mip_mode = tmip.TEX_MIP_NORMAL
-            local erc: i64 = ctex.export_tex_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
+            cfg.fmt = tex.FMT_BC5
+            cfg.color_space = tex.CS_LINEAR
+            cfg.mip_mode = tmip.NORMAL
+            local erc: i64 = ctex.export_texture_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
             if erc == 0 then
                 local ow: u32 = 0
                 local oh: u32 = 0
-                local drc: i64 = ctex.import_tex_rgba8(tbuf as *const u8, tbb.len as usize, buf_sem, rcap as usize, &ow, &oh)
+                local drc: i64 = ctex.import_texture_rgba8(tbuf as *const u8, tbb.len as usize, buf_sem, rcap as usize, &ow, &oh)
                 if drc == 0 then
                     local np: u64 = (w as u64) * (h as u64)
                     local se_rg: f64 = 0.0
@@ -1153,8 +1153,8 @@ region text
             _print_cstr("%\n")
 
             if m < 4 then
-                local _ds: i64 = tmip.downsample_mip(buf_sem as *const u8, cw, ch, nxt_sem, tmip.TEX_MIP_ALPHA_COVERAGE, 128)
-                local _dn: i64 = tmip.downsample_mip(buf_nav as *const u8, cw, ch, nxt_nav, tmip.TEX_MIP_SRGB_ALBEDO, 0)
+                local _ds: i64 = tmip.downsample_mip(buf_sem as *const u8, cw, ch, nxt_sem, tmip.ALPHA_COVERAGE, 128)
+                local _dn: i64 = tmip.downsample_mip(buf_nav as *const u8, cw, ch, nxt_nav, tmip.SRGB_ALBEDO, 0)
                 cw = cw >> 1
                 if cw == 0 then cw = 1 end
                 ch = ch >> 1
@@ -1173,19 +1173,19 @@ region text
         if tbuf ~= nil then
             local tbb: bb.ByteBuf
             local _bi: bool = bb.init(&tbb, tbuf, tcap as usize)
-            local cfg: ctex.TexExportCfg
-            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+            local cfg: ctex.TextureExportCfg
+            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TextureExportCfg))
             cfg.w = w
             cfg.h = h
-            cfg.fmt = tex.TEX_FMT_BC3
-            cfg.color_space = tex.TEX_CS_SRGB
-            cfg.mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
+            cfg.fmt = tex.FMT_BC3
+            cfg.color_space = tex.CS_SRGB
+            cfg.mip_mode = tmip.ALPHA_COVERAGE
             cfg.alpha_ref_u8 = 128
-            local erc: i64 = ctex.export_tex_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
+            local erc: i64 = ctex.export_texture_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
             if erc == 0 then
                 local ow: u32 = 0
                 local oh: u32 = 0
-                local drc: i64 = ctex.import_tex_rgba8(tbuf as *const u8, tbb.len as usize, buf_sem, rcap as usize, &ow, &oh)
+                local drc: i64 = ctex.import_texture_rgba8(tbuf as *const u8, tbb.len as usize, buf_sem, rcap as usize, &ow, &oh)
                 if drc == 0 then
                     local np: u64 = (w as u64) * (h as u64)
                     local se_rgb: f64 = 0.0
@@ -1240,7 +1240,7 @@ region text
     end
 
     // ========================================================================
-    // SUBCOMMAND 1: pack <manifest_path> <out.spk>
+    // SUBCOMMAND 1: pack <manifest_path> <out.pack>
     // ========================================================================
 
     export function pack_ctx_init(ctx: *PackCtx, manifest_path: *const u8): i64
@@ -1281,26 +1281,26 @@ region text
         return _read_whole_file(p, out_len, out_cap)
     end
 
-    // Measure mex_filter byte-plane delta + ZSTD savings on a MEX1 section (VPOS or VATTR)
-    function _measure_mex_filter_sec(
-        mexb_buf: *const u8,
-        mexb_len: u64,
+    // Measure model_filter byte-plane delta + ZSTD savings on a MEX1 section (VPOS or VATTR)
+    function _measure_model_filter_sec(
+        model_bin_buf: *const u8,
+        model_bin_len: u64,
         sec_kind: u32,
         out_raw: *u64,
         out_zstd: *u64,
         out_fzstd: *u64
     )
-        local sec: mex.MexSectionDesc
-        local frc: i32 = mex.mex_find_section(mexb_buf, mexb_len as usize, sec_kind, &sec)
-        if frc ~= mex.MEX_OK or sec.byte_len == 0 then
+        local sec: model.SectionDesc
+        local frc: i32 = model.find_section(model_bin_buf, model_bin_len as usize, sec_kind, &sec)
+        if frc ~= model.OK or sec.byte_len == 0 then
             return
         end
         local slen: u64 = sec.byte_len
-        local sptr: *const u8 = _ptr_const_add(mexb_buf, sec.byte_off)
+        local sptr: *const u8 = _ptr_const_add(model_bin_buf, sec.byte_off)
         local zb: u64 = zstd.compress_bound(slen as usize) as u64
         local fcap: u64 = _align_up(slen, 4096)
         local ccap: u64 = _align_up(zb, 4096)
-        local scap: u64 = _align_up(spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64, 4096)
+        local scap: u64 = _align_up(pack.ZSTD_ENC_SCRATCH_BYTES as u64, 4096)
         local fbuf: *u8 = vm.alloc_rw(fcap as usize)
         local cbuf: *u8 = vm.alloc_rw(ccap as usize)
         local sbuf: *u8 = vm.alloc_rw(scap as usize)
@@ -1310,8 +1310,8 @@ region text
             if rc1 == 0 then
                 out_zstd.* = out_zstd.* + (z1 as u64)
             end
-            local flen, fltrc = mflt.mex_filter_encode(sec_kind, sptr, slen as usize, fbuf, fcap as usize)
-            if fltrc == mex.MEX_OK and flen == (slen as usize) then
+            local flen, fltrc = mflt.encode(sec_kind, sptr, slen as usize, fbuf, fcap as usize)
+            if fltrc == model.OK and flen == (slen as usize) then
                 local z2, rc2 = zstd.compress(fbuf as *const u8, flen, cbuf, ccap as usize, sbuf)
                 if rc2 == 0 then
                     out_fzstd.* = out_fzstd.* + (z2 as u64)
@@ -1328,11 +1328,11 @@ region text
             local _fg: i64 = vm.free(glb_buf, glb_cap as usize)
         end
 
-        local em: *const cmex.RegiEditMesh = mesh_ptr as *const cmex.RegiEditMesh
+        local em: *const cmod.RegiEditMesh = mesh_ptr as *const cmod.RegiEditMesh
         local vcnt: u64 = em.vert_count as u64
         local tcnt: u64 = em.tri_count as u64
 
-        // Dynamic .mexb output buffer (generous upper bound based on vertex/tri counts)
+        // Dynamic .model output buffer (generous upper bound based on vertex/tri counts)
         local mcap: u64 = _align_up((vcnt * 64) + (tcnt * 32) + 262144, 4096)
         local mbuf: *u8 = vm.alloc_rw(mcap as usize)
         if mbuf == nil then
@@ -1343,7 +1343,7 @@ region text
 
         local ptr_arr: [1]u64
         ptr_arr[0] = mesh_ptr as u64
-        local erc: i64 = cmex.export_mexb((&ptr_arr[0]) as *const u8, 1, (&mbb) as *u8)
+        local erc: i64 = cmod.export_model((&ptr_arr[0]) as *const u8, 1, (&mbb) as *u8)
         if erc ~= 0 or mbb.len == 0 then
             local _fm: i64 = vm.free(mbuf, mcap as usize)
             return -21
@@ -1356,10 +1356,10 @@ region text
             local _fm1: i64 = vm.free(mbuf, mcap as usize)
             return -22
         end
-        local vrc: i32 = mex.mex_validate_mexb(mbuf as *const u8, mbb.len as usize, vscr, vscr_cap as usize)
+        local vrc: i32 = model.validate(mbuf as *const u8, mbb.len as usize, vscr, vscr_cap as usize)
         local _fv: i64 = vm.free(vscr, vscr_cap as usize)
-        if vrc ~= mex.MEX_OK then
-            _print_cstr("ERR: mex_validate_mexb room=")
+        if vrc ~= model.OK then
+            _print_cstr("ERR: validate room=")
             _print_u64(idx as u64)
             _print_cstr(" vrc=")
             _print_u64((0 - (vrc as i64)) as u64)
@@ -1372,27 +1372,27 @@ region text
             return -22
         end
 
-        local hdr: *const mex.MexHeader = mbuf as *const mex.MexHeader
+        local hdr: *const model.Header = mbuf as *const model.Header
         local mlts: u64 = hdr.meshlet_count as u64
 
-        // Measure mex_filter savings on VPOS and VATTR
-        _measure_mex_filter_sec(mbuf as *const u8, mbb.len, mex.MEX_SEC_VPOS, &ctx.flt_vpos_raw, &ctx.flt_vpos_zstd, &ctx.flt_vpos_fzstd)
-        _measure_mex_filter_sec(mbuf as *const u8, mbb.len, mex.MEX_SEC_VATTR, &ctx.flt_vattr_raw, &ctx.flt_vattr_zstd, &ctx.flt_vattr_fzstd)
+        // Measure model_filter savings on VPOS and VATTR
+        _measure_model_filter_sec(mbuf as *const u8, mbb.len, model.SEC_VPOS, &ctx.flt_vpos_raw, &ctx.flt_vpos_zstd, &ctx.flt_vpos_fzstd)
+        _measure_model_filter_sec(mbuf as *const u8, mbb.len, model.SEC_VATTR, &ctx.flt_vattr_raw, &ctx.flt_vattr_zstd, &ctx.flt_vattr_fzstd)
 
         local rrec: RoomRec
         local rslot: *u8 = _ptr_mut_add(ctx.rooms, (idx as u64) * (sizeof(RoomRec) as u64))
         local _cp0 = smem.copy((&rrec) as *u8, rslot as *const u8, sizeof(RoomRec))
         rrec.glb_bytes = glb_len
-        rrec.mexb_ptr = mbuf
-        rrec.mexb_len = mbb.len
-        rrec.mexb_cap = mcap
+        rrec.model_bin_ptr = mbuf
+        rrec.model_bin_len = mbb.len
+        rrec.model_bin_cap = mcap
         rrec.verts = vcnt
         rrec.tris = tcnt
         rrec.meshlets = mlts
         local _cp1 = smem.copy(rslot, (&rrec) as *const u8, sizeof(RoomRec))
 
         ctx.tot_glb_bytes = ctx.tot_glb_bytes + glb_len
-        ctx.tot_mexb_bytes = ctx.tot_mexb_bytes + mbb.len
+        ctx.tot_model_bin_bytes = ctx.tot_model_bin_bytes + mbb.len
         ctx.tot_verts = ctx.tot_verts + vcnt
         ctx.tot_tris = ctx.tot_tris + tcnt
         ctx.tot_meshlets = ctx.tot_meshlets + mlts
@@ -1404,8 +1404,8 @@ region text
             local i: u32 = 0
             while i < ctx.room_count do
                 local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (i as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
-                if rr.mexb_ptr ~= nil then
-                    local _fm: i64 = vm.free(rr.mexb_ptr, rr.mexb_cap as usize)
+                if rr.model_bin_ptr ~= nil then
+                    local _fm: i64 = vm.free(rr.model_bin_ptr, rr.model_bin_cap as usize)
                 end
                 i = i + 1
             end
@@ -1427,13 +1427,13 @@ region text
         if ctx.manifest_buf ~= nil then local _f2: i64 = vm.free(ctx.manifest_buf, ctx.manifest_cap as usize) end
     end
 
-    export function pack_finish(ctx: *PackCtx, out_spk_path: *const u8): i64
+    export function pack_finish(ctx: *PackCtx, out_pack_path: *const u8): i64
         // 1. Encode each unique PNG once into validated GPU TEX1
         local tot_png_uniq: u64 = 0
         local tot_rgba_uniq: u64 = 0
         local tot_bcn_uniq: u64 = 0
         local tot_tex_uniq_bytes: u64 = 0
-        local page_size: u64 = (1 as u64) << (spk.SPK_PAGE_SHIFT_DEFAULT as u64)
+        local page_size: u64 = (1 as u64) << (pack.PAGE_SHIFT_DEFAULT as u64)
 
         local ui: u32 = 0
         while ui < ctx.uniq_count do
@@ -1455,26 +1455,26 @@ region text
                 return -30
             end
 
-            local cfg: ctex.TexExportCfg
-            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+            local cfg: ctex.TextureExportCfg
+            local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TextureExportCfg))
             cfg.w = info.width
             cfg.h = info.height
             if urec.kind == KIND_FOLIAGE then
-                cfg.fmt = tex.TEX_FMT_BC3
-                cfg.color_space = tex.TEX_CS_SRGB
-                cfg.mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
+                cfg.fmt = tex.FMT_BC3
+                cfg.color_space = tex.CS_SRGB
+                cfg.mip_mode = tmip.ALPHA_COVERAGE
                 cfg.alpha_ref_u8 = 128
             elseif urec.kind == KIND_NORMAL then
                 if info.channels <= 2 then
                     local _hn: i64 = _height_to_normal_rgba(rgba, info.width, info.height)
                 end
-                cfg.fmt = tex.TEX_FMT_BC5
-                cfg.color_space = tex.TEX_CS_LINEAR
-                cfg.mip_mode = tmip.TEX_MIP_NORMAL
+                cfg.fmt = tex.FMT_BC5
+                cfg.color_space = tex.CS_LINEAR
+                cfg.mip_mode = tmip.NORMAL
             else
-                cfg.fmt = tex.TEX_FMT_BC7
-                cfg.color_space = tex.TEX_CS_SRGB
-                cfg.mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
+                cfg.fmt = tex.FMT_BC7
+                cfg.color_space = tex.CS_SRGB
+                cfg.mip_mode = tmip.SRGB_ALBEDO
             end
 
             local bcn_b: u64 = _bcn_mip_chain_bytes(info.width, info.height, cfg.fmt)
@@ -1488,11 +1488,11 @@ region text
             end
             local tbb: bb.ByteBuf
             local _bi: bool = bb.init(&tbb, tbuf, tcap as usize)
-            local erc: i64 = ctex.export_tex_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
+            local erc: i64 = ctex.export_texture_gpu(rgba as *const u8, &cfg, (&tbb) as *u8)
             local _fr1: i64 = vm.free(rgba, rcap as usize)
             if erc ~= 0 or tbb.len == 0 then
                 local _ft0: i64 = vm.free(tbuf, tcap as usize)
-                _print_cstr("ERR: export_tex_gpu failed on ")
+                _print_cstr("ERR: export_texture_gpu failed on ")
                 _print_cstr(p)
                 _print_nl()
                 _pack_cleanup(ctx)
@@ -1554,32 +1554,32 @@ region text
             ti0 = ti0 + 1
         end
 
-        // 2. Exact dynamic sizing for SpkBuilder
-        local chunk_bytes: u32 = spk.SPK_CHUNK_BYTES_DEFAULT
+        // 2. Exact dynamic sizing for pack.Builder
+        local chunk_bytes: u32 = pack.CHUNK_BYTES_DEFAULT
         local max_entries: u32 = ctx.room_count + ctx.texref_count
         local max_blobs: u32 = ctx.room_count + ctx.texref_count
         local max_chunks: u32 = 0
         local ri1: u32 = 0
         while ri1 < ctx.room_count do
             local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (ri1 as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
-            if rr.mexb_len > 0 then
+            if rr.model_bin_len > 0 then
                 local csz: u64 = chunk_bytes as u64
-                max_chunks = max_chunks + ((((rr.mexb_len - 1) / csz) + 1) as u32)
+                max_chunks = max_chunks + ((((rr.model_bin_len - 1) / csz) + 1) as u32)
             end
             ri1 = ri1 + 1
         end
         local strings_cap: u32 = (strings_bytes + 4096) as u32
 
         local work_cap64: u64 = 64
-        work_cap64 = work_cap64 + _align_up((max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64), 8)
-        work_cap64 = work_cap64 + _align_up((max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64), 8)
-        work_cap64 = work_cap64 + _align_up((max_chunks as u64) * (sizeof(spk.SpkChunkDesc) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_entries as u64) * (sizeof(pack.Entry) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_blobs as u64) * (sizeof(pack.BlobEntry) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_chunks as u64) * (sizeof(pack.ChunkDesc) as u64), 8)
         work_cap64 = work_cap64 + _align_up(strings_cap as u64, 8)
-        work_cap64 = work_cap64 + _align_up(spk.SPK_BLAKE3_CTX_BYTES as u64, 8)
-        work_cap64 = work_cap64 + (spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64) + 1024
+        work_cap64 = work_cap64 + _align_up(pack.BLAKE3_CTX_BYTES as u64, 8)
+        work_cap64 = work_cap64 + (pack.ZSTD_ENC_SCRATCH_BYTES as u64) + 1024
         local work_cap: u64 = _align_up(work_cap64, 4096)
 
-        local out_cap: u64 = _align_up((ctx.tot_mexb_bytes * 2) + tot_tex_uniq_bytes + work_cap + (page_size * 8), 4096)
+        local out_cap: u64 = _align_up((ctx.tot_model_bin_bytes * 2) + tot_tex_uniq_bytes + work_cap + (page_size * 8), 4096)
         local work_buf: *u8 = vm.alloc_rw(work_cap as usize)
         local out_buf: *u8 = vm.alloc_rw(out_cap as usize)
         if work_buf == nil or out_buf == nil then
@@ -1589,8 +1589,8 @@ region text
             return -40
         end
 
-        local scfg: spk.SpkBuildConfig
-        local _zs = smem.zero((&scfg) as *u8, sizeof(spk.SpkBuildConfig))
+        local scfg: pack.BuildConfig
+        local _zs = smem.zero((&scfg) as *u8, sizeof(pack.BuildConfig))
         scfg.out_buf = out_buf
         scfg.out_cap = out_cap as usize
         scfg.work_buf = work_buf
@@ -1599,36 +1599,36 @@ region text
         scfg.max_blobs = max_blobs
         scfg.max_chunks = max_chunks
         scfg.strings_cap = strings_cap
-        scfg.flags = spk.SPK_F_CONTENT_DEDUP | spk.SPK_F_MMAP_ALIGNED
+        scfg.flags = pack.F_CONTENT_DEDUP | pack.F_MMAP_ALIGNED
         scfg.chunk_bytes = chunk_bytes
         scfg.pack_tier = 1
-        scfg.page_shift = spk.SPK_PAGE_SHIFT_DEFAULT
-        scfg.default_codec = spk.SPK_COMP_ZSTD
+        scfg.page_shift = pack.PAGE_SHIFT_DEFAULT
+        scfg.default_codec = pack.COMP_ZSTD
 
-        local builder: spk.SpkBuilder
-        local irc: i32 = spk.spk_build_init(&builder, &scfg)
-        if irc ~= spk.SPK_OK then
+        local builder: pack.Builder
+        local irc: i32 = pack.build_init(&builder, &scfg)
+        if irc ~= pack.OK then
             local _fw: i64 = vm.free(work_buf, work_cap as usize)
             local _fo: i64 = vm.free(out_buf, out_cap as usize)
             _pack_cleanup(ctx)
             return -41
         end
 
-        // Add all 8 rooms (SPK_COMP_ZSTD)
+        // Add all 8 rooms (pack.COMP_ZSTD)
         local ri2: u32 = 0
         while ri2 < ctx.room_count do
             local rr: *const RoomRec = _ptr_const_add(ctx.rooms as *const u8, (ri2 as u64) * (sizeof(RoomRec) as u64)) as *const RoomRec
-            local req: spk.SpkBuildAddReq
-            local _zr = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
+            local req: pack.BuildAddReq
+            local _zr = smem.zero((&req) as *u8, sizeof(pack.BuildAddReq))
             req.path = _ptr_const_add(ctx.manifest_buf as *const u8, rr.logical_off)
             req.path_len = rr.logical_len as usize
-            req.payload = rr.mexb_ptr as *const u8
-            req.payload_len = rr.mexb_len as usize
+            req.payload = rr.model_bin_ptr as *const u8
+            req.payload_len = rr.model_bin_len as usize
             req.asset_magic_kind = 1
-            req.codec = spk.SPK_COMP_ZSTD
+            req.codec = pack.COMP_ZSTD
             req.align_page = 0
-            local arc: i32 = spk.spk_build_add(&builder, &req)
-            if arc ~= spk.SPK_OK then
+            local arc: i32 = pack.build_add(&builder, &req)
+            if arc ~= pack.OK then
                 local _fw: i64 = vm.free(work_buf, work_cap as usize)
                 local _fo: i64 = vm.free(out_buf, out_cap as usize)
                 _pack_cleanup(ctx)
@@ -1637,22 +1637,22 @@ region text
             ri2 = ri2 + 1
         end
 
-        // Add ALL 393 room-scoped texture references (SPK_COMP_NONE, align_page=1) -> SPK1 deduplicates by BLAKE3-256!
+        // Add ALL 393 room-scoped texture references (pack.COMP_NONE, align_page=1) -> SPK1 deduplicates by BLAKE3-256!
         local ti2: u32 = 0
         while ti2 < ctx.texref_count do
             local tr: *const TexRefRec = _ptr_const_add(ctx.texrefs as *const u8, (ti2 as u64) * (sizeof(TexRefRec) as u64)) as *const TexRefRec
             local ur: *const UniqTexRec = _ptr_const_add(ctx.uniqs as *const u8, (tr.uniq_idx as u64) * (sizeof(UniqTexRec) as u64)) as *const UniqTexRec
-            local req: spk.SpkBuildAddReq
-            local _zr = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
+            local req: pack.BuildAddReq
+            local _zr = smem.zero((&req) as *u8, sizeof(pack.BuildAddReq))
             req.path = _ptr_const_add(ctx.manifest_buf as *const u8, tr.logical_off)
             req.path_len = tr.logical_len as usize
             req.payload = ur.tex_ptr as *const u8
             req.payload_len = ur.tex_len as usize
             req.asset_magic_kind = 2
-            req.codec = spk.SPK_COMP_NONE
+            req.codec = pack.COMP_NONE
             req.align_page = 1
-            local arc: i32 = spk.spk_build_add(&builder, &req)
-            if arc ~= spk.SPK_OK then
+            local arc: i32 = pack.build_add(&builder, &req)
+            if arc ~= pack.OK then
                 local _fw: i64 = vm.free(work_buf, work_cap as usize)
                 local _fo: i64 = vm.free(out_buf, out_cap as usize)
                 _pack_cleanup(ctx)
@@ -1661,9 +1661,9 @@ region text
             ti2 = ti2 + 1
         end
 
-        local spk_bytes: usize = 0
-        local frc: i32 = spk.spk_build_finish(&builder, &spk_bytes)
-        if frc ~= spk.SPK_OK then
+        local pack_bytes: usize = 0
+        local frc: i32 = pack.build_finish(&builder, &pack_bytes)
+        if frc ~= pack.OK then
             local _fw: i64 = vm.free(work_buf, work_cap as usize)
             local _fo: i64 = vm.free(out_buf, out_cap as usize)
             _pack_cleanup(ctx)
@@ -1671,9 +1671,9 @@ region text
         end
 
         // Validate final SPK1 archive
-        local arch: spk.SpkArchive
-        local vrc: i32 = spk.spk_validate(out_buf as *const u8, spk_bytes, &arch, work_buf, work_cap as usize)
-        if vrc ~= spk.SPK_OK then
+        local arch: pack.Reader
+        local vrc: i32 = pack.validate(out_buf as *const u8, pack_bytes, &arch, work_buf, work_cap as usize)
+        if vrc ~= pack.OK then
             local _fw: i64 = vm.free(work_buf, work_cap as usize)
             local _fo: i64 = vm.free(out_buf, out_cap as usize)
             _pack_cleanup(ctx)
@@ -1681,22 +1681,22 @@ region text
         end
 
         // Inspect physical SPK1 blobs to get exact ZSTD-stored MEX1 bytes & deduped TEX1 bytes
-        local spk_mexb_stored: u64 = 0
-        local spk_tex_stored: u64 = 0
+        local pack_model_bin_stored: u64 = 0
+        local pack_tex_stored: u64 = 0
         local bi: u32 = 0
         while bi < arch.meta.blob_count do
-            local be: spk.SpkBlobEntry
-            local _gb: i32 = spk.spk_get_blob(&arch, bi, &be)
-            if be.codec == spk.SPK_COMP_ZSTD then
-                spk_mexb_stored = spk_mexb_stored + be.stored_bytes
+            local be: pack.BlobEntry
+            local _gb: i32 = pack.get_blob(&arch, bi, &be)
+            if be.codec == pack.COMP_ZSTD then
+                pack_model_bin_stored = pack_model_bin_stored + be.stored_bytes
             else
-                spk_tex_stored = spk_tex_stored + be.stored_bytes
+                pack_tex_stored = pack_tex_stored + be.stored_bytes
             end
             bi = bi + 1
         end
 
-        // Write validated .spk to disk
-        local wrc: i64 = lfs.write_file_all(out_spk_path, out_buf as *const u8, spk_bytes)
+        // Write validated .pack to disk
+        local wrc: i64 = lfs.write_file_all(out_pack_path, out_buf as *const u8, pack_bytes)
         local _fw: i64 = vm.free(work_buf, work_cap as usize)
         local _fo: i64 = vm.free(out_buf, out_cap as usize)
         if wrc < 0 then
@@ -1707,8 +1707,8 @@ region text
         local pack_ms: u64 = (time.clock_monotonic_ns() - ctx.t_start_ns) / 1000000
         local tex_unique_blobs: u64 = (arch.meta.blob_count as u64) - (ctx.room_count as u64)
         local tex_dedup_saved: u64 = 0
-        if tot_tex_naive_bytes > spk_tex_stored then
-            tex_dedup_saved = tot_tex_naive_bytes - spk_tex_stored
+        if tot_tex_naive_bytes > pack_tex_stored then
+            tex_dedup_saved = tot_tex_naive_bytes - pack_tex_stored
         end
         local tex_dedup_ratio100: u64 = 100
         if tex_unique_blobs > 0 then
@@ -1729,21 +1729,21 @@ region text
         _print_kv_u64("total_triangles=", ctx.tot_tris)
         _print_kv_u64("total_meshlets=", ctx.tot_meshlets)
         _print_kv_u64("raw_glb_bytes=", ctx.tot_glb_bytes)
-        _print_kv_u64("raw_mexb_bytes=", ctx.tot_mexb_bytes)
-        _print_kv_u64("spk_mexb_zstd_bytes=", spk_mexb_stored)
-        _print_kv_u64("mex_filter_vpos_raw_bytes=", ctx.flt_vpos_raw)
-        _print_kv_u64("mex_filter_vpos_zstd_bytes=", ctx.flt_vpos_zstd)
-        _print_kv_u64("mex_filter_vpos_filtered_zstd_bytes=", ctx.flt_vpos_fzstd)
-        _print_kv_u64("mex_filter_vattr_raw_bytes=", ctx.flt_vattr_raw)
-        _print_kv_u64("mex_filter_vattr_zstd_bytes=", ctx.flt_vattr_zstd)
-        _print_kv_u64("mex_filter_vattr_filtered_zstd_bytes=", ctx.flt_vattr_fzstd)
-        _print_kv_u64("spk_total_dir_entries=", arch.hdr.dir_count as u64)
-        _print_kv_u64("spk_total_physical_blobs=", arch.meta.blob_count as u64)
+        _print_kv_u64("raw_model_bin_bytes=", ctx.tot_model_bin_bytes)
+        _print_kv_u64("pack_model_bin_zstd_bytes=", pack_model_bin_stored)
+        _print_kv_u64("model_filter_vpos_raw_bytes=", ctx.flt_vpos_raw)
+        _print_kv_u64("model_filter_vpos_zstd_bytes=", ctx.flt_vpos_zstd)
+        _print_kv_u64("model_filter_vpos_filtered_zstd_bytes=", ctx.flt_vpos_fzstd)
+        _print_kv_u64("model_filter_vattr_raw_bytes=", ctx.flt_vattr_raw)
+        _print_kv_u64("model_filter_vattr_zstd_bytes=", ctx.flt_vattr_zstd)
+        _print_kv_u64("model_filter_vattr_filtered_zstd_bytes=", ctx.flt_vattr_fzstd)
+        _print_kv_u64("pack_total_dir_entries=", arch.hdr.dir_count as u64)
+        _print_kv_u64("pack_total_physical_blobs=", arch.meta.blob_count as u64)
         _print_kv_u64("tex_dir_entries=", ctx.texref_count as u64)
-        _print_kv_u64("tex_unique_spk_blobs=", tex_unique_blobs)
+        _print_kv_u64("tex_unique_pack_blobs=", tex_unique_blobs)
         _print_kv_fixed2("tex_dedup_factor_x=", tex_dedup_ratio100)
         _print_kv_u64("tex_naive_393_tex1_bytes=", tot_tex_naive_bytes)
-        _print_kv_u64("tex_spk_dedup_stored_bytes=", spk_tex_stored)
+        _print_kv_u64("tex_pack_dedup_stored_bytes=", pack_tex_stored)
         _print_kv_u64("tex_dedup_saved_bytes=", tex_dedup_saved)
         _print_kv_u64("raw_png_unique_199_bytes=", tot_png_uniq)
         _print_kv_u64("raw_png_naive_393_bytes=", tot_png_naive)
@@ -1754,8 +1754,8 @@ region text
         _print_kv_fixed2("vram_reduction_vs_naive_393_x=", vram_red_naive100)
         _print_kv_u64("disk_naive_glb_plus_png_393_bytes=", ctx.tot_glb_bytes + tot_png_naive)
         _print_kv_u64("disk_dedup_glb_plus_png_199_bytes=", ctx.tot_glb_bytes + tot_png_uniq)
-        _print_kv_u64("disk_isle_of_refuge_spk_bytes=", spk_bytes as u64)
-        _print_kv_u64("spk_validate_ok=", 1)
+        _print_kv_u64("disk_isle_of_refuge_pack_bytes=", pack_bytes as u64)
+        _print_kv_u64("pack_validate_ok=", 1)
         _print_kv_u64("pack_time_ms=", pack_ms)
 
         _pack_cleanup(ctx)
@@ -1871,7 +1871,7 @@ region text
                 _ptr_const_add(ctx.mip_buf as *const u8, prev_off),
                 cw, ch,
                 _ptr_mut_add(ctx.mip_buf, cur_off),
-                tmip.TEX_MIP_SRGB_ALBEDO,
+                tmip.SRGB_ALBEDO,
                 0
             )
             prev_off = cur_off
@@ -1935,7 +1935,7 @@ region text
     end
 
     export function glb_room_after_import(ctx: *GlbBenchCtx, idx: u32, mesh_ptr: *const u8, glb_buf: *u8, glb_len: u64, glb_cap: u64): i64
-        local em: *const cmex.RegiEditMesh = mesh_ptr as *const cmex.RegiEditMesh
+        local em: *const cmod.RegiEditMesh = mesh_ptr as *const cmod.RegiEditMesh
         local vcnt: u64 = em.vert_count as u64
         local tcnt: u64 = em.tri_count as u64
 
@@ -2046,11 +2046,11 @@ region text
     end
 
     // ========================================================================
-    // SUBCOMMAND 3: bench-spk <isle_of_refuge.spk>
+    // SUBCOMMAND 3: bench-pack <isle_of_refuge.pack>
     // ========================================================================
 
     function _fmt_hut01_tex_path(dst: *u8, idx: u32): usize
-        // "rooms/hut01/tex_<idx>.tex"
+        // "rooms/hut01/tex_<idx>.texture"
         dst[0]  = 114 // 'r'
         dst[1]  = 111 // 'o'
         dst[2]  = 111 // 'o'
@@ -2086,33 +2086,30 @@ region text
             dst[pos] = digits[dlen]
             pos = pos + 1
         end
-        dst[pos]     = 46  // '.'
-        dst[pos + 1] = 116 // 't'
-        dst[pos + 2] = 101 // 'e'
-        dst[pos + 3] = 120 // 'x'
-        return pos + 4
+        local _suffix = smem.copy(_ptr_mut_add(dst, pos as u64), ".texture", 8)
+        return pos + 8
     end
 
     // Extract & stage a MEX1 room from SPK1, returning elapsed_ns and updating GPU geometry counters
-    function _spk_extract_stage_room(
-        arch: *const spk.SpkArchive,
+    function _pack_extract_stage_room(
+        arch: *const pack.Reader,
         dir_idx: u32,
-        st: *SpkStreamState
+        st: *PackStreamState
     ): u64
         local t0: u64 = time.clock_monotonic_ns()
-        local de: spk.SpkDirEntry
-        local be: spk.SpkBlobEntry
-        local _gd: i32 = spk.spk_get_dir(arch, dir_idx, &de)
-        local _gb: i32 = spk.spk_get_blob(arch, de.blob_index, &be)
+        local de: pack.Entry
+        local be: pack.BlobEntry
+        local _gd: i32 = pack.get_dir(arch, dir_idx, &de)
+        local _gb: i32 = pack.get_blob(arch, de.blob_index, &be)
         local lbytes: u64 = be.logical_bytes
 
-        if lbytes > st.mex_cap then
-            if st.mex_buf ~= nil then
-                local _fm: i64 = vm.free(st.mex_buf, st.mex_cap as usize)
+        if lbytes > st.model_cap then
+            if st.model_buf ~= nil then
+                local _fm: i64 = vm.free(st.model_buf, st.model_cap as usize)
             end
             local ncap: u64 = _align_up(lbytes, 4096)
-            st.mex_buf = vm.alloc_rw(ncap as usize)
-            st.mex_cap = ncap
+            st.model_buf = vm.alloc_rw(ncap as usize)
+            st.model_cap = ncap
         end
         if lbytes > st.stg_cap then
             if st.stg_buf ~= nil then
@@ -2123,61 +2120,61 @@ region text
             st.stg_cap = ncap
         end
 
-        local rr: spk.SpkReadRange
+        local rr: pack.ReadRange
         rr.dir_idx = dir_idx
         rr._pad0 = 0
         rr.off = 0
-        rr.dst = st.mex_buf
+        rr.dst = st.model_buf
         rr.len = lbytes as usize
         rr.scratch = st.zstd_scr
         rr.scratch_cap = st.zstd_scr_cap as usize
-        local rrc: i32 = spk.spk_read_range(arch, &rr)
-        if rrc ~= spk.SPK_OK then
+        local rrc: i32 = pack.read_range(arch, &rr)
+        if rrc ~= pack.OK then
             return 0
         end
 
-        local mbuf: *const u8 = st.mex_buf as *const u8
-        local hdr: *const mex.MexHeader = mbuf as *const mex.MexHeader
+        local mbuf: *const u8 = st.model_buf as *const u8
+        local hdr: *const model.Header = mbuf as *const model.Header
         st.last_verts = hdr.vertex_count as u64
         st.last_meshlets = hdr.meshlet_count as u64
 
         // Zero-copy section pointers: VCHUNKS, VPOS, VATTR (16 B/vert), MVERTS, MTRIS, MDESC, MCONES
-        local sec: mex.MexSectionDesc
+        local sec: model.SectionDesc
         local stg: *u8 = st.stg_buf
         local stg_off: u64 = 0
         local tu0: u64 = time.clock_monotonic_ns()
 
-        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_VPOS, &sec) == mex.MEX_OK then
+        if model.find_section(mbuf, lbytes as usize, model.SEC_VPOS, &sec) == model.OK then
             local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
             stg_off = stg_off + sec.byte_len
             st.gpu_vpos_vattr = st.gpu_vpos_vattr + sec.byte_len
         end
-        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_VATTR, &sec) == mex.MEX_OK then
+        if model.find_section(mbuf, lbytes as usize, model.SEC_VATTR, &sec) == model.OK then
             local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
             stg_off = stg_off + sec.byte_len
             st.gpu_vpos_vattr = st.gpu_vpos_vattr + sec.byte_len
         end
-        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_VCHUNKS, &sec) == mex.MEX_OK then
+        if model.find_section(mbuf, lbytes as usize, model.SEC_VCHUNKS, &sec) == model.OK then
             local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
             stg_off = stg_off + sec.byte_len
             st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
         end
-        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_MVERTS, &sec) == mex.MEX_OK then
+        if model.find_section(mbuf, lbytes as usize, model.SEC_MVERTS, &sec) == model.OK then
             local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
             stg_off = stg_off + sec.byte_len
             st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
         end
-        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_MTRIS, &sec) == mex.MEX_OK then
+        if model.find_section(mbuf, lbytes as usize, model.SEC_MTRIS, &sec) == model.OK then
             local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
             stg_off = stg_off + sec.byte_len
             st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
         end
-        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_MDESC, &sec) == mex.MEX_OK then
+        if model.find_section(mbuf, lbytes as usize, model.SEC_MDESC, &sec) == model.OK then
             local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
             stg_off = stg_off + sec.byte_len
             st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
         end
-        if mex.mex_find_section(mbuf, lbytes as usize, mex.MEX_SEC_MCONES, &sec) == mex.MEX_OK then
+        if model.find_section(mbuf, lbytes as usize, model.SEC_MCONES, &sec) == model.OK then
             local _cp = smem.copy(_ptr_mut_add(stg, stg_off), _ptr_const_add(mbuf, sec.byte_off), sec.byte_len as usize)
             stg_off = stg_off + sec.byte_len
             st.gpu_meshlet = st.gpu_meshlet + sec.byte_len
@@ -2188,42 +2185,42 @@ region text
         return time.clock_monotonic_ns() - t0
     end
 
-    export function cmd_bench_spk(spk_path: *const u8): i64
+    export function cmd_bench_pack(pack_path: *const u8): i64
         local t_start: u64 = time.clock_monotonic_ns()
 
-        // 1. Zero-copy mmap of isle_of_refuge.spk (PROT_READ, MAP_PRIVATE)
-        local fsz: i64 = lfs.file_size(spk_path)
+        // 1. Zero-copy mmap of isle_of_refuge.pack (PROT_READ, MAP_PRIVATE)
+        local fsz: i64 = lfs.file_size(pack_path)
         if fsz <= 0 then
-            _print_cstr("ERR: cannot stat spk file\n")
+            _print_cstr("ERR: cannot stat pack file\n")
             return -1
         end
-        local map_addr, map_len = lfs.mmap_file_ro(spk_path, (fsz as usize) + 4096)
+        local map_addr, map_len = lfs.mmap_file_ro(pack_path, (fsz as usize) + 4096)
         if map_addr <= 0 or map_len == 0 then
             _print_cstr("ERR: mmap_file_ro failed\n")
             return -2
         end
-        local spk_data: *const u8 = map_addr as *const u8
+        local pack_data: *const u8 = map_addr as *const u8
 
-        local scr_cap: u64 = _align_up((spk.SPK_ZSTD_DEC_SCRATCH_BYTES as u64) + 65536, 4096)
+        local scr_cap: u64 = _align_up((pack.ZSTD_DEC_SCRATCH_BYTES as u64) + 65536, 4096)
         local scr_buf: *u8 = vm.alloc_rw(scr_cap as usize)
         if scr_buf == nil then
             local _um: i64 = lfs.unmap_file_ro(map_addr as u64, map_len as usize)
             return -3
         end
 
-        local arch: spk.SpkArchive
-        local vrc: i32 = spk.spk_validate(spk_data, map_len as usize, &arch, scr_buf, scr_cap as usize)
-        if vrc ~= spk.SPK_OK then
+        local arch: pack.Reader
+        local vrc: i32 = pack.validate(pack_data, map_len as usize, &arch, scr_buf, scr_cap as usize)
+        if vrc ~= pack.OK then
             local _fs: i64 = vm.free(scr_buf, scr_cap as usize)
             local _um: i64 = lfs.unmap_file_ro(map_addr as u64, map_len as usize)
-            _print_cstr("ERR: spk_validate failed\n")
+            _print_cstr("ERR: pack_validate failed\n")
             return -4
         end
         local mount_ns: u64 = time.clock_monotonic_ns() - t_start
 
         // Reusable streaming buffers
-        local st: SpkStreamState
-        local _zst = smem.zero((&st) as *u8, sizeof(SpkStreamState))
+        local st: PackStreamState
+        local _zst = smem.zero((&st) as *u8, sizeof(PackStreamState))
         st.zstd_scr = scr_buf
         st.zstd_scr_cap = scr_cap
         st.stg_buf = vm.alloc_rw(2097152) // 2 MiB initial GPU staging buffer (grows dynamically if needed)
@@ -2238,18 +2235,18 @@ region text
         // 2. FIRST-VISIBLE GEOMETRY + PAGE-0 TAIL-MIP STREAMING (hut01)
         local t_fv0: u64 = time.clock_monotonic_ns()
         local hut_dir_idx: u32 = 0
-        local hut_find_rc: i32 = spk.spk_find(&arch, "rooms/hut01.mexb", 16, &hut_dir_idx)
-        if hut_find_rc ~= spk.SPK_OK then
-            _print_cstr("ERR: rooms/hut01.mexb not found\n")
+        local hut_find_rc: i32 = pack.find(&arch, "rooms/hut01.model", 17, &hut_dir_idx)
+        if hut_find_rc ~= pack.OK then
+            _print_cstr("ERR: rooms/hut01.model not found\n")
             return -5
         end
-        local hut_room_ns: u64 = _spk_extract_stage_room(&arch, hut_dir_idx, &st)
+        local hut_room_ns: u64 = _pack_extract_stage_room(&arch, hut_dir_idx, &st)
         local r0_verts: u64 = st.last_verts
         local r0_mlts: u64 = st.last_meshlets
         tot_verts = tot_verts + r0_verts
         tot_meshlets = tot_meshlets + r0_mlts
 
-        // Stream Page-0 tail mips (<= 16x16) ONLY for all hut01 textures via zero-copy spk_slice_raw!
+        // Stream Page-0 tail mips (<= 16x16) ONLY for all hut01 textures via zero-copy pack_slice_raw!
         local hut_tex_cnt: u64 = 0
         local hut_tail_mips: u64 = 0
         local hut_tail_bytes: u64 = 0
@@ -2258,20 +2255,20 @@ region text
         while true do
             local plen: usize = _fmt_hut01_tex_path(&pbuf[0], ti)
             local tdir: u32 = 0
-            if spk.spk_find(&arch, (&pbuf[0]) as *const u8, plen, &tdir) ~= spk.SPK_OK then
+            if pack.find(&arch, (&pbuf[0]) as *const u8, plen, &tdir) ~= pack.OK then
                 break
             end
             local raw_p: *const u8 = nil
             local raw_len: usize = 0
-            if spk.spk_slice_raw(&arch, tdir, &raw_p, &raw_len) == spk.SPK_OK then
-                local thdr: tex.TexHeader
+            if pack.slice_raw(&arch, tdir, &raw_p, &raw_len) == pack.OK then
+                local thdr: tex.Header
                 if tex.open_header(raw_p, raw_len, &thdr) == tex.OK then
                     local m: u8 = 0
                     while m < thdr.mip_count do
-                        local ml: tex.TexMipLayout
+                        local ml: tex.MipLayout
                         if tex.mip_layout_hdr(&thdr, m, &ml) == tex.OK then
                             if ml.width <= 16 and ml.height <= 16 then
-                                local mdesc: tex.TexMipDesc
+                                local mdesc: tex.MipDesc
                                 if tex.get_mip_desc(raw_p, raw_len, &thdr, m, &mdesc) == tex.OK then
                                     local ub: u64 = mdesc.uncompressed_bytes as u64
                                     local drc: i64 = tex.decode_mip(raw_p, raw_len, &mdesc, dec_buf, dec_cap as usize, scr_buf)
@@ -2309,8 +2306,8 @@ region text
         local r_logged: u32 = 0
 
         // Record hut01 first
-        local hut_de: spk.SpkDirEntry
-        local _ghd: i32 = spk.spk_get_dir(&arch, hut_dir_idx, &hut_de)
+        local hut_de: pack.Entry
+        local _ghd: i32 = pack.get_dir(&arch, hut_dir_idx, &hut_de)
         room_names_off[0] = arch.meta.strings_off + (hut_de.path_str_off as u64)
         room_names_len[0] = hut_de.path_str_len as u64
         room_ns[0] = hut_room_ns
@@ -2321,11 +2318,11 @@ region text
         // Iterate all directory entries in SPK1
         local di: u32 = 0
         while di < arch.hdr.dir_count do
-            local de: spk.SpkDirEntry
-            local _gd: i32 = spk.spk_get_dir(&arch, di, &de)
+            local de: pack.Entry
+            local _gd: i32 = pack.get_dir(&arch, di, &de)
             if de.asset_magic_kind == 1 then
                 if di ~= hut_dir_idx then
-                    local rns: u64 = _spk_extract_stage_room(&arch, di, &st)
+                    local rns: u64 = _pack_extract_stage_room(&arch, di, &st)
                     local rv: u64 = st.last_verts
                     local rm: u64 = st.last_meshlets
                     tot_verts = tot_verts + rv
@@ -2346,12 +2343,12 @@ region text
                     _ptr_mut_add(blob_seen, bidx as u64).* = 1
                     local raw_p: *const u8 = nil
                     local raw_len: usize = 0
-                    if spk.spk_slice_raw(&arch, di, &raw_p, &raw_len) == spk.SPK_OK then
-                        local thdr: tex.TexHeader
+                    if pack.slice_raw(&arch, di, &raw_p, &raw_len) == pack.OK then
+                        local thdr: tex.Header
                         if tex.open_header(raw_p, raw_len, &thdr) == tex.OK then
                             local m: u8 = 0
                             while m < thdr.mip_count do
-                                local mdesc: tex.TexMipDesc
+                                local mdesc: tex.MipDesc
                                 if tex.get_mip_desc(raw_p, raw_len, &thdr, m, &mdesc) == tex.OK then
                                     local ub: u64 = mdesc.uncompressed_bytes as u64
                                     if ub > dec_cap then
@@ -2410,7 +2407,7 @@ region text
         local ri: u32 = 0
         while ri < r_logged do
             _print_cstr("room_breakdown ")
-            _print_slice(_ptr_const_add(spk_data, room_names_off[ri]), room_names_len[ri])
+            _print_slice(_ptr_const_add(pack_data, room_names_off[ri]), room_names_len[ri])
             _print_cstr(" us=")
             _print_u64(room_ns[ri] / 1000)
             _print_cstr(" verts=")
@@ -2423,7 +2420,7 @@ region text
 
         // Free all memory & unmap SPK
         if blob_seen ~= nil then local _fb: i64 = vm.free(blob_seen, blob_seen_cap as usize) end
-        if st.mex_buf ~= nil then local _fm: i64 = vm.free(st.mex_buf, st.mex_cap as usize) end
+        if st.model_buf ~= nil then local _fm: i64 = vm.free(st.model_buf, st.model_cap as usize) end
         if st.stg_buf ~= nil then local _fs: i64 = vm.free(st.stg_buf, st.stg_cap as usize) end
         if dec_buf ~= nil then local _fd: i64 = vm.free(dec_buf, dec_cap as usize) end
         local _fscr: i64 = vm.free(scr_buf, scr_cap as usize)

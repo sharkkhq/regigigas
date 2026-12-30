@@ -1,4 +1,4 @@
-// tests/test_mex_tex_spk.asm — Dual-Arch Verification of Native MEX1 (.mexb/.mex), TEX1 (.tex), & SPK1 (.spk) Codecs
+// tests/test_model_texture_pack.asm — Dual-Arch Verification of Native MEX1 (.model/.model.txt), TEX1 (.texture), & SPK1 (.pack) Codecs
 
 org 0x400000
 
@@ -17,16 +17,16 @@ import "std/compress/zstd.hydro" as zstd
 import "std/compress/corphish.hydro" as corphish
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/scene/mex.hydro" as mex_core
-import "std/scene/mex_mat.hydro" as mex_mat
-import "std/scene/mex_text.hydro" as mex_text
-import "std/image/tex.hydro" as tex_core
-import "std/image/tex_mip.hydro" as tex_mip
-import "std/image/tex_codec.hydro" as tex_codec
-import "std/storage/spk.hydro" as spk_core
-import "l6_io/codec_mex.hydro" as cmex
-import "l6_io/codec_tex.hydro" as ctex
-import "l6_io/codec_spk.hydro" as cspk
+import "std/scene/model.hydro" as model_core
+import "std/scene/model_mat.hydro" as model_mat
+import "std/scene/model_text.hydro" as model_text
+import "std/image/texture.hydro" as tex_core
+import "std/image/texture_mip.hydro" as tex_mip
+import "std/image/texture_codec.hydro" as tex_codec
+import "std/storage/pack.hydro" as pack_core
+import "l6_io/codec_model.hydro" as cmod
+import "l6_io/codec_texture.hydro" as ctex
+import "l6_io/codec_pack.hydro" as cpack
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 
@@ -49,7 +49,7 @@ contract _test_multi_mat_tri_tags
 	stack_net 0
 end
 
-contract _test_mex_vextra
+contract _test_model_vextra
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -84,25 +84,25 @@ _verify_gpu_tex:
 			exp_b = a3
 			mem64[stack + frame.is_bc5] = a4
 
-			// Build TexExportCfg (17x11 NPOT)
+			// Build TextureExportCfg (17x11 NPOT)
 			addr_stack @a0, frame.cfg
-			a1 = ctex.TexExportCfg.SIZE
+			a1 = ctex.TextureExportCfg.SIZE
 			invoke mem.zero
 			t0 = 17
-			mem32[stack + frame.cfg + ctex.TexExportCfg.w] = t0:32
+			mem32[stack + frame.cfg + ctex.TextureExportCfg.w] = t0:32
 			t0 = 11
-			mem32[stack + frame.cfg + ctex.TexExportCfg.h] = t0:32
-			mem16[stack + frame.cfg + ctex.TexExportCfg.fmt] = fmt_v
-			t0 = tex_core.TEX_CS_SRGB
-			mem8[stack + frame.cfg + ctex.TexExportCfg.color_space] = t0
+			mem32[stack + frame.cfg + ctex.TextureExportCfg.h] = t0:32
+			mem16[stack + frame.cfg + ctex.TextureExportCfg.fmt] = fmt_v
+			t0 = tex_core.CS_SRGB
+			mem8[stack + frame.cfg + ctex.TextureExportCfg.color_space] = t0
 			t0 = mem64[stack + frame.mip_m]
-			mem8[stack + frame.cfg + ctex.TexExportCfg.mip_mode] = t0
-			if t0 == tex_mip.TEX_MIP_ALPHA_COVERAGE then
+			mem8[stack + frame.cfg + ctex.TextureExportCfg.mip_mode] = t0
+			if t0 == tex_mip.ALPHA_COVERAGE then
 				t0 = 128
-				mem8[stack + frame.cfg + ctex.TexExportCfg.alpha_ref_u8] = t0
+				mem8[stack + frame.cfg + ctex.TextureExportCfg.alpha_ref_u8] = t0
 			end
 
-			// Export GPU .tex
+			// Export GPU .texture
 			addr @a0, g_bb
 			addr @a1, g_tex_buf
 			movi @a2, 65536
@@ -110,7 +110,7 @@ _verify_gpu_tex:
 			a0 = srcp
 			addr_stack @a1, frame.cfg
 			addr @a2, g_bb
-			invoke ctex.export_tex_gpu
+			invoke ctex.export_texture_gpu
 			if r0 ~= 0 then
 				r0 = 60
 			else
@@ -136,18 +136,18 @@ _verify_gpu_tex:
 						if r0 ~= tex_core.OK then
 							r0 = 63
 						else
-							t0 = mem16[stack + frame.hdr + tex_core.TexHeader.pixel_format]
+							t0 = mem16[stack + frame.hdr + tex_core.Header.pixel_format]
 							if t0 ~= fmt_v then
 								r0 = 64
 							else
 								t1 = mem64[stack + frame.is_bc5]
 								if t1 == 1 then
-									t0 = mem8[stack + frame.hdr + tex_core.TexHeader.color_space]
-									if t0 ~= tex_core.TEX_CS_LINEAR then
+									t0 = mem8[stack + frame.hdr + tex_core.Header.color_space]
+									if t0 ~= tex_core.CS_LINEAR then
 										r0 = 65
 									else
-										t0 = mem32[stack + frame.hdr + tex_core.TexHeader.flags]
-										t0 &= tex_core.TEX_F_NORMAL_DERIVE_Z
+										t0 = mem32[stack + frame.hdr + tex_core.Header.flags]
+										t0 &= tex_core.F_NORMAL_DERIVE_Z
 										if t0 == 0 then
 											r0 = 66
 										else
@@ -155,8 +155,8 @@ _verify_gpu_tex:
 										end
 									end
 								elseif t1 == 2 then
-									t0 = mem8[stack + frame.hdr + tex_core.TexHeader.color_space]
-									if t0 ~= tex_core.TEX_CS_LINEAR then
+									t0 = mem8[stack + frame.hdr + tex_core.Header.color_space]
+									if t0 ~= tex_core.CS_LINEAR then
 										r0 = 65
 									else
 										r0 = 0
@@ -181,7 +181,7 @@ _verify_gpu_tex:
 				if r0 ~= tex_core.OK then
 					r0 = 67
 				else
-					t0 = mem32[stack + frame.desc + tex_core.TexMipDesc.uncompressed_bytes]
+					t0 = mem32[stack + frame.desc + tex_core.MipDesc.uncompressed_bytes]
 					if t0 ~= exp_b then
 						r0 = 68
 					else
@@ -190,7 +190,7 @@ _verify_gpu_tex:
 				end
 			end
 
-			// Decode back to RGBA8 via ctex.import_tex_rgba8 & check fidelity
+			// Decode back to RGBA8 via ctex.import_texture_rgba8 & check fidelity
 			if r0 == 0 then
 				addr @a0, g_tex_dst
 				movi @a1, 4096
@@ -201,7 +201,7 @@ _verify_gpu_tex:
 				movi @a3, 4096
 				addr_stack @a4, frame.out_w
 				addr_stack @a5, frame.out_h
-				invoke ctex.import_tex_rgba8
+				invoke ctex.import_texture_rgba8
 				if r0 ~= 0 then
 					r0 = 69
 				else
@@ -312,7 +312,7 @@ _verify_gpu_tex:
 	end
 
 // _test_multi_mat_tri_tags(arg0=*EditMesh, arg1=*mesh_arr, arg2=*ByteBuf) -> ret0=0 ok | !=0 err
-// Verifies Issue #3: EditMesh.tri_tags multi-material bucketing -> MEX_SEC_MATS + MDESC + import_mexb round-trip.
+// Verifies Issue #3: EditMesh.tri_tags multi-material bucketing -> model_core.SEC_MATS + MDESC + import_model_binary round-trip.
 align 4
 _test_multi_mat_tri_tags:
 	do
@@ -320,7 +320,7 @@ _test_multi_mat_tri_tags:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sec: u8[48], mexb_len: u64, c0: u64, c1: u64, c2: u64, rc: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sec: u8[48], model_bin_len: u64, c0: u64, c1: u64, c2: u64, rc: u64), align 16
 			let ma @ abi.s0, arr @ abi.s1, bbp @ abi.s2, ptr @ abi.s3, idx @ abi.s4
 			ma = a0
 			arr = a1
@@ -354,24 +354,24 @@ _test_multi_mat_tri_tags:
 				end
 			end
 
-			// Export .mexb
+			// Export .model
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				a0 = bbp
-				addr @a1, g_mexb_buf
+				addr @a1, g_model_bin_buf
 				movi @a2, 65536
 				invoke bb.init
 				a0 = arr
 				a1 = 1
 				a2 = bbp
-				invoke cmex.export_mexb
+				invoke cmod.export_model
 				if r0 ~= 0 then
 					t0 = 200
 					mem64[stack + frame.rc] = t0
 				else
 					a0 = bbp
 					invoke bb.len
-					mem64[stack + frame.mexb_len] = r0
+					mem64[stack + frame.model_bin_len] = r0
 					if r0 == 0 then
 						t0 = 201
 						mem64[stack + frame.rc] = t0
@@ -379,38 +379,38 @@ _test_multi_mat_tri_tags:
 				end
 			end
 
-			// Validate .mexb
+			// Validate .model
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @a0, g_mexb_buf
-				a1 = mem64[stack + frame.mexb_len]
+				addr @a0, g_model_bin_buf
+				a1 = mem64[stack + frame.model_bin_len]
 				addr @a2, g_scratch
 				movi @a3, 262144
-				invoke mex_core.mex_validate_mexb
+				invoke model_core.validate
 				t0 = sext32(r0)
-				if t0 ~= mex_core.MEX_OK then
+				if t0 ~= model_core.OK then
 					t0 = 202
 					mem64[stack + frame.rc] = t0
 				end
 			end
 
-			// Verify MEX_SEC_MATS reports material_count == 3
+			// Verify model_core.SEC_MATS reports material_count == 3
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @a0, g_mexb_buf
-				a1 = mem64[stack + frame.mexb_len]
-				a2 = mex_core.MEX_SEC_MATS
+				addr @a0, g_model_bin_buf
+				a1 = mem64[stack + frame.model_bin_len]
+				a2 = model_core.SEC_MATS
 				addr_stack @a3, frame.sec
-				invoke mex_core.mex_find_section
+				invoke model_core.find_section
 				t0 = sext32(r0)
-				if t0 ~= mex_core.MEX_OK then
+				if t0 ~= model_core.OK then
 					t0 = 203
 					mem64[stack + frame.rc] = t0
 				else
-					addr @ptr, g_mexb_buf
-					t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+					addr @ptr, g_model_bin_buf
+					t0 = mem64[stack + frame.sec + model_core.SectionDesc.byte_off]
 					ptr += t0
-					t0 = mem32[ptr + mex_mat.MexMatSectionHeader.material_count]
+					t0 = mem32[ptr + model_mat.MatSectionHeader.material_count]
 					if t0 ~= 3 then
 						t0 = 204
 						mem64[stack + frame.rc] = t0
@@ -418,27 +418,27 @@ _test_multi_mat_tri_tags:
 				end
 			end
 
-			// Verify MEX_SEC_MDESC meshlets carry material IDs 0, 1, and 2 (bitmask == 7)
+			// Verify model_core.SEC_MDESC meshlets carry material IDs 0, 1, and 2 (bitmask == 7)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @a0, g_mexb_buf
-				a1 = mem64[stack + frame.mexb_len]
-				a2 = mex_core.MEX_SEC_MDESC
+				addr @a0, g_model_bin_buf
+				a1 = mem64[stack + frame.model_bin_len]
+				a2 = model_core.SEC_MDESC
 				addr_stack @a3, frame.sec
-				invoke mex_core.mex_find_section
+				invoke model_core.find_section
 				t0 = sext32(r0)
-				if t0 ~= mex_core.MEX_OK then
+				if t0 ~= model_core.OK then
 					t0 = 205
 					mem64[stack + frame.rc] = t0
 				else
-					addr @ptr, g_mexb_buf
-					t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+					addr @ptr, g_model_bin_buf
+					t0 = mem64[stack + frame.sec + model_core.SectionDesc.byte_off]
 					ptr += t0
-					a2 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_count]
+					a2 = mem32[stack + frame.sec + model_core.SectionDesc.elem_count]
 					idx = 0
 					a3 = 0 // mat_mask
 					while idx <u a2 do
-						t0 = mem32[ptr + mex_core.MexMeshletDesc.chunk_and_mat]
+						t0 = mem32[ptr + model_core.MeshletDesc.chunk_and_mat]
 						t0 >>= 16
 						t0 &= 0xFFFF
 						if t0 == 0 then
@@ -451,7 +451,7 @@ _test_multi_mat_tri_tags:
 							t1 = 206
 							mem64[stack + frame.rc] = t1
 						end
-						ptr += mex_core.MexMeshletDesc.SIZE
+						ptr += model_core.MeshletDesc.SIZE
 						idx += 1
 					end
 					t0 = mem64[stack + frame.rc]
@@ -464,17 +464,17 @@ _test_multi_mat_tri_tags:
 				end
 			end
 
-			// Re-import via cmex.import_mexb & verify tri_count == 12, tri_tags != 0, counts (4, 4, 4)
+			// Re-import via cmod.import_model_binary & verify tri_count == 12, tri_tags != 0, counts (4, 4, 4)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @ptr, g_rt_mexb
+				addr @ptr, g_rt_model_bin
 				a0 = ptr
 				a1 = abi0.EditMesh.SIZE
 				invoke mem.zero
-				addr @a0, g_mexb_buf
-				a1 = mem64[stack + frame.mexb_len]
+				addr @a0, g_model_bin_buf
+				a1 = mem64[stack + frame.model_bin_len]
 				a2 = ptr
-				invoke cmex.import_mexb
+				invoke cmod.import_model_binary
 				if r0 ~= 0 then
 					t0 = 208
 					mem64[stack + frame.rc] = t0
@@ -546,17 +546,17 @@ _test_multi_mat_tri_tags:
 		ret
 	end
 
-// _test_mex_vextra(arg0=*EditMesh, arg1=*mesh_arr, arg2=*ByteBuf) -> ret0=0 ok | !=0 err
-// Verifies Issue #5 Stream A: single-UV emits no VEXTRA, multi-UV emits MEX_SEC_VEXTRA +
+// _test_model_vextra(arg0=*EditMesh, arg1=*mesh_arr, arg2=*ByteBuf) -> ret0=0 ok | !=0 err
+// Verifies Issue #5 Stream A: single-UV emits no VEXTRA, multi-UV emits model_core.SEC_VEXTRA +
 // layered uv_set_index 0..3, and mixed scenes replicate UV0 across missing uv4_ptr meshes.
 align 4
-_test_mex_vextra:
+_test_model_vextra:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sec: u8[48], mexb_len: u64, rc: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sec: u8[48], model_bin_len: u64, rc: u64), align 16
 			let ma @ abi.s0, arr @ abi.s1, bbp @ abi.s2, ptr @ abi.s3, idx @ abi.s4
 			ma = a0
 			arr = a1
@@ -613,7 +613,7 @@ _test_mex_vextra:
 			end
 
 			// ================================================================
-			// Test 9a — Single-UV mesh (uv4_ptr == 0) emits NO MEX_SEC_VEXTRA
+			// Test 9a — Single-UV mesh (uv4_ptr == 0) emits NO model_core.SEC_VEXTRA
 			// ================================================================
 			addr @ptr, g_skin_extra
 			addr @t0, g_uv_u
@@ -639,73 +639,73 @@ _test_mex_vextra:
 			mem32[ma + abi0.EditMesh.flags] = t0:32
 
 			a0 = bbp
-			addr @a1, g_mexb_buf
+			addr @a1, g_model_bin_buf
 			movi @a2, 65536
 			invoke bb.init
 			a0 = arr
 			a1 = 1
 			a2 = bbp
-			invoke cmex.export_mexb
+			invoke cmod.export_model
 			if r0 ~= 0 then
 				t0 = 300
 				mem64[stack + frame.rc] = t0
 			else
 				a0 = bbp
 				invoke bb.len
-				mem64[stack + frame.mexb_len] = r0
+				mem64[stack + frame.model_bin_len] = r0
 				if r0 == 0 then
 					t0 = 301
 					mem64[stack + frame.rc] = t0
 				else
-					addr @a0, g_mexb_buf
-					a1 = mem64[stack + frame.mexb_len]
+					addr @a0, g_model_bin_buf
+					a1 = mem64[stack + frame.model_bin_len]
 					addr @a2, g_scratch
 					movi @a3, 262144
-					invoke mex_core.mex_validate_mexb
+					invoke model_core.validate
 					t0 = sext32(r0)
-					if t0 ~= mex_core.MEX_OK then
+					if t0 ~= model_core.OK then
 						t0 = 302
 						mem64[stack + frame.rc] = t0
 					else
-						// MEX_SEC_VEXTRA must be absent
-						addr @a0, g_mexb_buf
-						a1 = mem64[stack + frame.mexb_len]
-						a2 = mex_core.MEX_SEC_VEXTRA
+						// model_core.SEC_VEXTRA must be absent
+						addr @a0, g_model_bin_buf
+						a1 = mem64[stack + frame.model_bin_len]
+						a2 = model_core.SEC_VEXTRA
 						addr_stack @a3, frame.sec
-						invoke mex_core.mex_find_section
+						invoke model_core.find_section
 						t0 = sext32(r0)
-						if t0 == mex_core.MEX_OK then
+						if t0 == model_core.OK then
 							t0 = 303
 							mem64[stack + frame.rc] = t0
 						else
 							// Both texture refs stay on uv_set_index 0
-							addr @a0, g_mexb_buf
-							a1 = mem64[stack + frame.mexb_len]
-							a2 = mex_core.MEX_SEC_MATS
+							addr @a0, g_model_bin_buf
+							a1 = mem64[stack + frame.model_bin_len]
+							a2 = model_core.SEC_MATS
 							addr_stack @a3, frame.sec
-							invoke mex_core.mex_find_section
+							invoke model_core.find_section
 							t0 = sext32(r0)
-							if t0 ~= mex_core.MEX_OK then
+							if t0 ~= model_core.OK then
 								t0 = 304
 								mem64[stack + frame.rc] = t0
 							else
-								addr @ptr, g_mexb_buf
-								t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+								addr @ptr, g_model_bin_buf
+								t0 = mem64[stack + frame.sec + model_core.SectionDesc.byte_off]
 								ptr += t0
-								t0 = mem32[ptr + mex_mat.MexMatSectionHeader.tex_ref_count]
+								t0 = mem32[ptr + model_mat.MatSectionHeader.tex_ref_count]
 								if t0 ~= 2 then
 									t0 = 305
 									mem64[stack + frame.rc] = t0
 								else
-									t1 = mem64[ptr + mex_mat.MexMatSectionHeader.tex_refs_off]
+									t1 = mem64[ptr + model_mat.MatSectionHeader.tex_refs_off]
 									ptr += t1
-									t0 = mem8[ptr + mex_mat.MexTextureRef.uv_set_index]
+									t0 = mem8[ptr + model_mat.TextureRef.uv_set_index]
 									if t0 ~= 0 then
 										t0 = 306
 										mem64[stack + frame.rc] = t0
 									end
-									ptr += mex_mat.MexTextureRef.SIZE
-									t0 = mem8[ptr + mex_mat.MexTextureRef.uv_set_index]
+									ptr += model_mat.TextureRef.SIZE
+									t0 = mem8[ptr + model_mat.TextureRef.uv_set_index]
 									if t0 ~= 0 then
 										t0 = 307
 										mem64[stack + frame.rc] = t0
@@ -717,21 +717,21 @@ _test_mex_vextra:
 				end
 			end
 
-			// Import single-UV .mexb -> extra exists, uv4_ptr must be 0
+			// Import single-UV .model -> extra exists, uv4_ptr must be 0
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @a0, g_rt_mexb
+				addr @a0, g_rt_model_bin
 				a1 = abi0.EditMesh.SIZE
 				invoke mem.zero
-				addr @a0, g_mexb_buf
-				a1 = mem64[stack + frame.mexb_len]
-				addr @a2, g_rt_mexb
-				invoke cmex.import_mexb
+				addr @a0, g_model_bin_buf
+				a1 = mem64[stack + frame.model_bin_len]
+				addr @a2, g_rt_model_bin
+				invoke cmod.import_model_binary
 				if r0 ~= 0 then
 					t0 = 308
 					mem64[stack + frame.rc] = t0
 				else
-					addr @ptr, g_rt_mexb
+					addr @ptr, g_rt_model_bin
 					t0 = mem32[ptr + abi0.EditMesh.flags]
 					t0 &= abi0.MESH_FLAG_HAS_EXTRA
 					if t0 == 0 then
@@ -750,7 +750,7 @@ _test_mex_vextra:
 							end
 						end
 					end
-					addr @a0, g_rt_mexb
+					addr @a0, g_rt_model_bin
 					invoke em.free
 				end
 			end
@@ -763,7 +763,7 @@ _test_mex_vextra:
 			mem32[ma + abi0.EditMesh.flags] = t0:32
 
 			// ================================================================
-			// Test 9b — Multi-UV mesh emits MEX_SEC_VEXTRA + uv_set_index 0..3
+			// Test 9b — Multi-UV mesh emits model_core.SEC_VEXTRA + uv_set_index 0..3
 			// ================================================================
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
@@ -799,68 +799,68 @@ _test_mex_vextra:
 				mem32[ma + abi0.EditMesh.flags] = t0:32
 
 				a0 = bbp
-				addr @a1, g_mexb_buf
+				addr @a1, g_model_bin_buf
 				movi @a2, 65536
 				invoke bb.init
 				a0 = arr
 				a1 = 1
 				a2 = bbp
-				invoke cmex.export_mexb
+				invoke cmod.export_model
 				if r0 ~= 0 then
 					t0 = 320
 					mem64[stack + frame.rc] = t0
 				else
 					a0 = bbp
 					invoke bb.len
-					mem64[stack + frame.mexb_len] = r0
+					mem64[stack + frame.model_bin_len] = r0
 					if r0 == 0 then
 						t0 = 321
 						mem64[stack + frame.rc] = t0
 					else
-						addr @a0, g_mexb_buf
-						a1 = mem64[stack + frame.mexb_len]
+						addr @a0, g_model_bin_buf
+						a1 = mem64[stack + frame.model_bin_len]
 						addr @a2, g_scratch
 						movi @a3, 262144
-						invoke mex_core.mex_validate_mexb
+						invoke model_core.validate
 						t0 = sext32(r0)
-						if t0 ~= mex_core.MEX_OK then
+						if t0 ~= model_core.OK then
 							t0 = 322
 							mem64[stack + frame.rc] = t0
 						else
-							addr @a0, g_mexb_buf
-							a1 = mem64[stack + frame.mexb_len]
-							a2 = mex_core.MEX_SEC_VEXTRA
+							addr @a0, g_model_bin_buf
+							a1 = mem64[stack + frame.model_bin_len]
+							a2 = model_core.SEC_VEXTRA
 							addr_stack @a3, frame.sec
-							invoke mex_core.mex_find_section
+							invoke model_core.find_section
 							t0 = sext32(r0)
-							if t0 ~= mex_core.MEX_OK then
+							if t0 ~= model_core.OK then
 								t0 = 323
 								mem64[stack + frame.rc] = t0
 							else
-								t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_stride]
+								t0 = mem32[stack + frame.sec + model_core.SectionDesc.elem_stride]
 								if t0 ~= 32 then
 									t0 = 324
 									mem64[stack + frame.rc] = t0
 								end
-								t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_count]
+								t0 = mem32[stack + frame.sec + model_core.SectionDesc.elem_count]
 								if t0 ~= 8 then
 									t0 = 325
 									mem64[stack + frame.rc] = t0
 								end
-								t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_len]
+								t0 = mem64[stack + frame.sec + model_core.SectionDesc.byte_len]
 								if t0 ~= 256 then
 									t0 = 326
 									mem64[stack + frame.rc] = t0
 								end
-								t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.flags]
-								t0 &= mex_core.MEX_SEC_F_GPU_UPLOAD
+								t0 = mem32[stack + frame.sec + model_core.SectionDesc.flags]
+								t0 &= model_core.SEC_F_GPU_UPLOAD
 								if t0 == 0 then
 									t0 = 327
 									mem64[stack + frame.rc] = t0
 								end
 								// Verify section bytes match g_uv4_data bit-identically
-								addr @ptr, g_mexb_buf
-								t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+								addr @ptr, g_model_bin_buf
+								t0 = mem64[stack + frame.sec + model_core.SectionDesc.byte_off]
 								ptr += t0
 								addr @a0, g_uv4_data
 								idx = 0
@@ -887,45 +887,45 @@ _test_mex_vextra:
 				// MATS: 4 refs, LAYER_BLEND + MODULATE2X, uv_set_index 0..3
 				t0 = mem64[stack + frame.rc]
 				if t0 == 0 then
-					addr @a0, g_mexb_buf
-					a1 = mem64[stack + frame.mexb_len]
-					a2 = mex_core.MEX_SEC_MATS
+					addr @a0, g_model_bin_buf
+					a1 = mem64[stack + frame.model_bin_len]
+					a2 = model_core.SEC_MATS
 					addr_stack @a3, frame.sec
-					invoke mex_core.mex_find_section
+					invoke model_core.find_section
 					t0 = sext32(r0)
-					if t0 ~= mex_core.MEX_OK then
+					if t0 ~= model_core.OK then
 						t0 = 329
 						mem64[stack + frame.rc] = t0
 					else
-						addr @ptr, g_mexb_buf
-						t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+						addr @ptr, g_model_bin_buf
+						t0 = mem64[stack + frame.sec + model_core.SectionDesc.byte_off]
 						ptr += t0
-						t0 = mem32[ptr + mex_mat.MexMatSectionHeader.tex_ref_count]
+						t0 = mem32[ptr + model_mat.MatSectionHeader.tex_ref_count]
 						if t0 ~= 4 then
 							t0 = 330
 							mem64[stack + frame.rc] = t0
 						else
-							t1 = mem64[ptr + mex_mat.MexMatSectionHeader.params_off]
+							t1 = mem64[ptr + model_mat.MatSectionHeader.params_off]
 							a0 = ptr
 							a0 += t1
-							t0 = mem32[a0 + mex_mat.MexMaterialParams.material_flags]
-							t1 = mex_mat.MEX_MAT_F_LAYER_BLEND
-							t1 |= mex_mat.MEX_MAT_F_MODULATE2X
+							t0 = mem32[a0 + model_mat.MaterialParams.material_flags]
+							t1 = model_mat.MAT_F_LAYER_BLEND
+							t1 |= model_mat.MAT_F_MODULATE2X
 							t0 &= t1
 							if t0 ~= t1 then
 								t0 = 331
 								mem64[stack + frame.rc] = t0
 							end
-							t1 = mem64[ptr + mex_mat.MexMatSectionHeader.tex_refs_off]
+							t1 = mem64[ptr + model_mat.MatSectionHeader.tex_refs_off]
 							ptr += t1
 							idx = 0
 							while idx <u 4 do
-								t0 = mem8[ptr + mex_mat.MexTextureRef.uv_set_index]
+								t0 = mem8[ptr + model_mat.TextureRef.uv_set_index]
 								if t0 ~= idx then
 									t0 = 332
 									mem64[stack + frame.rc] = t0
 								end
-								ptr += mex_mat.MexTextureRef.SIZE
+								ptr += model_mat.TextureRef.SIZE
 								idx += 1
 							end
 						end
@@ -935,18 +935,18 @@ _test_mex_vextra:
 				// Import and verify uv4_ptr round-trips all 64 f32 values bit-identically
 				t0 = mem64[stack + frame.rc]
 				if t0 == 0 then
-					addr @a0, g_rt_mexb
+					addr @a0, g_rt_model_bin
 					a1 = abi0.EditMesh.SIZE
 					invoke mem.zero
-					addr @a0, g_mexb_buf
-					a1 = mem64[stack + frame.mexb_len]
-					addr @a2, g_rt_mexb
-					invoke cmex.import_mexb
+					addr @a0, g_model_bin_buf
+					a1 = mem64[stack + frame.model_bin_len]
+					addr @a2, g_rt_model_bin
+					invoke cmod.import_model_binary
 					if r0 ~= 0 then
 						t0 = 333
 						mem64[stack + frame.rc] = t0
 					else
-						addr @ptr, g_rt_mexb
+						addr @ptr, g_rt_model_bin
 						t0 = mem32[ptr + abi0.EditMesh.flags]
 						t0 &= abi0.MESH_FLAG_HAS_EXTRA
 						if t0 == 0 then
@@ -983,7 +983,7 @@ _test_mex_vextra:
 								end
 							end
 						end
-						addr @a0, g_rt_mexb
+						addr @a0, g_rt_model_bin
 						invoke em.free
 					end
 				end
@@ -1044,61 +1044,61 @@ _test_mex_vextra:
 					mem64[a1] = a0
 
 					a0 = bbp
-					addr @a1, g_mexb_buf
+					addr @a1, g_model_bin_buf
 					movi @a2, 65536
 					invoke bb.init
 					a0 = arr
 					a1 = 2
 					a2 = bbp
-					invoke cmex.export_mexb
+					invoke cmod.export_model
 					if r0 ~= 0 then
 						t0 = 341
 						mem64[stack + frame.rc] = t0
 					else
 						a0 = bbp
 						invoke bb.len
-						mem64[stack + frame.mexb_len] = r0
+						mem64[stack + frame.model_bin_len] = r0
 						if r0 == 0 then
 							t0 = 342
 							mem64[stack + frame.rc] = t0
 						else
-							addr @a0, g_mexb_buf
-							a1 = mem64[stack + frame.mexb_len]
+							addr @a0, g_model_bin_buf
+							a1 = mem64[stack + frame.model_bin_len]
 							addr @a2, g_scratch
 							movi @a3, 262144
-							invoke mex_core.mex_validate_mexb
+							invoke model_core.validate
 							t0 = sext32(r0)
-							if t0 ~= mex_core.MEX_OK then
+							if t0 ~= model_core.OK then
 								t0 = 343
 								mem64[stack + frame.rc] = t0
 							else
-								addr @a0, g_mexb_buf
-								a1 = mem64[stack + frame.mexb_len]
-								a2 = mex_core.MEX_SEC_VEXTRA
+								addr @a0, g_model_bin_buf
+								a1 = mem64[stack + frame.model_bin_len]
+								a2 = model_core.SEC_VEXTRA
 								addr_stack @a3, frame.sec
-								invoke mex_core.mex_find_section
+								invoke model_core.find_section
 								t0 = sext32(r0)
-								if t0 ~= mex_core.MEX_OK then
+								if t0 ~= model_core.OK then
 									t0 = 344
 									mem64[stack + frame.rc] = t0
 								else
-									t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_stride]
+									t0 = mem32[stack + frame.sec + model_core.SectionDesc.elem_stride]
 									if t0 ~= 32 then
 										t0 = 345
 										mem64[stack + frame.rc] = t0
 									end
-									t0 = mem32[stack + frame.sec + mex_core.MexSectionDesc.elem_count]
+									t0 = mem32[stack + frame.sec + model_core.SectionDesc.elem_count]
 									if t0 ~= 16 then
 										t0 = 346
 										mem64[stack + frame.rc] = t0
 									end
-									t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_len]
+									t0 = mem64[stack + frame.sec + model_core.SectionDesc.byte_len]
 									if t0 ~= 512 then
 										t0 = 347
 										mem64[stack + frame.rc] = t0
 									end
-									addr @ptr, g_mexb_buf
-									t0 = mem64[stack + frame.sec + mex_core.MexSectionDesc.byte_off]
+									addr @ptr, g_model_bin_buf
+									t0 = mem64[stack + frame.sec + model_core.SectionDesc.byte_off]
 									ptr += t0
 									// Mesh 0 portion must match g_uv4_data
 									addr @a0, g_uv4_data
@@ -1190,7 +1190,7 @@ run_tests:
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv_base: u8[96], inv_rt: u8[96], spk_arch: u8[144], read_req: u8[48], spk_dir: u8[24], spk_blob: u8[72], spk_digest: u8[32], mexb_len: u64, mext_len: u64, tex_len: u64, spk_len: u64, out_w: u32, out_h: u32, dir_idx: u32, spk_bidx: u32, spk_badidx: u32, pad0: u32, rc: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(inv_base: u8[96], inv_rt: u8[96], pack_arch: u8[144], read_req: u8[48], pack_dir: u8[24], pack_blob: u8[72], pack_digest: u8[32], model_bin_len: u64, model_text_len: u64, tex_len: u64, pack_len: u64, out_w: u32, out_h: u32, dir_idx: u32, pack_bidx: u32, pack_badidx: u32, pad0: u32, rc: u64), align 16
 			let ma @ abi.s0, arr @ abi.s1, bbp @ abi.s2, rtm @ abi.s3, idx @ abi.s4
 
 			addr @rt, g_thread_ctx
@@ -1201,7 +1201,7 @@ run_tests:
 			mem64[stack + frame.rc] = t0
 
 			// ================================================================
-			// Test 1 — MEX1 .mexb Round-Trip + REGI_ERR_CAP Fixed-Buffer Check
+			// Test 1 — MEX1 .model Round-Trip + REGI_ERR_CAP Fixed-Buffer Check
 			// ================================================================
 			// Build procedural EditMesh box (0.04m x 0.03m x 0.02m) with custom mat_rgba & mat_mr
 			a0 = ma
@@ -1232,24 +1232,24 @@ run_tests:
 				end
 			end
 
-			// Export .mexb
+			// Export .model
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				a0 = bbp
-				addr @a1, g_mexb_buf
+				addr @a1, g_model_bin_buf
 				movi @a2, 65536
 				invoke bb.init
 				a0 = arr
 				a1 = 1
 				a2 = bbp
-				invoke cmex.export_mexb
+				invoke cmod.export_model
 				if r0 ~= 0 then
 					t0 = 3
 					mem64[stack + frame.rc] = t0
 				else
 					a0 = bbp
 					invoke bb.len
-					mem64[stack + frame.mexb_len] = r0
+					mem64[stack + frame.model_bin_len] = r0
 					if r0 == 0 then
 						t0 = 4
 						mem64[stack + frame.rc] = t0
@@ -1257,32 +1257,32 @@ run_tests:
 				end
 			end
 
-			// Validate .mexb via mex_core.mex_validate_mexb -> MEX_OK (0)
+			// Validate .model via model_core.validate -> model_core.OK (0)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @a0, g_mexb_buf
-				a1 = mem64[stack + frame.mexb_len]
+				addr @a0, g_model_bin_buf
+				a1 = mem64[stack + frame.model_bin_len]
 				addr @a2, g_scratch
 				movi @a3, 262144
-				invoke mex_core.mex_validate_mexb
+				invoke model_core.validate
 				t0 = sext32(r0)
-				if t0 ~= mex_core.MEX_OK then
+				if t0 ~= model_core.OK then
 					t0 = 5
 					mem64[stack + frame.rc] = t0
 				end
 			end
 
-			// Import .mexb into fresh EditMesh & verify invariants + material parity
+			// Import .model into fresh EditMesh & verify invariants + material parity
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @rtm, g_rt_mexb
+				addr @rtm, g_rt_model_bin
 				a0 = rtm
 				a1 = abi0.EditMesh.SIZE
 				invoke mem.zero
-				addr @a0, g_mexb_buf
-				a1 = mem64[stack + frame.mexb_len]
+				addr @a0, g_model_bin_buf
+				a1 = mem64[stack + frame.model_bin_len]
 				a2 = rtm
-				invoke cmex.import_mexb
+				invoke cmod.import_model
 				if r0 ~= 0 then
 					t0 = 6
 					mem64[stack + frame.rc] = t0
@@ -1347,7 +1347,7 @@ run_tests:
 				a0 = arr
 				a1 = 1
 				a2 = t1
-				invoke cmex.export_mexb
+				invoke cmod.export_model
 				movi @t0, abi0.REGI_ERR_CAP
 				if r0 ~= t0 then
 					t0 = 14
@@ -1356,25 +1356,25 @@ run_tests:
 			end
 
 			// ================================================================
-			// Test 2 — MEX1 .mex Text Round-Trip
+			// Test 2 — MEX1 .model.txt Text Round-Trip
 			// ================================================================
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				a0 = bbp
-				addr @a1, g_mext_buf
+				addr @a1, g_model_text_buf
 				movi @a2, 65536
 				invoke bb.init
 				a0 = arr
 				a1 = 1
 				a2 = bbp
-				invoke cmex.export_mex_text
+				invoke cmod.export_model_text
 				if r0 ~= 0 then
 					t0 = 15
 					mem64[stack + frame.rc] = t0
 				else
 					a0 = bbp
 					invoke bb.len
-					mem64[stack + frame.mext_len] = r0
+					mem64[stack + frame.model_text_len] = r0
 					if r0 == 0 then
 						t0 = 16
 						mem64[stack + frame.rc] = t0
@@ -1384,14 +1384,14 @@ run_tests:
 
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @rtm, g_rt_mext
+				addr @rtm, g_rt_model_text
 				a0 = rtm
 				a1 = abi0.EditMesh.SIZE
 				invoke mem.zero
-				addr @a0, g_mext_buf
-				a1 = mem64[stack + frame.mext_len]
+				addr @a0, g_model_text_buf
+				a1 = mem64[stack + frame.model_text_len]
 				a2 = rtm
-				invoke cmex.import_mex_text
+				invoke cmod.import_model
 				if r0 ~= 0 then
 					t0 = 17
 					mem64[stack + frame.rc] = t0
@@ -1444,7 +1444,7 @@ run_tests:
 			end
 
 			// ================================================================
-			// Test 3 — TEX1 .tex Round-Trip (17x11 NPOT RGBA8 + textureless=1)
+			// Test 3 — TEX1 .texture Round-Trip (17x11 NPOT RGBA8 + textureless=1)
 			// ================================================================
 			// Build 17x11 checkerboard (187 pixels = 748 bytes)
 			t0 = mem64[stack + frame.rc]
@@ -1472,9 +1472,9 @@ run_tests:
 				addr @a0, g_tex_src
 				a1 = 17
 				a2 = 11
-				a3 = tex_core.TEX_CS_SRGB
+				a3 = tex_core.CS_SRGB
 				a4 = bbp
-				invoke ctex.export_tex_rgba8
+				invoke ctex.export_texture_rgba8
 				if r0 ~= 0 then
 					t0 = 21
 					mem64[stack + frame.rc] = t0
@@ -1489,7 +1489,7 @@ run_tests:
 				end
 			end
 
-			// Validate .tex via tex_core.validate -> OK (0)
+			// Validate .texture via tex_core.validate -> OK (0)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @a0, g_tex_buf
@@ -1502,7 +1502,7 @@ run_tests:
 				end
 			end
 
-			// Import .tex & verify w == 17, h == 11, bit-exact 748-byte pixel equality
+			// Import .texture & verify w == 17, h == 11, bit-exact 748-byte pixel equality
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @a0, g_tex_dst
@@ -1514,7 +1514,7 @@ run_tests:
 				movi @a3, 4096
 				addr_stack @a4, frame.out_w
 				addr_stack @a5, frame.out_h
-				invoke ctex.import_tex_rgba8
+				invoke ctex.import_texture_rgba8
 				if r0 ~= 0 then
 					t0 = 24
 					mem64[stack + frame.rc] = t0
@@ -1540,7 +1540,7 @@ run_tests:
 				end
 			end
 
-			// Verify ctex.export_tex_from_meshes returns 1 on textureless EditMesh
+			// Verify ctex.export_texture_from_meshes returns 1 on textureless EditMesh
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				a0 = bbp
@@ -1548,7 +1548,7 @@ run_tests:
 				a0 = arr
 				a1 = 1
 				a2 = bbp
-				invoke ctex.export_tex_from_meshes
+				invoke ctex.export_texture_from_meshes
 				if r0 ~= 1 then
 					t0 = 28
 					mem64[stack + frame.rc] = t0
@@ -1556,27 +1556,27 @@ run_tests:
 			end
 
 			// ================================================================
-			// Test 4 — SPK1 .spk Bundle Round-Trip
+			// Test 4 — SPK1 .pack Bundle Round-Trip
 			// ================================================================
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				a0 = bbp
-				addr @a1, g_spk_buf
+				addr @a1, g_pack_buf
 				movi @a2, 131072
 				invoke bb.init
-				addr @a0, g_mexb_buf
-				a1 = mem64[stack + frame.mexb_len]
+				addr @a0, g_model_bin_buf
+				a1 = mem64[stack + frame.model_bin_len]
 				a2 = arr
 				a3 = 1
 				a4 = bbp
-				invoke cspk.export_spk_bundle
+				invoke cpack.export_pack_bundle
 				if r0 ~= 0 then
 					t0 = 29
 					mem64[stack + frame.rc] = t0
 				else
 					a0 = bbp
 					invoke bb.len
-					mem64[stack + frame.spk_len] = r0
+					mem64[stack + frame.pack_len] = r0
 					if r0 == 0 then
 						t0 = 30
 						mem64[stack + frame.rc] = t0
@@ -1584,69 +1584,69 @@ run_tests:
 				end
 			end
 
-			// Validate .spk via spk_core.spk_validate -> SPK_OK (0)
+			// Validate .pack via pack_core.validate -> pack_core.OK (0)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr @a0, g_spk_buf
-				a1 = mem64[stack + frame.spk_len]
-				addr_stack @a2, frame.spk_arch
+				addr @a0, g_pack_buf
+				a1 = mem64[stack + frame.pack_len]
+				addr_stack @a2, frame.pack_arch
 				addr @a3, g_scratch
 				movi @a4, 262144
-				invoke spk_core.spk_validate
+				invoke pack_core.validate
 				t0 = sext32(r0)
-				if t0 ~= spk_core.SPK_OK then
+				if t0 ~= pack_core.OK then
 					t0 = 31
 					mem64[stack + frame.rc] = t0
 				end
 			end
 
-			// Locate "assets/model.mexb" via spk_core.spk_find -> SPK_OK (0)
+			// Locate "assets/scene.model" via pack_core.find -> pack_core.OK (0)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr_stack @a0, frame.spk_arch
+				addr_stack @a0, frame.pack_arch
 				addr @a1, s_model_path
-				a2 = 17
+				a2 = 18
 				addr_stack @a3, frame.dir_idx
-				invoke spk_core.spk_find
+				invoke pack_core.find
 				t0 = sext32(r0)
-				if t0 ~= spk_core.SPK_OK then
+				if t0 ~= pack_core.OK then
 					t0 = 32
 					mem64[stack + frame.rc] = t0
 				end
 			end
 
-			// Extract payload via spk_core.spk_read_range & verify exact byte identity with .mexb
+			// Extract payload via pack_core.read_range & verify exact byte identity with .model
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr_stack @rtm, frame.read_req
 				a0 = rtm
-				a1 = spk_core.SpkReadRange.SIZE
+				a1 = pack_core.ReadRange.SIZE
 				invoke mem.zero
 
 				t0 = mem32[stack + frame.dir_idx]
-				mem32[rtm + spk_core.SpkReadRange.dir_idx] = t0:32
+				mem32[rtm + pack_core.ReadRange.dir_idx] = t0:32
 				t0 = 0
-				mem64[rtm + spk_core.SpkReadRange.off] = t0
-				addr @t0, g_spk_extract
-				mem64[rtm + spk_core.SpkReadRange.dst] = t0
-				t0 = mem64[stack + frame.mexb_len]
-				mem64[rtm + spk_core.SpkReadRange.len] = t0
+				mem64[rtm + pack_core.ReadRange.off] = t0
+				addr @t0, g_pack_extract
+				mem64[rtm + pack_core.ReadRange.dst] = t0
+				t0 = mem64[stack + frame.model_bin_len]
+				mem64[rtm + pack_core.ReadRange.len] = t0
 				addr @t0, g_scratch
-				mem64[rtm + spk_core.SpkReadRange.scratch] = t0
+				mem64[rtm + pack_core.ReadRange.scratch] = t0
 				movi @t0, 262144
-				mem64[rtm + spk_core.SpkReadRange.scratch_cap] = t0
+				mem64[rtm + pack_core.ReadRange.scratch_cap] = t0
 
-				addr_stack @a0, frame.spk_arch
+				addr_stack @a0, frame.pack_arch
 				a1 = rtm
-				invoke spk_core.spk_read_range
+				invoke pack_core.read_range
 				t0 = sext32(r0)
-				if t0 ~= spk_core.SPK_OK then
+				if t0 ~= pack_core.OK then
 					t0 = 33
 					mem64[stack + frame.rc] = t0
 				else
-					addr @a0, g_spk_extract
-					addr @a1, g_mexb_buf
-					a2 = mem64[stack + frame.mexb_len]
+					addr @a0, g_pack_extract
+					addr @a1, g_model_bin_buf
+					a2 = mem64[stack + frame.model_bin_len]
 					invoke mem.eq
 					if r0 ~= 1 then
 						t0 = 34
@@ -1655,59 +1655,59 @@ run_tests:
 				end
 			end
 
-			// Verify spk_core.spk_find_blob_by_blake3 locates the model blob by BLAKE3 digest
+			// Verify pack_core.find_blob_by_blake3 locates the model blob by BLAKE3 digest
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr_stack @a0, frame.spk_arch
+				addr_stack @a0, frame.pack_arch
 				a1 = mem32[stack + frame.dir_idx]
-				addr_stack @a2, frame.spk_dir
-				invoke spk_core.spk_get_dir
+				addr_stack @a2, frame.pack_dir
+				invoke pack_core.get_dir
 				t0 = sext32(r0)
-				if t0 ~= spk_core.SPK_OK then
+				if t0 ~= pack_core.OK then
 					t0 = 90
 					mem64[stack + frame.rc] = t0
 				else
-					addr_stack @a0, frame.spk_arch
-					a1 = mem32[stack + frame.spk_dir + spk_core.SpkDirEntry.blob_index]
-					addr_stack @a2, frame.spk_blob
-					invoke spk_core.spk_get_blob
+					addr_stack @a0, frame.pack_arch
+					a1 = mem32[stack + frame.pack_dir + pack_core.Entry.blob_index]
+					addr_stack @a2, frame.pack_blob
+					invoke pack_core.get_blob
 					t0 = sext32(r0)
-					if t0 ~= spk_core.SPK_OK then
+					if t0 ~= pack_core.OK then
 						t0 = 91
 						mem64[stack + frame.rc] = t0
 					else
-						addr_stack @a0, frame.spk_digest
-						addr_stack @a1, frame.spk_blob
-						a1 += spk_core.SpkBlobEntry.blake3_256
+						addr_stack @a0, frame.pack_digest
+						addr_stack @a1, frame.pack_blob
+						a1 += pack_core.BlobEntry.blake3_256
 						a2 = 32
 						invoke mem.copy
 						t0 = -1
-						mem32[stack + frame.spk_bidx] = t0:32
-						addr_stack @a0, frame.spk_arch
-						addr_stack @a1, frame.spk_digest
-						addr_stack @a2, frame.spk_bidx
-						invoke spk_core.spk_find_blob_by_blake3
+						mem32[stack + frame.pack_bidx] = t0:32
+						addr_stack @a0, frame.pack_arch
+						addr_stack @a1, frame.pack_digest
+						addr_stack @a2, frame.pack_bidx
+						invoke pack_core.find_blob_by_blake3
 						t0 = sext32(r0)
-						if t0 ~= spk_core.SPK_OK then
+						if t0 ~= pack_core.OK then
 							t0 = 92
 							mem64[stack + frame.rc] = t0
 						else
-							t0 = mem32[stack + frame.spk_bidx]
-							t1 = mem32[stack + frame.spk_dir + spk_core.SpkDirEntry.blob_index]
+							t0 = mem32[stack + frame.pack_bidx]
+							t1 = mem32[stack + frame.pack_dir + pack_core.Entry.blob_index]
 							if t0 ~= t1 then
 								t0 = 93
 								mem64[stack + frame.rc] = t0
 							else
-								// Flip one digest byte -> not found (SPK_ERR_NOT_FOUND)
-								t0 = mem8[stack + frame.spk_digest]
+								// Flip one digest byte -> not found (pack_core.ERR_NOT_FOUND)
+								t0 = mem8[stack + frame.pack_digest]
 								t0 ^= 0xFF
-								mem8[stack + frame.spk_digest] = t0
-								addr_stack @a0, frame.spk_arch
-								addr_stack @a1, frame.spk_digest
-								addr_stack @a2, frame.spk_badidx
-								invoke spk_core.spk_find_blob_by_blake3
+								mem8[stack + frame.pack_digest] = t0
+								addr_stack @a0, frame.pack_arch
+								addr_stack @a1, frame.pack_digest
+								addr_stack @a2, frame.pack_badidx
+								invoke pack_core.find_blob_by_blake3
 								t0 = sext32(r0)
-								t0 += 3 // SPK_ERR_NOT_FOUND == -3
+								t0 += 3 // pack_core.ERR_NOT_FOUND == -3
 								if t0 ~= 0 then
 									t0 = 94
 									mem64[stack + frame.rc] = t0
@@ -1719,7 +1719,7 @@ run_tests:
 			end
 
 			// ================================================================
-			// Test 5 — Skeletal MEX1 .mexb Round-Trip (VSKIN + Extended SKEL IBMs & Bone Names)
+			// Test 5 — Skeletal MEX1 .model Round-Trip (VSKIN + Extended SKEL IBMs & Bone Names)
 			// ================================================================
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
@@ -1831,54 +1831,54 @@ run_tests:
 				t0 |= abi0.MESH_FLAG_HAS_EXTRA
 				mem32[ma + abi0.EditMesh.flags] = t0:32
 
-				// Export skinned .mexb
+				// Export skinned .model
 				a0 = bbp
-				addr @a1, g_mexb_buf
+				addr @a1, g_model_bin_buf
 				movi @a2, 65536
 				invoke bb.init
 				a0 = arr
 				a1 = 1
 				a2 = bbp
-				invoke cmex.export_mexb
+				invoke cmod.export_model
 				if r0 ~= 0 then
 					t0 = 35
 					mem64[stack + frame.rc] = t0
 				else
 					a0 = bbp
 					invoke bb.len
-					mem64[stack + frame.mexb_len] = r0
+					mem64[stack + frame.model_bin_len] = r0
 					if r0 == 0 then
 						t0 = 36
 						mem64[stack + frame.rc] = t0
 					end
 				end
 
-				// Validate skinned .mexb
+				// Validate skinned .model
 				t0 = mem64[stack + frame.rc]
 				if t0 == 0 then
-					addr @a0, g_mexb_buf
-					a1 = mem64[stack + frame.mexb_len]
+					addr @a0, g_model_bin_buf
+					a1 = mem64[stack + frame.model_bin_len]
 					addr @a2, g_scratch
 					movi @a3, 262144
-					invoke mex_core.mex_validate_mexb
+					invoke model_core.validate
 					t0 = sext32(r0)
-					if t0 ~= mex_core.MEX_OK then
+					if t0 ~= model_core.OK then
 						t0 = 37
 						mem64[stack + frame.rc] = t0
 					end
 				end
 
-				// Import skinned .mexb & verify joint_count, joints, weights, IBMs, bone_names, joint_map
+				// Import skinned .model & verify joint_count, joints, weights, IBMs, bone_names, joint_map
 				t0 = mem64[stack + frame.rc]
 				if t0 == 0 then
 					addr @rtm, g_rt_skin
 					a0 = rtm
 					a1 = abi0.EditMesh.SIZE
 					invoke mem.zero
-					addr @a0, g_mexb_buf
-					a1 = mem64[stack + frame.mexb_len]
+					addr @a0, g_model_bin_buf
+					a1 = mem64[stack + frame.model_bin_len]
 					a2 = rtm
-					invoke cmex.import_mexb
+					invoke cmod.import_model_binary
 					if r0 ~= 0 then
 						t0 = 38
 						mem64[stack + frame.rc] = t0
@@ -2064,8 +2064,8 @@ run_tests:
 
 				// BC1: 5x3 blocks * 8 B = 120 B
 				addr @a0, g_tex_src
-				a1 = tex_core.TEX_FMT_BC1
-				a2 = tex_mip.TEX_MIP_SRGB_ALBEDO
+				a1 = tex_core.FMT_BC1
+				a2 = tex_mip.SRGB_ALBEDO
 				a3 = 120
 				a4 = 0
 				invoke _verify_gpu_tex
@@ -2077,8 +2077,8 @@ run_tests:
 				t0 = mem64[stack + frame.rc]
 				if t0 == 0 then
 					addr @a0, g_tex_src
-					a1 = tex_core.TEX_FMT_BC7
-					a2 = tex_mip.TEX_MIP_SRGB_ALBEDO
+					a1 = tex_core.FMT_BC7
+					a2 = tex_mip.SRGB_ALBEDO
 					a3 = 240
 					a4 = 0
 					invoke _verify_gpu_tex
@@ -2092,8 +2092,8 @@ run_tests:
 				t0 = mem64[stack + frame.rc]
 				if t0 == 0 then
 					addr @a0, g_tex_src
-					a1 = tex_core.TEX_FMT_ASTC_4X4
-					a2 = tex_mip.TEX_MIP_SRGB_ALBEDO
+					a1 = tex_core.FMT_ASTC_4X4
+					a2 = tex_mip.SRGB_ALBEDO
 					a3 = 240
 					a4 = 0
 					invoke _verify_gpu_tex
@@ -2104,7 +2104,7 @@ run_tests:
 				end
 			end
 
-			// 6b: 17x11 NPOT foliage cutout -> BC3 + TEX_MIP_ALPHA_COVERAGE (240 B)
+			// 6b: 17x11 NPOT foliage cutout -> BC3 + ALPHA_COVERAGE (240 B)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @rtm, g_tex_src
@@ -2135,8 +2135,8 @@ run_tests:
 				end
 
 				addr @a0, g_tex_src
-				a1 = tex_core.TEX_FMT_BC3
-				a2 = tex_mip.TEX_MIP_ALPHA_COVERAGE
+				a1 = tex_core.FMT_BC3
+				a2 = tex_mip.ALPHA_COVERAGE
 				a3 = 240
 				a4 = 0
 				invoke _verify_gpu_tex
@@ -2146,7 +2146,7 @@ run_tests:
 				end
 			end
 
-			// 6c: 17x11 NPOT tangent-space normal map -> BC5 + TEX_MIP_NORMAL + TEX_CS_LINEAR (240 B)
+			// 6c: 17x11 NPOT tangent-space normal map -> BC5 + NORMAL + tex_core.CS_LINEAR (240 B)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @rtm, g_tex_src
@@ -2178,8 +2178,8 @@ run_tests:
 				end
 
 				addr @a0, g_tex_src
-				a1 = tex_core.TEX_FMT_BC5
-				a2 = tex_mip.TEX_MIP_NORMAL
+				a1 = tex_core.FMT_BC5
+				a2 = tex_mip.NORMAL
 				a3 = 240
 				a4 = 1
 				invoke _verify_gpu_tex
@@ -2189,7 +2189,7 @@ run_tests:
 				end
 			end
 
-			// 6d: 17x11 NPOT linear blend mask -> BC4 + TEX_MIP_LINEAR + TEX_CS_LINEAR (120 B)
+			// 6d: 17x11 NPOT linear blend mask -> BC4 + LINEAR + tex_core.CS_LINEAR (120 B)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @rtm, g_tex_src
@@ -2216,8 +2216,8 @@ run_tests:
 				end
 
 				addr @a0, g_tex_src
-				a1 = tex_core.TEX_FMT_BC4
-				a2 = tex_mip.TEX_MIP_LINEAR
+				a1 = tex_core.FMT_BC4
+				a2 = tex_mip.LINEAR
 				a3 = 120
 				a4 = 2
 				invoke _verify_gpu_tex
@@ -2228,7 +2228,7 @@ run_tests:
 			end
 
 			// ================================================================
-			// Test 7 — Multi-Layer Blend Material (MEX_MAT_F_LAYER_BLEND | MEX_MAT_F_MODULATE2X) + SPK
+			// Test 7 — Multi-Layer Blend Material (model_mat.MAT_F_LAYER_BLEND | model_mat.MAT_F_MODULATE2X) + pack
 			// ================================================================
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
@@ -2266,56 +2266,56 @@ run_tests:
 				t0 |= abi0.MESH_FLAG_HAS_EXTRA
 				mem32[ma + abi0.EditMesh.flags] = t0:32
 
-				// Export .mexb & validate
+				// Export .model & validate
 				a0 = bbp
-				addr @a1, g_mexb_buf
+				addr @a1, g_model_bin_buf
 				movi @a2, 65536
 				invoke bb.init
 				a0 = arr
 				a1 = 1
 				a2 = bbp
-				invoke cmex.export_mexb
+				invoke cmod.export_model
 				if r0 ~= 0 then
 					t0 = 190
 					mem64[stack + frame.rc] = t0
 				else
 					a0 = bbp
 					invoke bb.len
-					mem64[stack + frame.mexb_len] = r0
-					addr @a0, g_mexb_buf
-					a1 = mem64[stack + frame.mexb_len]
+					mem64[stack + frame.model_bin_len] = r0
+					addr @a0, g_model_bin_buf
+					a1 = mem64[stack + frame.model_bin_len]
 					addr @a2, g_scratch
 					movi @a3, 262144
-					invoke mex_core.mex_validate_mexb
+					invoke model_core.validate
 					t0 = sext32(r0)
-					if t0 ~= mex_core.MEX_OK then
+					if t0 ~= model_core.OK then
 						t0 = 191
 						mem64[stack + frame.rc] = t0
 					else
-						// Find MEX_SEC_MATS and check tex_ref_count == 4 and material_flags has LAYER_BLEND | MODULATE2X
-						addr @a0, g_mexb_buf
-						a1 = mem64[stack + frame.mexb_len]
-						a2 = mex_core.MEX_SEC_MATS
+						// Find model_core.SEC_MATS and check tex_ref_count == 4 and material_flags has LAYER_BLEND | MODULATE2X
+						addr @a0, g_model_bin_buf
+						a1 = mem64[stack + frame.model_bin_len]
+						a2 = model_core.SEC_MATS
 						addr_stack @a3, frame.read_req
-						invoke mex_core.mex_find_section
+						invoke model_core.find_section
 						t0 = sext32(r0)
-						if t0 ~= mex_core.MEX_OK then
+						if t0 ~= model_core.OK then
 							t0 = 192
 							mem64[stack + frame.rc] = t0
 						else
-							addr @rtm, g_mexb_buf
-							t0 = mem64[stack + frame.read_req + mex_core.MexSectionDesc.byte_off]
+							addr @rtm, g_model_bin_buf
+							t0 = mem64[stack + frame.read_req + model_core.SectionDesc.byte_off]
 							rtm += t0
-							t0 = mem32[rtm + mex_mat.MexMatSectionHeader.tex_ref_count]
+							t0 = mem32[rtm + model_mat.MatSectionHeader.tex_ref_count]
 							if t0 ~= 4 then
 								t0 = 193
 								mem64[stack + frame.rc] = t0
 							else
-								t0 = mem64[rtm + mex_mat.MexMatSectionHeader.params_off]
+								t0 = mem64[rtm + model_mat.MatSectionHeader.params_off]
 								rtm += t0
-								t0 = mem32[rtm + mex_mat.MexMaterialParams.material_flags]
-								t1 = mex_mat.MEX_MAT_F_LAYER_BLEND
-								t1 |= mex_mat.MEX_MAT_F_MODULATE2X
+								t0 = mem32[rtm + model_mat.MaterialParams.material_flags]
+								t1 = model_mat.MAT_F_LAYER_BLEND
+								t1 |= model_mat.MAT_F_MODULATE2X
 								t0 &= t1
 								if t0 ~= t1 then
 									t0 = 194
@@ -2326,44 +2326,44 @@ run_tests:
 					end
 				end
 
-				// Export SPK bundle and verify blend_layer1.tex, blend_mask.tex, detail_overlay.tex exist
+				// Export SPK bundle and verify blend_layer1.texture, blend_mask.texture, detail_overlay.texture exist
 				t0 = mem64[stack + frame.rc]
 				if t0 == 0 then
 					a0 = bbp
-					addr @a1, g_spk_buf
+					addr @a1, g_pack_buf
 					movi @a2, 131072
 					invoke bb.init
-					addr @a0, g_mexb_buf
-					a1 = mem64[stack + frame.mexb_len]
+					addr @a0, g_model_bin_buf
+					a1 = mem64[stack + frame.model_bin_len]
 					a2 = arr
 					a3 = 1
 					a4 = bbp
-					invoke cspk.export_spk_bundle
+					invoke cpack.export_pack_bundle
 					if r0 ~= 0 then
 						t0 = 195
 						mem64[stack + frame.rc] = t0
 					else
 						a0 = bbp
 						invoke bb.len
-						mem64[stack + frame.spk_len] = r0
-						addr @a0, g_spk_buf
-						a1 = mem64[stack + frame.spk_len]
-						addr_stack @a2, frame.spk_arch
+						mem64[stack + frame.pack_len] = r0
+						addr @a0, g_pack_buf
+						a1 = mem64[stack + frame.pack_len]
+						addr_stack @a2, frame.pack_arch
 						addr @a3, g_scratch
 						movi @a4, 262144
-						invoke spk_core.spk_validate
+						invoke pack_core.validate
 						t0 = sext32(r0)
-						if t0 ~= spk_core.SPK_OK then
+						if t0 ~= pack_core.OK then
 							t0 = 196
 							mem64[stack + frame.rc] = t0
 						else
-							addr_stack @a0, frame.spk_arch
+							addr_stack @a0, frame.pack_arch
 							addr @a1, s_blend_mask_path
-							a2 = 21
+							a2 = 25
 							addr_stack @a3, frame.dir_idx
-							invoke spk_core.spk_find
+							invoke pack_core.find
 							t0 = sext32(r0)
-							if t0 ~= spk_core.SPK_OK then
+							if t0 ~= pack_core.OK then
 								t0 = 197
 								mem64[stack + frame.rc] = t0
 							end
@@ -2394,14 +2394,14 @@ run_tests:
 			end
 
 			// ================================================================
-			// Test 9 — Multi-UV (MEX_SEC_VEXTRA) & Layered uv_set_index (Issue #5 Stream A)
+			// Test 9 — Multi-UV (model_core.SEC_VEXTRA) & Layered uv_set_index (Issue #5 Stream A)
 			// ================================================================
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				a0 = ma
 				a1 = arr
 				a2 = bbp
-				invoke _test_mex_vextra
+				invoke _test_model_vextra
 				if r0 ~= 0 then
 					mem64[stack + frame.rc] = r0
 				end
@@ -2438,32 +2438,32 @@ emit zstd.text
 emit corphish.text
 emit fm.text
 emit em.text
-emit mex_core.text
-emit mex_mat.text
-emit mex_text.text
+emit model_core.text
+emit model_mat.text
+emit model_text.text
 emit tex_core.text
 emit tex_mip.text
 emit tex_codec.text
-emit spk_core.text
-emit cmex.text
+emit pack_core.text
+emit cmod.text
 emit ctex.text
-emit cspk.text
+emit cpack.text
 
 align 0x1000
 rx_end:
 
 ro_start:
-s_model_path:      byte "assets/model.mexb", 0
-s_blend_mask_path: byte "assets/blend_mask.tex", 0
+s_model_path:      byte "assets/scene.model", 0
+s_blend_mask_path: byte "assets/blend_mask.texture", 0
 s_bone_root:       byte "root", 0
 s_bone_tip:        byte "tip", 0
-s_pass:            byte "PASS: test_mex_tex_spk (MEX1 .mexb + REGI_ERR_CAP, MEX1 .mex text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC4/BC5/BC7/ASTC_4X4, Multi-Layer Blend, Multi-Mat tri_tags, Multi-UV VEXTRA)\n"
+s_pass:            byte "PASS: test_model_texture_pack (MEX1 .model + REGI_ERR_CAP, MEX1 .model.txt text, TEX1 17x11 NPOT + textureless=1, SPK1 bundle extract, MEX1 skeletal VSKIN+SKEL, GPU BC1/BC3/BC4/BC5/BC7/ASTC_4X4, Multi-Layer Blend, Multi-Mat tri_tags, Multi-UV VEXTRA)\n"
 s_pass_end:
 
 emit corphish.rodata
-emit mex_text.rodata
-emit cmex.rodata
-emit cspk.rodata
+emit model_text.rodata
+emit cmod.rodata
+emit cpack.rodata
 
 align 0x1000
 ro_end:
@@ -2473,8 +2473,8 @@ region bss, address=rw_start
 g_thread_ctx:  reserve abi0.ThreadContext, align=64
 g_box:         reserve abi0.EditMesh, align=8
 g_box2:        reserve abi0.EditMesh, align=8
-g_rt_mexb:     reserve abi0.EditMesh, align=8
-g_rt_mext:     reserve abi0.EditMesh, align=8
+g_rt_model_bin:     reserve abi0.EditMesh, align=8
+g_rt_model_text:     reserve abi0.EditMesh, align=8
 g_rt_skin:     reserve abi0.EditMesh, align=8
 g_skin_extra:  reserve abi0.MeshExtra, align=16
 g_skin_extra2: reserve abi0.MeshExtra, align=16
@@ -2489,13 +2489,13 @@ g_mesh_arr:    reserve u64[4], align=8
 g_bb:          reserve bb.ByteBuf, align=8
 g_small_bb:    reserve bb.ByteBuf, align=8
 g_small_buf:   reserve u8[64], align=16
-g_mexb_buf:    reserve u8[65536], align=16
-g_mext_buf:    reserve u8[65536], align=16
+g_model_bin_buf:    reserve u8[65536], align=16
+g_model_text_buf:    reserve u8[65536], align=16
 g_tex_src:     reserve u8[1024], align=16
 g_tex_dst:     reserve u8[4096], align=16
 g_tex_buf:     reserve u8[65536], align=16
-g_spk_buf:     reserve u8[131072], align=16
-g_spk_extract: reserve u8[65536], align=16
+g_pack_buf:     reserve u8[131072], align=16
+g_pack_extract: reserve u8[65536], align=16
 g_scratch:     reserve u8[262144], align=64
 mem_end:
 end

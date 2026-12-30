@@ -194,7 +194,7 @@ def build_registry():
             "tx(action:'begin'|'commit'|'abort'|'restore',tx?,rev?)",
             "export(spec,rev?,inline?)",
         ],
-        "out_keys": ["out.png", "out.svg", "pathtrace.png", "pathtrace.exr", "pathtrace.hdr", "part.glb", "part.obj", "part.stl", "part.ply", "part.3mf", "part.step", "part.vox", "scene.blend", "scene.usda", "clip.bvh", "seq.otio", "splat.spz", "part.mexb", "part.mex", "map.tex", "bundle.spk"],
+        "out_keys": ["out.png", "out.svg", "pathtrace.png", "pathtrace.exr", "pathtrace.hdr", "part.glb", "part.obj", "part.stl", "part.ply", "part.3mf", "part.step", "part.vox", "scene.blend", "scene.usda", "clip.bvh", "seq.otio", "splat.spz", "part.model", "part.model.txt", "map.texture", "bundle.pack"],
         "roadmap_internal": "[roadmap/internal] script reflection op(name)/Properties(id) and non-MESH KIND_* script bindings",
     }
 
@@ -206,7 +206,7 @@ def build_registry():
             "camera(x,y,z,tx,ty,tz[,fov_deg]) (overrides path-trace camera)",
             "light(x,y,z,r,g,b[,radius]) (overrides path-trace area light)",
         ],
-        "import_attach": ["load(\"file.glb|obj|stl|mexb|mex|spk\")", "del(Name|\"Name\")", "attach(Parent,\"BoneName\")"],
+        "import_attach": ["load(\"file.glb|obj|stl|model|model.txt|pack\")", "del(Name|\"Name\")", "attach(Parent,\"BoneName\")"],
         "roadmap_internal": "[roadmap/internal] scene.use, object, collection, instance, parent, view_layer, empty",
     }
 
@@ -216,7 +216,7 @@ def build_registry():
         "primitives": [
             "box(w,d,h)", "plane(w,d)", "cyl(r,h,seg:)", "cone(r,h,seg:)", "sphere(r,seg:)", "qef_box(w,d,h)",
             "pipe(r_out,r_in,h,seg:)", "gear(teeth,module,h,bore:)", "loft(r0,r1,h,seg:)",
-            "revolve([(r,z),...],seg:)", "extrude2d([(x,y),...],h)", "load(\"file.glb|obj|stl|mexb|mex|spk\")",
+            "revolve([(r,z),...],seg:)", "extrude2d([(x,y),...],h)", "load(\"file.glb|obj|stl|model|model.txt|pack\")",
         ],
         "kwargs": "box: w|x,d|y,h|z; cyl/cone: r|radius,h|z,seg:; pipe: r_out|ro,r_in|ri,h,seg:; gear: teeth|z (dimless),module|m,h,bore:; loft: r0,r1,h,seg:",
         "booleans": ["Part|cut(ToolExpr[,at:[(x,y,z),...]|[(...) for i in range(n)]])", "Part|union(ToolExpr[,at:[...]])", "Part|intersect(ToolExpr)"],
@@ -316,7 +316,7 @@ def build_registry():
         "topic": "uv", "page": "1", "next": None,
         "callable": [
             "Part|uv_unwrap() (seam-safe 6-chart smart box unwrap splitting chart seams)",
-            "Part|tex(\"file.png|tex\"[,slot]) (bind texture slot 0..3; slot is dimensionless)",
+            "Part|texture(\"file.texture|png\"[,slot]) (bind texture slot 0..3; slot is dimensionless)",
         ],
         "roadmap_internal": "[roadmap/internal] abf, lscm, slim, uv.seam, uv.pin, uv.pack_islands, uv.udim",
     }
@@ -382,7 +382,7 @@ def build_registry():
             "slate", "oak", "wood", "plastic", "rubber", "ceramic",
             "red", "green", "blue", "white", "black", "gray",
         ],
-        "textures": ["Part|tex(\"file.png|tex\"[,slot]) (slots 0..3)"],
+        "textures": ["Part|texture(\"file.texture|png\"[,slot]) (slots 0..3)"],
         "roadmap_internal": "[roadmap/internal] principled_v2/openpbr/hair/emission shader graphs, sdf.slot/materials/paint",
     }
 
@@ -451,16 +451,18 @@ def build_registry():
     # 16. io
     pages[("io", "1")] = {
         "topic": "io", "page": "1", "next": None,
-        "callable_import": ["load(\"file.glb|obj|stl|mexb|mex|spk\")", "tex(\"file.png|tex\"[,slot])", "anim(\"clip.glb\",time_sec)", "play(\"clip.glb\")"],
-        "check_and_convert": {"src": "Part=load(\"part.spk\"); ?observe(); ?lint()", "out": ["part.mexb", "part.glb", "part.png"]},
-        "sharkk": {
-            "mexb": "Binary mesh; prefer for large models, skin and UVs. load merges parts.",
-            "mex": "Inline text geometry, quantized, one lattice chunk. If export fails use .mexb.",
-            "spk": "Bundle: assets/model.mexb plus optional raw TEX albedo_0, blend_layer1, blend_mask and detail_overlay. Not a general pack extractor.",
-            "tex": "Bind mip 0 on UV meshes, slots 0..3. Export first bound texture or Studio fallback; use _rgba8.tex for uncompressed pixels.",
+        "callable_import": ["load(\"file.glb|obj|stl|model|model.txt|pack\")", "texture(\"file.texture|png\"[,slot])", "anim(\"clip.glb\",time_sec)", "play(\"clip.glb\")"],
+        "check_and_convert": {"src": "Part=load(\"part.pack\"); ?observe(); ?lint()", "out": ["part.model", "part.glb", "part.png"]},
+        "native_assets": {
+            "model": "Binary export; load detects binary or text; prefer for large models, skin and UVs. load merges parts.",
+            "model.txt": "Inline text geometry, quantized, one lattice chunk. If export fails use .model.",
+            "pack": "Bundle: assets/scene.model plus optional .texture albedo_0, blend_layer1, blend_mask and detail_overlay. Not a general pack extractor.",
+            "texture": "tex() alias. Bind mip 0 on UV meshes, slots 0..3. Export first bound texture or Studio fallback; use _rgba8.texture for uncompressed pixels.",
         },
+        "cli": "texture, texture-batch, pack (.pack), compress/decompress (.crph)",
+        "legacy_shims": ".mexb/.mex, .tex and .spk alias model binary/text, texture and pack.",
         "native_formats": [
-            "mexb", "mex", "tex", "spk", "png", "svg", "qoi", "exr (HDR f16)", "hdr (Radiance RGBE)",
+            "model", "model.txt", "texture", "pack", "png", "svg", "qoi", "exr (HDR f16)", "hdr (Radiance RGBE)",
             "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)",
             "step (AP214 analytic B-Rep: PLANE/CYLINDRICAL/CONICAL/SPHERICAL/TOROIDAL + FACE_BOUND)",
             "vox (MagicaVoxel v150)",

@@ -45,8 +45,8 @@ import "l4_render/core/render_core.asm" as rc
 import "l6_io/io_util.asm" as iou
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/import_mesh.asm" as imesh
-import "l6_io/codec_mex.hydro" as cmex
-import "l6_io/codec_spk.hydro" as cspk
+import "l6_io/codec_model.hydro" as cmod
+import "l6_io/codec_pack.hydro" as cpack
 
 MESH_INPUT_BYTES = 67108864
 import "l6_io/anim_glb.asm" as aglb
@@ -846,6 +846,14 @@ contract _cur_scan_ident
 	stack_net 0
 end
 
+contract match_suffix
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
 contract _span_eq_lit
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -879,7 +887,7 @@ contract _eval_find_mesh
 end
 
 region rodata
-	emit_once cspk.rodata
+	emit_once cpack.rodata
 s_kw_units:      byte "units"
 s_kw_let:        byte "let"
 s_kw_def:        byte "def"
@@ -1020,6 +1028,26 @@ s_kw_axis_x:        byte "x"
 s_kw_axis_y:        byte "y"
 s_kw_axis_z:        byte "z"
 s_kw_load:          byte "load"
+load_suffixes:
+	byte 4, 1, ".obj"
+	byte 4, 2, ".stl"
+	byte 6, 3, ".model"
+	byte 10, 3, ".model.txt"
+	byte 5, 5, ".pack"
+	// LEGACY_FORMAT_SHIM_START
+	byte 5, 3, ".mexb"
+	byte 4, 3, ".mex"
+	byte 4, 5, ".spk"
+	// LEGACY_FORMAT_SHIM_END
+	byte 0, 0
+texture_suffixes:
+	byte 8, 1, ".texture"
+	byte 4, 1, ".png"
+	// LEGACY_FORMAT_SHIM_START
+	byte 4, 1, ".tex"
+	// LEGACY_FORMAT_SHIM_END
+	byte 0, 0
+s_kw_texture:       byte "texture"
 s_kw_tex:           byte "tex"
 s_kw_anim:          byte "anim"
 s_kw_play:          byte "play"
@@ -1173,7 +1201,7 @@ s_feat_fob:      byte " oblique="
 end
 
 region text
-	emit_once cspk.decode
+	emit_once cpack.decode
 
 // ---- Small Formatting Helpers ----
 
@@ -1191,6 +1219,46 @@ _span_eq_lit:
 				invoke mem.eq
 			end
 		end
+		ret
+	end
+
+// Match a bounded path against (length, result, lowercase suffix) records.
+align 4
+match_suffix:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, n @ abi.arg3, p @ abi.arg4, i @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		n = mem8[a2]
+		while n ~= 0 do
+			if a1 >=u n then
+				p = a0
+				p += a1
+				p -= n
+				i = 0
+				while i <u n do
+					t0 = mem8[p + i]
+					if t0 >=u 'A' then
+						if t0 <=u 'Z' then
+							t0 |= 0x20
+						end
+					end
+					t1 = a2
+					t1 += i
+					t1 = mem8[t1 + 2]
+					if t0 ~= t1 then
+						break
+					end
+					i += 1
+				end
+				if i == n then
+					break
+				end
+			end
+			a2 += n
+			a2 += 2
+			n = mem8[a2]
+		end
+		r0 = mem8[a2 + 1]
 		ret
 	end
 
@@ -6358,12 +6426,19 @@ _eval_try_m5_op:
 										matched = r0
 									end
 								else
-									// 6. PNG or TEX1 texture binding: | tex("file.tex")
+									// 6. PNG or TEX1 texture binding: | texture("file.texture")
 									a0 = mem64[stack + frame.kw_p]
 									a1 = mem64[stack + frame.kw_l]
-									addr @a2, s_kw_tex
-									a3 = 3
+									addr @a2, s_kw_texture
+									a3 = 7
 									invoke _span_eq_lit
+									if r0 == 0 then
+										a0 = mem64[stack + frame.kw_p]
+										a1 = mem64[stack + frame.kw_l]
+										addr @a2, s_kw_tex
+										a3 = 3
+										invoke _span_eq_lit
+									end
 									if r0 ~= 0 then
 										a0 = curp
 										invoke _cur_skip_ws
@@ -6393,7 +6468,7 @@ _eval_try_m5_op:
 													mem64[stack + frame.v1] = a2        // path_len
 													t0 += 1
 													mem64[curp + EvalCur.pos] = t0
-													// Optional 2nd argument: material slot index (0..3), e.g. | tex("eyemouth.png", 1)
+													// Optional 2nd argument: material slot index (0..3), e.g. | texture("eyemouth.png", 1)
 													t0 = 0
 													mem64[stack + frame.v2] = t0
 													a0 = curp
@@ -6419,15 +6494,25 @@ _eval_try_m5_op:
 														end
 													end
 													if matched == 1 then
-														movi @a0, sys.AT_FDCWD
-														a1 = mem64[curp + EvalCur.src]
+														a0 = mem64[curp + EvalCur.src]
 														t0 = mem64[stack + frame.v0]
-														a1 += t0
-														a2 = mem64[stack + frame.v1]
-														a3 = mp
-														a4 = mem64[stack + frame.v2]
-														invoke iglb.load_png_texture_slot_jailed
-														matched = r0
+														a0 += t0
+														a1 = mem64[stack + frame.v1]
+														addr @a2, texture_suffixes
+														invoke match_suffix
+														if r0 == 0 then
+															matched = abi0.REGI_ERR_PARSE
+														else
+															movi @a0, sys.AT_FDCWD
+															a1 = mem64[curp + EvalCur.src]
+															t0 = mem64[stack + frame.v0]
+															a1 += t0
+															a2 = mem64[stack + frame.v1]
+															a3 = mp
+															a4 = mem64[stack + frame.v2]
+															invoke iglb.load_png_texture_slot_jailed
+															matched = r0
+														end
 													end
 												end
 											else
@@ -11027,81 +11112,15 @@ _eval_prim_or_ident:
 										t0 = mem64[stack + frame.tmp_a]
 										a1 += t0
 										a2 = mem64[stack + frame.tmp_b]
-										t0 = 0
-										if a2 >=u 5 then
-											t1 = a1
-											t1 += a2
-											t1 -= 5
-											a0 = mem8[t1 + 0]
-											if a0 == '.' then
-												a0 = mem8[t1 + 1]
-												a0 |= 0x20
-												if a0 == 'm' then
-													a0 = mem8[t1 + 2]
-													a0 |= 0x20
-													if a0 == 'e' then
-														a0 = mem8[t1 + 3]
-														a0 |= 0x20
-														if a0 == 'x' then
-															a0 = mem8[t1 + 4]
-															a0 |= 0x20
-															if a0 == 'b' then
-																t0 = 3
-															end
-														end
-													end
-												end
-											end
-										end
-										if t0 == 0 then
-											if a2 >=u 4 then
-												t1 = a1
-												t1 += a2
-												t1 -= 4
-												a0 = mem8[t1 + 0]
-												if a0 == '.' then
-													a0 = mem8[t1 + 1]
-													a0 |= 0x20
-													if a0 == 'o' then
-														a0 = mem8[t1 + 2]
-														a0 |= 0x20
-														if a0 == 'b' then
-															a0 = mem8[t1 + 3]
-															a0 |= 0x20
-															if a0 == 'j' then
-																t0 = 1
-															end
-														end
-													elseif a0 == 's' then
-														a0 = mem8[t1 + 2]
-														a0 |= 0x20
-														if a0 == 't' then
-															a0 = mem8[t1 + 3]
-															a0 |= 0x20
-															if a0 == 'l' then
-																t0 = 2
-															end
-														elseif a0 == 'p' then
-															a0 = mem8[t1 + 3]
-															a0 |= 0x20
-															if a0 == 'k' then
-																t0 = 5
-															end
-														end
-													elseif a0 == 'm' then
-														a0 = mem8[t1 + 2]
-														a0 |= 0x20
-														if a0 == 'e' then
-															a0 = mem8[t1 + 3]
-															a0 |= 0x20
-															if a0 == 'x' then
-																t0 = 4
-															end
-														end
-													end
-												end
-											end
-										end
+										a0 = a1
+										a1 = a2
+										addr @a2, load_suffixes
+										invoke match_suffix
+										t0 = r0
+										a1 = mem64[curp + EvalCur.src]
+										t1 = mem64[stack + frame.tmp_a]
+										a1 += t1
+										a2 = mem64[stack + frame.tmp_b]
 										if t0 == 0 then
 											movi @a0, sys.AT_FDCWD
 											a3 = mp
@@ -11139,12 +11158,10 @@ _eval_prim_or_ident:
 												elseif t0 == 2 then
 													invoke imesh.import_stl
 												elseif t0 == 3 then
-													invoke cmex.import_mexb
-												elseif t0 == 4 then
-													invoke cmex.import_mex_text
+													invoke cmod.import_model
 												else
 													movi @a3, MESH_INPUT_BYTES
-													invoke cspk.import_spk_model
+													invoke cpack.import_pack_model
 												end
 												mem64[stack + frame.arg_v1] = r0
 												a0 = mem64[stack + frame.io_p]
@@ -12592,7 +12609,7 @@ _eval_pipe_op_non_csg_base:
 												end
 											end
 										else
-											// 9. Try M5/M6 ops (remesh, decimate, uv_unwrap, sculpt, smooth, flatten, pinch, bend_ik, skin_twist, tex, anim, play, swirl)
+											// 9. Try M5/M6 ops (remesh, decimate, uv_unwrap, sculpt, smooth, flatten, pinch, bend_ik, skin_twist, texture, anim, play, swirl)
 											a0 = sess
 											a1 = curp
 											a2 = mp

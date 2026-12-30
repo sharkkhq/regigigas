@@ -1,5 +1,5 @@
-// src/l6_io/codec_tex.hydro — Layer 6: Native Dual-Arch TEX1 GPU Texture Codec
-// Wires std/gfx/{tex,tex_mip,tex_codec}.asm into Regigigas Layer-6 I/O.
+// src/l6_io/codec_texture.hydro — Layer 6: Native Dual-Arch Texture GPU Codec
+// Wires std/image/{texture,texture_mip,texture_codec}.hydro into Regigigas Layer-6 I/O.
 // Supports Semantic Mip Generation (sRGB Albedo, Linear, Normal, Alpha Coverage) and
 // Native GPU Block Compression (BC1, BC3, BC4, BC5, BC7, ASTC_4X4, RGBA8).
 // Zero artificial texture caps, pin-safe (zero abi.s5/r15/x28), zero leaks.
@@ -13,11 +13,11 @@ import "std/compress/lz4.hydro" as lz4
 import "std/compress/zstd.hydro" as zstd
 import "std/compress/corphish.hydro" as corphish
 import "l0_abi/core.asm" as abi0
-import "std/image/tex.hydro" as tex
-import "std/image/tex_mip.hydro" as tmip
-import "std/image/tex_codec.hydro" as tcod
+import "std/image/texture.hydro" as texture
+import "std/image/texture_mip.hydro" as tmip
+import "std/image/texture_codec.hydro" as tcod
 
-export struct TexExportCfg
+export struct TextureExportCfg
     w:            u32
     h:            u32
     fmt:          u16
@@ -27,9 +27,9 @@ export struct TexExportCfg
     comp_mode:    u8 // 0 = default ZSTD, 1 = NONE, 2 = LZ4, 3 = ZSTD
     _pad:         [2]u8
 end
-const assert(sizeof(TexExportCfg) == 16)
+const assert(sizeof(TextureExportCfg) == 16)
 
-export struct TexPrecompCfg
+export struct TexturePrecompCfg
     w:           u32
     h:           u32
     fmt:         u16
@@ -40,7 +40,7 @@ export struct TexPrecompCfg
     _pad:        [2]u8
     avg_bits:    [4]u32
 end
-const assert(sizeof(TexPrecompCfg) == 32)
+const assert(sizeof(TexturePrecompCfg) == 32)
 
 export struct TextureSlot
     rgba: *u8
@@ -51,10 +51,10 @@ end
 const assert(sizeof(TextureSlot) == 24)
 
 region decode, exec
-    asm [=[ emit_once tex.decode
+    asm [=[ emit_once texture.decode
     emit_once tcod.decode ]=]
 
-    export function bind_tex_slot(data: *const u8, len: usize, ex: *abi0.MeshExtra, slot: u64): i64
+    export function bind_texture_slot(data: *const u8, len: usize, ex: *abi0.MeshExtra, slot: u64): i64
         if ex == nil or slot > 3 then return abi0.REGI_ERR_INVAL end
         local dst: *TextureSlot = (&ex.tex_rgba) as *TextureSlot
         if slot > 0 then dst = (&ex.tex_extra[(slot - 1) * 24]) as *TextureSlot end
@@ -62,8 +62,8 @@ region decode, exec
     end
 
     export function decode_slot(data: *const u8, len: usize, dst: *TextureSlot): i64
-        local hdr: tex.TexHeader
-        if tex.open_header(data, len, &hdr) ~= tex.OK then return abi0.REGI_ERR_PARSE end
+        local hdr: texture.Header
+        if texture.open_header(data, len, &hdr) ~= texture.OK then return abi0.REGI_ERR_PARSE end
         // Apply the same per-texture decoded budget as the jailed PNG loader.
         local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
         if hdr.width > 4096 or hdr.height > 4096 or pixels > 4194304 then return abi0.REGI_ERR_CAP end
@@ -72,7 +72,7 @@ region decode, exec
         if rgba == nil then return abi0.REGI_ERR_OOM end
         local w: u32 = 0
         local h: u32 = 0
-        local rc = import_tex_rgba8(data, len, rgba, size, &w, &h)
+        local rc = import_texture_rgba8(data, len, rgba, size, &w, &h)
         if rc ~= abi0.REGI_OK then
             local _drop = vm.free(rgba, size)
             return rc
@@ -88,18 +88,18 @@ region decode, exec
     end
 
     function _is_supported_fmt(fmt: u16): bool
-        if fmt == tex.TEX_FMT_RGBA8 then return true end
-        if fmt == tex.TEX_FMT_BC1 then return true end
-        if fmt == tex.TEX_FMT_BC3 then return true end
-        if fmt == tex.TEX_FMT_BC4 then return true end
-        if fmt == tex.TEX_FMT_BC5 then return true end
-        if fmt == tex.TEX_FMT_BC7 then return true end
-        if fmt == tex.TEX_FMT_ASTC_4X4 then return true end
+        if fmt == texture.FMT_RGBA8 then return true end
+        if fmt == texture.FMT_BC1 then return true end
+        if fmt == texture.FMT_BC3 then return true end
+        if fmt == texture.FMT_BC4 then return true end
+        if fmt == texture.FMT_BC5 then return true end
+        if fmt == texture.FMT_BC7 then return true end
+        if fmt == texture.FMT_ASTC_4X4 then return true end
         return false
     end
 
-    function decode_base(data: *const u8, len: usize, desc: *const tex.TexMipDesc, dst: *u8, cap: usize): i64
-        local req: tex.TexDecodeMipReq
+    function decode_base(data: *const u8, len: usize, desc: *const texture.MipDesc, dst: *u8, cap: usize): i64
+        local req: texture.DecodeMipReq
         req.buf = data
         req.len = len
         req.desc = desc
@@ -107,25 +107,25 @@ region decode, exec
         req.dst_cap = cap
         req.scratch = nil
         req.scratch_cap = 0
-        if desc.compression == tex.TEX_COMP_ZSTD then
-            req.scratch_cap = tex.TEX_ZSTD_DEC_SCRATCH_BYTES
-        elseif desc.compression == tex.TEX_COMP_CORPHISH then
-            req.scratch_cap = tex.tex_corphish_dec_scratch(data, len, desc)
+        if desc.compression == texture.COMP_ZSTD then
+            req.scratch_cap = texture.ZSTD_DEC_SCRATCH_BYTES
+        elseif desc.compression == texture.COMP_CORPHISH then
+            req.scratch_cap = texture.corphish_dec_scratch(data, len, desc)
             if req.scratch_cap == 0 then return abi0.REGI_ERR_PARSE end
         end
         if req.scratch_cap > 0 then
             req.scratch = vm.alloc_rw(req.scratch_cap)
             if req.scratch == nil then return abi0.REGI_ERR_OOM end
         end
-        local rc = tex.decode_mip_ex(&req)
+        local rc = texture.decode_mip_ex(&req)
         if req.scratch ~= nil then
             local _f = vm.free(req.scratch, req.scratch_cap)
         end
-        if rc ~= tex.OK then return abi0.REGI_ERR_PARSE end
+        if rc ~= texture.OK then return abi0.REGI_ERR_PARSE end
         return abi0.REGI_OK
     end
 
-    export function import_tex_rgba8(
+    export function import_texture_rgba8(
         data: *const u8,
         len: usize,
         out_rgba: *u8,
@@ -137,29 +137,29 @@ region decode, exec
             return abi0.REGI_ERR_INVAL
         end
 
-        local b3_scratch: *u8 = vm.alloc_rw(tex.TEX_BLAKE3_SCRATCH_BYTES)
+        local b3_scratch: *u8 = vm.alloc_rw(texture.BLAKE3_SCRATCH_BYTES)
         if b3_scratch == nil then
             return abi0.REGI_ERR_OOM
         end
 
-        local vrc: i64 = tex.validate(data, len, b3_scratch)
-        local _fb = vm.free(b3_scratch, tex.TEX_BLAKE3_SCRATCH_BYTES)
-        if vrc ~= tex.OK then
+        local vrc: i64 = texture.validate(data, len, b3_scratch)
+        local _fb = vm.free(b3_scratch, texture.BLAKE3_SCRATCH_BYTES)
+        if vrc ~= texture.OK then
             return abi0.REGI_ERR_PARSE
         end
 
-        local hdr: tex.TexHeader
-        local hrc: i64 = tex.open_header(data, len, &hdr)
-        if hrc ~= tex.OK then
+        local hdr: texture.Header
+        local hrc: i64 = texture.open_header(data, len, &hdr)
+        if hrc ~= texture.OK then
             return abi0.REGI_ERR_PARSE
         end
-        if hdr.dimension ~= tex.TEX_DIM_2D or not _is_supported_fmt(hdr.pixel_format) then
+        if hdr.dimension ~= texture.DIM_2D or not _is_supported_fmt(hdr.pixel_format) then
             return abi0.REGI_ERR_UNSUP
         end
 
-        local desc: tex.TexMipDesc
-        local mrc: i64 = tex.get_mip_desc(data, len, &hdr, 0, &desc)
-        if mrc ~= tex.OK then
+        local desc: texture.MipDesc
+        local mrc: i64 = texture.get_mip_desc(data, len, &hdr, 0, &desc)
+        if mrc ~= texture.OK then
             return abi0.REGI_ERR_PARSE
         end
 
@@ -172,8 +172,8 @@ region decode, exec
             return abi0.REGI_ERR_CAP
         end
 
-        local drc: i64 = tex.OK
-        if hdr.pixel_format == tex.TEX_FMT_RGBA8 then
+        local drc: i64 = texture.OK
+        if hdr.pixel_format == texture.FMT_RGBA8 then
             if (desc.uncompressed_bytes as usize) > max_bytes then
                 return abi0.REGI_ERR_CAP
             end
@@ -195,8 +195,8 @@ region decode, exec
                 return rc
             end
 
-            local dreq: tcod.TexBlockDecodeReq
-            local _zd = smem.zero((&dreq) as *u8, sizeof(tcod.TexBlockDecodeReq))
+            local dreq: tcod.BlockDecodeReq
+            local _zd = smem.zero((&dreq) as *u8, sizeof(tcod.BlockDecodeReq))
             dreq.blocks = blk_buf as *const u8
             dreq.blocks_len = blk_len
             dreq.dst_rgba = out_rgba
@@ -208,8 +208,8 @@ region decode, exec
             local _fb1 = vm.free(blk_buf, blk_len)
         end
 
-        if drc ~= tex.OK then
-            if drc == tex.ERR_NOSPC then
+        if drc ~= texture.OK then
+            if drc == texture.ERR_NOSPC then
                 return abi0.REGI_ERR_CAP
             end
             return abi0.REGI_ERR_PARSE
@@ -296,7 +296,7 @@ region text
         local inv_n: f64 = 1.0 / (n_px as f64)
         local sum_a: u64 = 0
 
-        if color_space == tex.TEX_CS_LINEAR then
+        if color_space == texture.CS_LINEAR then
             local sum_r: u64 = 0
             local sum_g: u64 = 0
             local sum_b: u64 = 0
@@ -335,9 +335,9 @@ region text
         out_bits[3] = _clamp01_f32_bits(((sum_a as f64) * inv_n) / 255.0)
     end
 
-    export function export_tex_gpu(
+    export function export_texture_gpu(
         rgba: *const u8,
-        cfg: *const TexExportCfg,
+        cfg: *const TextureExportCfg,
         out_bb: *u8
     ): i64
         if rgba == nil or cfg == nil or out_bb == nil then
@@ -352,7 +352,7 @@ region text
         local alpha_ref: u8 = cfg.alpha_ref_u8
         local comp_mode: u8 = cfg.comp_mode
 
-        if w == 0 or h == 0 or color_space > tex.TEX_CS_SRGB or mip_mode > tmip.TEX_MIP_ALPHA_COVERAGE or comp_mode > 4 then
+        if w == 0 or h == 0 or color_space > texture.CS_SRGB or mip_mode > tmip.ALPHA_COVERAGE or comp_mode > 4 then
             return abi0.REGI_ERR_INVAL
         end
         if not _is_supported_fmt(fmt) then
@@ -372,20 +372,20 @@ region text
 
         // Force TEX_CS_LINEAR on linear-only formats (BC4/BC5) and normal maps;
         // auto-tag TEX_F_NORMAL_DERIVE_Z on BC5 or TEX_MIP_NORMAL.
-        if fmt == tex.TEX_FMT_BC4 or fmt == tex.TEX_FMT_BC5 or mip_mode == tmip.TEX_MIP_NORMAL then
-            color_space = tex.TEX_CS_LINEAR
+        if fmt == texture.FMT_BC4 or fmt == texture.FMT_BC5 or mip_mode == tmip.NORMAL then
+            color_space = texture.CS_LINEAR
         end
-        local tex_flags: u32 = tex.TEX_F_TAIL_STREAMABLE
-        if fmt == tex.TEX_FMT_BC5 or mip_mode == tmip.TEX_MIP_NORMAL then
-            tex_flags = tex_flags | tex.TEX_F_NORMAL_DERIVE_Z
+        local tex_flags: u32 = texture.F_TAIL_STREAMABLE
+        if fmt == texture.FMT_BC5 or mip_mode == tmip.NORMAL then
+            tex_flags = tex_flags | texture.F_NORMAL_DERIVE_Z
         end
 
         local eff_alpha_ref: u8 = alpha_ref
-        if mip_mode == tmip.TEX_MIP_ALPHA_COVERAGE and eff_alpha_ref == 0 then
+        if mip_mode == tmip.ALPHA_COVERAGE and eff_alpha_ref == 0 then
             eff_alpha_ref = 128
         end
 
-        // Compute mip chain geometry (1..TEX_MAX_MIPS) and exact GPU block byte sizes via tex.mip_layout
+        // Compute mip chain geometry (1..TEX_MAX_MIPS) and exact GPU block byte sizes via texture.mip_layout
         local mip_w: [16]u32
         local mip_h: [16]u32
         local rgba_off: [16]u64
@@ -399,21 +399,21 @@ region text
         local blk_chain_bytes: u64 = 0
         local payload_bound: u64 = 0
 
-        while mip_count < tex.TEX_MAX_MIPS do
+        while mip_count < texture.MAX_MIPS do
             local idx: u64 = mip_count as u64
             local rbytes: u64 = ((cur_w as u64) * (cur_h as u64)) << 2
 
-            local mq: tex.TexMipQuery
+            local mq: texture.MipQuery
             mq.pixel_format = fmt
-            mq.dimension = tex.TEX_DIM_2D
+            mq.dimension = texture.DIM_2D
             mq.mip_level = mip_count
             mq.width = w
             mq.height = h
             mq.depth_or_layers = 1
 
-            local ml: tex.TexMipLayout
-            local lrc: i64 = tex.mip_layout(&mq, &ml)
-            if lrc ~= tex.OK then
+            local ml: texture.MipLayout
+            local lrc: i64 = texture.mip_layout(&mq, &ml)
+            if lrc ~= texture.OK then
                 return abi0.REGI_ERR_INVAL
             end
             local ebytes: u64 = ml.total_bytes as u64
@@ -463,7 +463,7 @@ region text
         // Measure mip-0 alpha coverage once for exact target ratio preservation across all mips
         local cov0_num: u64 = 0
         local cov0_den: u64 = px0
-        if mip_mode == tmip.TEX_MIP_ALPHA_COVERAGE then
+        if mip_mode == tmip.ALPHA_COVERAGE then
             cov0_num = tmip.measure_alpha_coverage(rgba, w, h, eff_alpha_ref)
         end
 
@@ -486,11 +486,11 @@ region text
                 // Pass alpha_ref_u8 = 0 so downsample_mip does not drift against prev mip;
                 // preserve_alpha_coverage below targets mip-0's exact coverage ratio.
                 local drc: i64 = tmip.downsample_mip(src_p, mip_w[m - 1], mip_h[m - 1], dst_p, mip_mode, 0)
-                if drc ~= tex.OK then
+                if drc ~= texture.OK then
                     local _fm = vm.free(rgba_mip_buf, rgba_chain_bytes as usize)
                     return abi0.REGI_ERR_INVAL
                 end
-                if mip_mode == tmip.TEX_MIP_ALPHA_COVERAGE then
+                if mip_mode == tmip.ALPHA_COVERAGE then
                     local prc: i64 = tmip.preserve_alpha_coverage(
                         dst_p,
                         mip_w[m],
@@ -499,7 +499,7 @@ region text
                         cov0_den,
                         eff_alpha_ref
                     )
-                    if prc ~= tex.OK then
+                    if prc ~= texture.OK then
                         local _fm2 = vm.free(rgba_mip_buf, rgba_chain_bytes as usize)
                         return abi0.REGI_ERR_INVAL
                     end
@@ -510,7 +510,7 @@ region text
 
         // Encode GPU blocks for all mips when fmt != TEX_FMT_RGBA8
         local blk_buf: *u8 = nil
-        if fmt ~= tex.TEX_FMT_RGBA8 then
+        if fmt ~= texture.FMT_RGBA8 then
             blk_buf = vm.alloc_rw(blk_chain_bytes as usize)
             if blk_buf == nil then
                 if rgba_mip_buf ~= nil then
@@ -529,7 +529,7 @@ region text
                 local bdst: *u8 = _ptr_mut_add(blk_buf, blk_off[bm])
                 local bcap: usize = enc_len[bm] as usize
                 local bwritten, brc = tcod.encode_blocks(fmt, bsrc, mip_w[bm], mip_h[bm], bdst, bcap)
-                if brc ~= tex.OK or bwritten ~= bcap then
+                if brc ~= texture.OK or bwritten ~= bcap then
                     local _fb1 = vm.free(blk_buf, blk_chain_bytes as usize)
                     if rgba_mip_buf ~= nil then
                         local _fr1 = vm.free(rgba_mip_buf, rgba_chain_bytes as usize)
@@ -548,7 +548,7 @@ region text
 
         // Allocate combined BLAKE3 + ZSTD/Corphish encoder scratch
         local b3_sz: usize = 1888 // align_up(1872, 16)
-        local comp_cap: usize = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        local comp_cap: usize = texture.ZSTD_ENC_SCRATCH_BYTES
         if comp_mode == 4 then
             local cr_need: usize = corphish.enc_scratch_size(4, 17)
             if cr_need > comp_cap then comp_cap = cr_need end
@@ -568,8 +568,8 @@ region text
         local comp_scratch: *u8 = _ptr_mut_add(scratch_buf, b3_sz as u64)
 
         // Allocate temporary TEX1 output buffer
-        local page_bytes: u64 = (1 as u64) << (tex.TEX_PAGE_SHIFT_DEFAULT as u64)
-        local table_bytes: u64 = _align_up_64((mip_count as u64) * (sizeof(tex.TexMipDesc) as u64))
+        local page_bytes: u64 = (1 as u64) << (texture.PAGE_SHIFT_DEFAULT as u64)
+        local table_bytes: u64 = _align_up_64((mip_count as u64) * (sizeof(texture.MipDesc) as u64))
         local dst_cap: usize = (page_bytes + table_bytes + payload_bound + 64) as usize
         local dst_buf: *u8 = vm.alloc_rw(dst_cap)
         if dst_buf == nil then
@@ -584,18 +584,18 @@ region text
         end
 
         // Prepare TexEncodeOpts
-        local opts: tex.TexEncodeOpts
-        local _z = smem.zero((&opts) as *u8, sizeof(tex.TexEncodeOpts))
+        local opts: texture.EncodeOpts
+        local _z = smem.zero((&opts) as *u8, sizeof(texture.EncodeOpts))
         opts.pixel_format = fmt
-        opts.dimension = tex.TEX_DIM_2D
+        opts.dimension = texture.DIM_2D
         opts.color_space = color_space
         opts.mip_count = mip_count
         opts.tail_mip_count = 1
-        opts.wrap_u = tex.TEX_WRAP_REPEAT
-        opts.wrap_v = tex.TEX_WRAP_REPEAT
-        opts.wrap_w = tex.TEX_WRAP_REPEAT
+        opts.wrap_u = texture.WRAP_REPEAT
+        opts.wrap_v = texture.WRAP_REPEAT
+        opts.wrap_w = texture.WRAP_REPEAT
         opts.max_aniso = 8
-        opts.page_shift = tex.TEX_PAGE_SHIFT_DEFAULT
+        opts.page_shift = texture.PAGE_SHIFT_DEFAULT
         opts.flags = tex_flags
         opts.width = w
         opts.height = h
@@ -605,14 +605,14 @@ region text
         _compute_avg_color_linear(rgba, w, h, color_space, &opts.avg_color_linear[0])
 
         // Populate TexMipInput array via smem.copy (sharkkhq/sapphire#161 safe)
-        local mips: [16]tex.TexMipInput
-        _z = smem.zero((&mips[0]) as *u8, 16 * sizeof(tex.TexMipInput))
+        local mips: [16]texture.MipInput
+        _z = smem.zero((&mips[0]) as *u8, 16 * sizeof(texture.MipInput))
         local mi_i: u64 = 0
         local mc_u64: u64 = mip_count as u64
         while mi_i < mc_u64 do
-            local mi: tex.TexMipInput
-            _z = smem.zero((&mi) as *u8, sizeof(tex.TexMipInput))
-            if fmt ~= tex.TEX_FMT_RGBA8 then
+            local mi: texture.MipInput
+            _z = smem.zero((&mi) as *u8, sizeof(texture.MipInput))
+            if fmt ~= texture.FMT_RGBA8 then
                 mi.data = _ptr_const_add(blk_buf as *const u8, blk_off[mi_i])
             elseif mi_i == 0 then
                 mi.data = rgba
@@ -621,28 +621,28 @@ region text
             end
             mi.len = enc_len[mi_i]
             if comp_mode == 1 then
-                mi.compression = tex.TEX_COMP_NONE
+                mi.compression = texture.COMP_NONE
             elseif mi.len > 64 then
                 if comp_mode == 2 then
-                    mi.compression = tex.TEX_COMP_LZ4
+                    mi.compression = texture.COMP_LZ4
                 elseif comp_mode == 4 then
-                    mi.compression = tex.TEX_COMP_CORPHISH
+                    mi.compression = texture.COMP_CORPHISH
                     mi.corphish_tier = 4 // VICE_GRIP + auto FACADE_BCN8/BCN16 per mip
                     mi.corphish_facade = 0
                 else
-                    mi.compression = tex.TEX_COMP_ZSTD
+                    mi.compression = texture.COMP_ZSTD
                 end
             else
-                mi.compression = tex.TEX_COMP_NONE
+                mi.compression = texture.COMP_NONE
             end
-            local slot_p: *u8 = _ptr_mut_add((&mips[0]) as *u8, mi_i * (sizeof(tex.TexMipInput) as u64))
-            _z = smem.copy(slot_p, (&mi) as *const u8, sizeof(tex.TexMipInput))
+            local slot_p: *u8 = _ptr_mut_add((&mips[0]) as *u8, mi_i * (sizeof(texture.MipInput) as u64))
+            _z = smem.copy(slot_p, (&mi) as *const u8, sizeof(texture.MipInput))
             mi_i = mi_i + 1
         end
 
         // Encode TEX1 container
         local out_len: usize = 0
-        local req: tex.TexEncodeReq
+        local req: texture.EncodeReq
         req.opts = &opts
         req.mips = &mips[0]
         req.dst = dst_buf
@@ -653,17 +653,17 @@ region text
         req.out_bytes = &out_len
 
         local rc: i64 = abi0.REGI_OK
-        local erc: i64 = tex.encode(&req)
-        if erc ~= tex.OK then
-            if erc == tex.ERR_NOSPC then
+        local erc: i64 = texture.encode(&req)
+        if erc ~= texture.OK then
+            if erc == texture.ERR_NOSPC then
                 rc = abi0.REGI_ERR_CAP
             else
                 rc = abi0.REGI_ERR_INVAL
             end
         else
             // Self-validate before copying into caller ByteBuf
-            local vrc: i64 = tex.validate(dst_buf as *const u8, out_len, b3_scratch)
-            if vrc ~= tex.OK then
+            local vrc: i64 = texture.validate(dst_buf as *const u8, out_len, b3_scratch)
+            if vrc ~= texture.OK then
                 rc = abi0.REGI_ERR_IO
             elseif out_len > (outb.cap as usize) then
                 if (outb.flags & 2) ~= 0 then
@@ -700,8 +700,8 @@ region text
     end
 
     // Zero-recompression passthrough for pre-encoded GPU block mip chains (e.g., DDS DXT1->BC1, DXT5->BC3).
-    export function export_tex_precompressed(
-        cfg: *const TexPrecompCfg,
+    export function export_texture_precompressed(
+        cfg: *const TexturePrecompCfg,
         mip_ptrs: *const u64,
         mip_lens: *const u64,
         out_bb: *u8
@@ -715,7 +715,7 @@ region text
         local cs: u8 = cfg.color_space
         local mc: u8 = cfg.mip_count
         local comp_mode: u8 = cfg.comp_mode
-        if w == 0 or h == 0 or mc == 0 or mc > tex.TEX_MAX_MIPS or cs > tex.TEX_CS_SRGB or comp_mode > 4 then
+        if w == 0 or h == 0 or mc == 0 or mc > texture.MAX_MIPS or cs > texture.CS_SRGB or comp_mode > 4 then
             return abi0.REGI_ERR_INVAL
         end
         if not _is_supported_fmt(fmt) then
@@ -726,29 +726,29 @@ region text
             return abi0.REGI_ERR_INVAL
         end
 
-        if fmt == tex.TEX_FMT_BC4 or fmt == tex.TEX_FMT_BC5 or cfg.is_normal ~= 0 then
-            cs = tex.TEX_CS_LINEAR
+        if fmt == texture.FMT_BC4 or fmt == texture.FMT_BC5 or cfg.is_normal ~= 0 then
+            cs = texture.CS_LINEAR
         end
-        local tex_flags: u32 = tex.TEX_F_TAIL_STREAMABLE
-        if fmt == tex.TEX_FMT_BC5 then
-            tex_flags = tex_flags | tex.TEX_F_NORMAL_DERIVE_Z
+        local tex_flags: u32 = texture.F_TAIL_STREAMABLE
+        if fmt == texture.FMT_BC5 then
+            tex_flags = tex_flags | texture.F_NORMAL_DERIVE_Z
         end
 
-        local mips: [16]tex.TexMipInput
-        local _z = smem.zero((&mips[0]) as *u8, 16 * sizeof(tex.TexMipInput))
+        local mips: [16]texture.MipInput
+        local _z = smem.zero((&mips[0]) as *u8, 16 * sizeof(texture.MipInput))
         local payload_bound: u64 = 0
         local m: u64 = 0
         local mc64: u64 = mc as u64
         while m < mc64 do
-            local mq: tex.TexMipQuery
+            local mq: texture.MipQuery
             mq.pixel_format = fmt
-            mq.dimension = tex.TEX_DIM_2D
+            mq.dimension = texture.DIM_2D
             mq.mip_level = m as u8
             mq.width = w
             mq.height = h
             mq.depth_or_layers = 1
-            local ml: tex.TexMipLayout
-            if tex.mip_layout(&mq, &ml) ~= tex.OK then
+            local ml: texture.MipLayout
+            if texture.mip_layout(&mq, &ml) ~= texture.OK then
                 return abi0.REGI_ERR_INVAL
             end
             local ebytes: u64 = ml.total_bytes as u64
@@ -759,27 +759,27 @@ region text
             if p_val == 0 or l_val ~= ebytes then
                 return abi0.REGI_ERR_INVAL
             end
-            local mi: tex.TexMipInput
-            _z = smem.zero((&mi) as *u8, sizeof(tex.TexMipInput))
+            local mi: texture.MipInput
+            _z = smem.zero((&mi) as *u8, sizeof(texture.MipInput))
             mi.data = p_val as *const u8
             mi.len = ebytes
             if comp_mode == 1 then
-                mi.compression = tex.TEX_COMP_NONE
+                mi.compression = texture.COMP_NONE
             elseif ebytes > 64 then
                 if comp_mode == 2 then
-                    mi.compression = tex.TEX_COMP_LZ4
+                    mi.compression = texture.COMP_LZ4
                 elseif comp_mode == 4 then
-                    mi.compression = tex.TEX_COMP_CORPHISH
+                    mi.compression = texture.COMP_CORPHISH
                     mi.corphish_tier = 4
                     mi.corphish_facade = 0
                 else
-                    mi.compression = tex.TEX_COMP_ZSTD
+                    mi.compression = texture.COMP_ZSTD
                 end
             else
-                mi.compression = tex.TEX_COMP_NONE
+                mi.compression = texture.COMP_NONE
             end
-            local slot_p: *u8 = _ptr_mut_add((&mips[0]) as *u8, m * (sizeof(tex.TexMipInput) as u64))
-            _z = smem.copy(slot_p, (&mi) as *const u8, sizeof(tex.TexMipInput))
+            local slot_p: *u8 = _ptr_mut_add((&mips[0]) as *u8, m * (sizeof(texture.MipInput) as u64))
+            _z = smem.copy(slot_p, (&mi) as *const u8, sizeof(texture.MipInput))
 
             if comp_mode ~= 1 and ebytes > 64 then
                 local cb: u64 = 0
@@ -798,7 +798,7 @@ region text
         end
 
         local b3_sz: usize = 1888
-        local comp_cap: usize = tex.TEX_ZSTD_ENC_SCRATCH_BYTES
+        local comp_cap: usize = texture.ZSTD_ENC_SCRATCH_BYTES
         if comp_mode == 4 then
             local cr_need: usize = corphish.enc_scratch_size(4, 17)
             if cr_need > comp_cap then comp_cap = cr_need end
@@ -811,8 +811,8 @@ region text
         local b3_scratch: *u8 = scratch_buf
         local comp_scratch: *u8 = _ptr_mut_add(scratch_buf, b3_sz as u64)
 
-        local page_bytes: u64 = (1 as u64) << (tex.TEX_PAGE_SHIFT_DEFAULT as u64)
-        local table_bytes: u64 = _align_up_64(mc64 * (sizeof(tex.TexMipDesc) as u64))
+        local page_bytes: u64 = (1 as u64) << (texture.PAGE_SHIFT_DEFAULT as u64)
+        local table_bytes: u64 = _align_up_64(mc64 * (sizeof(texture.MipDesc) as u64))
         local dst_cap: usize = (page_bytes + table_bytes + payload_bound + 64) as usize
         local dst_buf: *u8 = vm.alloc_rw(dst_cap)
         if dst_buf == nil then
@@ -820,18 +820,18 @@ region text
             return abi0.REGI_ERR_OOM
         end
 
-        local opts: tex.TexEncodeOpts
-        _z = smem.zero((&opts) as *u8, sizeof(tex.TexEncodeOpts))
+        local opts: texture.EncodeOpts
+        _z = smem.zero((&opts) as *u8, sizeof(texture.EncodeOpts))
         opts.pixel_format = fmt
-        opts.dimension = tex.TEX_DIM_2D
+        opts.dimension = texture.DIM_2D
         opts.color_space = cs
         opts.mip_count = mc
         opts.tail_mip_count = 1
-        opts.wrap_u = tex.TEX_WRAP_REPEAT
-        opts.wrap_v = tex.TEX_WRAP_REPEAT
-        opts.wrap_w = tex.TEX_WRAP_REPEAT
+        opts.wrap_u = texture.WRAP_REPEAT
+        opts.wrap_v = texture.WRAP_REPEAT
+        opts.wrap_w = texture.WRAP_REPEAT
         opts.max_aniso = 8
-        opts.page_shift = tex.TEX_PAGE_SHIFT_DEFAULT
+        opts.page_shift = texture.PAGE_SHIFT_DEFAULT
         opts.flags = tex_flags
         opts.width = w
         opts.height = h
@@ -842,7 +842,7 @@ region text
         opts.avg_color_linear[3] = cfg.avg_bits[3]
 
         local out_len: usize = 0
-        local req: tex.TexEncodeReq
+        local req: texture.EncodeReq
         req.opts = &opts
         req.mips = &mips[0]
         req.dst = dst_buf
@@ -853,16 +853,16 @@ region text
         req.out_bytes = &out_len
 
         local rc: i64 = abi0.REGI_OK
-        local erc: i64 = tex.encode(&req)
-        if erc ~= tex.OK then
-            if erc == tex.ERR_NOSPC then
+        local erc: i64 = texture.encode(&req)
+        if erc ~= texture.OK then
+            if erc == texture.ERR_NOSPC then
                 rc = abi0.REGI_ERR_CAP
             else
                 rc = abi0.REGI_ERR_INVAL
             end
         else
-            local vrc: i64 = tex.validate(dst_buf as *const u8, out_len, b3_scratch)
-            if vrc ~= tex.OK then
+            local vrc: i64 = texture.validate(dst_buf as *const u8, out_len, b3_scratch)
+            if vrc ~= texture.OK then
                 rc = abi0.REGI_ERR_IO
             elseif out_len > (outb.cap as usize) then
                 if (outb.flags & 2) ~= 0 then
@@ -891,29 +891,29 @@ region text
         return rc
     end
 
-    export function export_tex_rgba8(
+    export function export_texture_rgba8(
         rgba: *const u8,
         w: u32,
         h: u32,
         color_space: u8,
         out_bb: *u8
     ): i64
-        local cfg: TexExportCfg
-        local _z = smem.zero((&cfg) as *u8, sizeof(TexExportCfg))
+        local cfg: TextureExportCfg
+        local _z = smem.zero((&cfg) as *u8, sizeof(TextureExportCfg))
         cfg.w = w
         cfg.h = h
-        cfg.fmt = tex.TEX_FMT_RGBA8
+        cfg.fmt = texture.FMT_RGBA8
         cfg.color_space = color_space
-        if color_space == tex.TEX_CS_LINEAR then
-            cfg.mip_mode = tmip.TEX_MIP_LINEAR
+        if color_space == texture.CS_LINEAR then
+            cfg.mip_mode = tmip.LINEAR
         else
-            cfg.mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
+            cfg.mip_mode = tmip.SRGB_ALBEDO
         end
         cfg.alpha_ref_u8 = 0
-        return export_tex_gpu(rgba, &cfg, out_bb)
+        return export_texture_gpu(rgba, &cfg, out_bb)
     end
 
-    export function export_tex_auto_bc7(
+    export function export_texture_auto_bc7(
         rgba: *const u8,
         w: u32,
         h: u32,
@@ -922,23 +922,23 @@ region text
         if rgba == nil or w == 0 or h == 0 then
             return abi0.REGI_ERR_INVAL
         end
-        local cfg: TexExportCfg
-        local _z = smem.zero((&cfg) as *u8, sizeof(TexExportCfg))
+        local cfg: TextureExportCfg
+        local _z = smem.zero((&cfg) as *u8, sizeof(TextureExportCfg))
         cfg.w = w
         cfg.h = h
-        cfg.fmt = tex.TEX_FMT_BC7
-        cfg.color_space = tex.TEX_CS_SRGB
+        cfg.fmt = texture.FMT_BC7
+        cfg.color_space = texture.CS_SRGB
         if _has_cutout_alpha(rgba, w, h) then
-            cfg.mip_mode = tmip.TEX_MIP_ALPHA_COVERAGE
+            cfg.mip_mode = tmip.ALPHA_COVERAGE
             cfg.alpha_ref_u8 = 128
         else
-            cfg.mip_mode = tmip.TEX_MIP_SRGB_ALBEDO
+            cfg.mip_mode = tmip.SRGB_ALBEDO
             cfg.alpha_ref_u8 = 0
         end
-        return export_tex_gpu(rgba, &cfg, out_bb)
+        return export_texture_gpu(rgba, &cfg, out_bb)
     end
 
-    export function export_tex_bc4_linear(
+    export function export_texture_bc4_linear(
         rgba: *const u8,
         w: u32,
         h: u32,
@@ -947,18 +947,18 @@ region text
         if rgba == nil or w == 0 or h == 0 then
             return abi0.REGI_ERR_INVAL
         end
-        local cfg: TexExportCfg
-        local _z = smem.zero((&cfg) as *u8, sizeof(TexExportCfg))
+        local cfg: TextureExportCfg
+        local _z = smem.zero((&cfg) as *u8, sizeof(TextureExportCfg))
         cfg.w = w
         cfg.h = h
-        cfg.fmt = tex.TEX_FMT_BC4
-        cfg.color_space = tex.TEX_CS_LINEAR
-        cfg.mip_mode = tmip.TEX_MIP_LINEAR
+        cfg.fmt = texture.FMT_BC4
+        cfg.color_space = texture.CS_LINEAR
+        cfg.mip_mode = tmip.LINEAR
         cfg.alpha_ref_u8 = 0
-        return export_tex_gpu(rgba, &cfg, out_bb)
+        return export_texture_gpu(rgba, &cfg, out_bb)
     end
 
-    export function export_tex_from_meshes_fmt(
+    export function export_texture_from_meshes_fmt(
         meshes_ptr: *const u8,
         mesh_count: u64,
         fmt: u16,
@@ -990,44 +990,44 @@ region text
                 local th: u32 = ex.tex_h
                 if tex_ptr ~= 0 and tw > 0 and th > 0 then
                     local rgba_p: *const u8 = tex_ptr as *const u8
-                    local cfg: TexExportCfg
-                    local _z = smem.zero((&cfg) as *u8, sizeof(TexExportCfg))
+                    local cfg: TextureExportCfg
+                    local _z = smem.zero((&cfg) as *u8, sizeof(TextureExportCfg))
                     cfg.w = tw
                     cfg.h = th
 
                     local eff_fmt: u16 = fmt
                     if eff_fmt == 0 then
-                        eff_fmt = tex.TEX_FMT_BC7
+                        eff_fmt = texture.FMT_BC7
                     end
                     cfg.fmt = eff_fmt
 
                     local eff_mode: u8 = mip_mode
                     if eff_mode == 0xFF then
-                        if eff_fmt == tex.TEX_FMT_BC5 then
-                            eff_mode = tmip.TEX_MIP_NORMAL
-                        elseif eff_fmt == tex.TEX_FMT_BC4 then
-                            eff_mode = tmip.TEX_MIP_LINEAR
+                        if eff_fmt == texture.FMT_BC5 then
+                            eff_mode = tmip.NORMAL
+                        elseif eff_fmt == texture.FMT_BC4 then
+                            eff_mode = tmip.LINEAR
                         elseif _has_cutout_alpha(rgba_p, tw, th) then
-                            eff_mode = tmip.TEX_MIP_ALPHA_COVERAGE
+                            eff_mode = tmip.ALPHA_COVERAGE
                         else
-                            eff_mode = tmip.TEX_MIP_SRGB_ALBEDO
+                            eff_mode = tmip.SRGB_ALBEDO
                         end
                     end
                     cfg.mip_mode = eff_mode
 
-                    if eff_fmt == tex.TEX_FMT_BC4 or eff_fmt == tex.TEX_FMT_BC5 or eff_mode == tmip.TEX_MIP_NORMAL or eff_mode == tmip.TEX_MIP_LINEAR then
-                        cfg.color_space = tex.TEX_CS_LINEAR
+                    if eff_fmt == texture.FMT_BC4 or eff_fmt == texture.FMT_BC5 or eff_mode == tmip.NORMAL or eff_mode == tmip.LINEAR then
+                        cfg.color_space = texture.CS_LINEAR
                     else
-                        cfg.color_space = tex.TEX_CS_SRGB
+                        cfg.color_space = texture.CS_SRGB
                     end
 
-                    if eff_mode == tmip.TEX_MIP_ALPHA_COVERAGE then
+                    if eff_mode == tmip.ALPHA_COVERAGE then
                         cfg.alpha_ref_u8 = 128
                     else
                         cfg.alpha_ref_u8 = 0
                     end
 
-                    return export_tex_gpu(rgba_p, &cfg, out_bb)
+                    return export_texture_gpu(rgba_p, &cfg, out_bb)
                 end
             end
             i = i + 1
@@ -1036,12 +1036,12 @@ region text
         return 1
     end
 
-    export function export_tex_from_meshes(
+    export function export_texture_from_meshes(
         meshes_ptr: *const u8,
         mesh_count: u64,
         out_bb: *u8
     ): i64
-        return export_tex_from_meshes_fmt(meshes_ptr, mesh_count, 0, 0xFF, out_bb)
+        return export_texture_from_meshes_fmt(meshes_ptr, mesh_count, 0, 0xFF, out_bb)
     end
 
 end

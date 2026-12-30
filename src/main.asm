@@ -120,17 +120,17 @@ import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.hydro" as pngds
 import "l6_io/anim_export.hydro" as animx
 import "l6_io/glb_scene.hydro" as glbs
-import "std/scene/mex.hydro" as mex_core
-import "std/scene/mex_mat.hydro" as mex_mat
-import "std/scene/mex_text.hydro" as mex_text
-import "std/image/tex.hydro" as tex_core
-import "std/image/tex_mip.hydro" as tex_mip
-import "std/image/tex_codec.hydro" as tex_codec
-import "std/storage/spk.hydro" as spk_core
-import "l6_io/codec_mex.hydro" as cmex
-import "l6_io/codec_tex.hydro" as ctex
+import "std/scene/model.hydro" as model_core
+import "std/scene/model_mat.hydro" as model_mat
+import "std/scene/model_text.hydro" as model_text
+import "std/image/texture.hydro" as tex_core
+import "std/image/texture_mip.hydro" as tex_mip
+import "std/image/texture_codec.hydro" as tex_codec
+import "std/storage/pack.hydro" as pack_core
+import "l6_io/codec_model.hydro" as cmod
+import "l6_io/codec_texture.hydro" as ctex
 import "l6_io/codec_dds.hydro" as cdds
-import "l6_io/codec_spk.hydro" as cspk
+import "l6_io/codec_pack.hydro" as cpack
 import "l6_io/asset_cli.hydro" as acli
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/anim_glb.asm" as aglb
@@ -1053,23 +1053,37 @@ run_main:
 										end
 									else
 										a0 = mem64[argv + 8]
-										addr @a1, s_cmd_tex
+										addr @a1, s_cmd_texture
 										invoke strings.eq
+										// LEGACY_FORMAT_SHIM_START
+										if r0 == 0 then
+											a0 = mem64[argv + 8]
+											addr @a1, s_cmd_tex
+											invoke strings.eq
+										end
+										// LEGACY_FORMAT_SHIM_END
 										if r0 ~= 0 then
 											a0 = argc
 											a1 = argv
-											invoke acli.cli_run_tex
+											invoke acli.cli_run_texture
 											if r0 ~= 0 then
 												r0 = 1
 											end
 										else
 											a0 = mem64[argv + 8]
-											addr @a1, s_cmd_tex_batch
+											addr @a1, s_cmd_texture_batch
 											invoke strings.eq
+											// LEGACY_FORMAT_SHIM_START
+											if r0 == 0 then
+												a0 = mem64[argv + 8]
+												addr @a1, s_cmd_tex_batch
+												invoke strings.eq
+											end
+											// LEGACY_FORMAT_SHIM_END
 											if r0 ~= 0 then
 												a0 = argc
 												a1 = argv
-												invoke acli.cli_run_tex_batch
+												invoke acli.cli_run_texture_batch
 												if r0 ~= 0 then
 													r0 = 1
 												end
@@ -1259,17 +1273,17 @@ emit imgio.text
 emit pngds.text
 emit animx.text
 emit glbs.text
-emit mex_core.text
-emit mex_mat.text
-emit mex_text.text
+emit model_core.text
+emit model_mat.text
+emit model_text.text
 emit tex_core.text
 emit tex_mip.text
 emit_once tex_codec.text
-emit spk_core.text
-emit cmex.text
+emit pack_core.text
+emit cmod.text
 emit ctex.text
 emit cdds.text
-emit cspk.text
+emit cpack.text
 emit acli.text
 emit iglb.text
 emit aglb.text
@@ -1306,8 +1320,12 @@ s_cmd_spec:          byte "spec", 0
 s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 s_cmd_lint:          byte "lint", 0
+s_cmd_texture:       byte "texture", 0
+s_cmd_texture_batch: byte "texture-batch", 0
+// LEGACY_FORMAT_SHIM_START
 s_cmd_tex:           byte "tex", 0
 s_cmd_tex_batch:     byte "tex-batch", 0
+// LEGACY_FORMAT_SHIM_END
 s_cmd_pack:          byte "pack", 0
 s_cmd_compress:      byte "compress", 0
 s_cmd_decompress:    byte "decompress", 0
@@ -1318,7 +1336,7 @@ s_version:
 s_version_end:
 
 s_usage:
-	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | tex <img.{dds,png,jpg,webp,qoi,bmp,tga}> --out <out.tex> [--fmt auto|rgba8|bc1|bc3|bc4|bc5|bc7|astc4x4] [--cs auto|srgb|linear] [--mip auto|albedo|linear|normal|alpha] [--comp none|lz4|zstd|corphish] | tex-batch <jobs.tsv> | pack <manifest.toml> --out <out.spk> [--comp none|lz4|zstd|corphish] [--shared-pack <shared.spk>]... [--portable] | compress <in> --out <out.crph> [--tier aquajet|watergun|vicegrip|crabhammer|endeavor] [--facade auto|none|shuffle4|bcn8|bcn16] | decompress <in.crph> --out <out> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
+	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | texture <img.{dds,png,jpg,webp,qoi,bmp,tga}> --out <out.texture> [--fmt auto|rgba8|bc1|bc3|bc4|bc5|bc7|astc4x4] [--cs auto|srgb|linear] [--mip auto|albedo|linear|normal|alpha] [--comp none|lz4|zstd|corphish] | texture-batch <jobs.tsv> | pack <manifest.toml> --out <out.pack> [--comp none|lz4|zstd|corphish] [--shared-pack <shared.pack>]... [--portable] | compress <in> --out <out.crph> [--tier aquajet|watergun|vicegrip|crabhammer|endeavor] [--facade auto|none|shuffle4|bcn8|bcn16] | decompress <in.crph> --out <out> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
 s_usage_end:
 
 s_err_init:
@@ -1366,7 +1384,7 @@ s_gbnf_grammar:
 	byte "mat-arg ::= mat-preset | string | (\"color\" | \"metallic\" | \"roughness\" | \"alpha\") ws \":\" ws (vec3 | expr | mat-preset | string)\n"
 	byte "mat-preset ::= \"clay\" | \"terracotta\" | \"steel\" | \"brass\" | \"copper\" | \"gold\" | \"chrome\" | \"titanium\" | \"slate\" | \"oak\" | \"wood\" | \"plastic\" | \"rubber\" | \"ceramic\" | \"red\" | \"green\" | \"blue\" | \"white\" | \"black\" | \"gray\" | \"aluminum\" | \"aluminium\"\n"
 	byte "intent-op ::= \"mesh_intent\" \"(\" ws (\"solid\" | \"surface\" | \"general\") ws \")\"\n"
-	byte "std-op ::= (\"mod.\")? (\"move\" | \"rot\" | \"scale\" | \"on\" | \"align\" | \"bevel\" | \"shell\" | \"mirror\" | \"array\" | \"subsurf\" | \"twist\" | \"taper\" | \"wave\" | \"stretch\" | \"bend\" | \"swirl\" | \"sdf_onion\" | \"remesh\" | \"decimate\" | \"sculpt\" | \"smooth\" | \"flatten\" | \"pinch\" | \"uv_unwrap\" | \"bend_ik\" | \"skin_twist\" | \"tex\" | \"anim\" | \"play\" | \"attach\" | \"cloth_drape\" | \"geo_field\" | \"scatter\" | \"draw_fx\" | \"rigid_sim\" | \"rig.pose\") \"(\" ws arg-list? ws \")\"\n"
+	byte "std-op ::= (\"mod.\")? (\"move\" | \"rot\" | \"scale\" | \"on\" | \"align\" | \"bevel\" | \"shell\" | \"mirror\" | \"array\" | \"subsurf\" | \"twist\" | \"taper\" | \"wave\" | \"stretch\" | \"bend\" | \"swirl\" | \"sdf_onion\" | \"remesh\" | \"decimate\" | \"sculpt\" | \"smooth\" | \"flatten\" | \"pinch\" | \"uv_unwrap\" | \"bend_ik\" | \"skin_twist\" | \"texture\" | \"tex\" | \"anim\" | \"play\" | \"attach\" | \"cloth_drape\" | \"geo_field\" | \"scatter\" | \"draw_fx\" | \"rigid_sim\" | \"rig.pose\") \"(\" ws arg-list? ws \")\"\n"
 	byte "param-list ::= ident (ws \",\" ws ident)*\n"
 	byte "arg-list ::= arg (ws \",\" ws arg)*\n"
 	byte "arg ::= (ident ws \":\" ws)? (vec3 | vec2 | pts2d | vec3-list | string | expr | ident)\n"
@@ -1407,8 +1425,8 @@ emit blnd.rodata
 emit usdc.rodata
 emit imgio.rodata
 emit glbs.rodata
-emit mex_text.rodata
-emit cmex.rodata
+emit model_text.rodata
+emit cmod.rodata
 emit acli.rodata
 emit iglb.rodata
 emit aglb.rodata

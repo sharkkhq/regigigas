@@ -2,9 +2,9 @@
 // Dual-Arch 3-Segment Strict W^X ELF64 (sysv_x64 & aapcs64), zero libc, contract-proven.
 //
 // Subcommands (each runs in its own fresh process for exact /proc/self/status VmHWM):
-//   bench_zone_stream pack <manifest_path> <out.spk>
+//   bench_zone_stream pack <manifest_path> <out.pack>
 //   bench_zone_stream bench-glb <manifest_path>
-//   bench_zone_stream bench-spk <isle_of_refuge.spk>
+//   bench_zone_stream bench-pack <isle_of_refuge.pack>
 //   bench_zone_stream check-semantic <oakleaf.png> <oakleafb.png> [human_female_bump.png]
 
 org 0x400000
@@ -33,16 +33,16 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l6_io/io_util.asm" as iou
 import "l6_io/import_glb.asm" as iglb
-import "std/scene/mex.hydro" as mex_core
-import "std/scene/mex_mat.hydro" as mex_mat
-import "std/scene/mex_text.hydro" as mex_text
-import "std/scene/mex_filter.hydro" as mex_filter
-import "std/image/tex.hydro" as tex_core
-import "std/image/tex_mip.hydro" as tex_mip
-import "std/image/tex_codec.hydro" as tex_codec
-import "std/storage/spk.hydro" as spk_core
-import "l6_io/codec_mex.hydro" as cmex
-import "l6_io/codec_tex.hydro" as ctex
+import "std/scene/model.hydro" as model_core
+import "std/scene/model_mat.hydro" as model_mat
+import "std/scene/model_text.hydro" as model_text
+import "std/scene/model_filter.hydro" as model_filter
+import "std/image/texture.hydro" as tex_core
+import "std/image/texture_mip.hydro" as tex_mip
+import "std/image/texture_codec.hydro" as tex_codec
+import "std/storage/pack.hydro" as pack_core
+import "l6_io/codec_model.hydro" as cmod
+import "l6_io/codec_texture.hydro" as ctex
 import "bench_zone_core.hydro" as bcore
 
 pin rt @ sysv_x64:r15, aapcs64:x28
@@ -77,7 +77,7 @@ end
 align 16
 emit elf_exe.start_main(entry_fn=run_main)
 
-// _run_pack(arg0=manifest_path, arg1=out_spk_path) -> ret0=0 ok | err
+// _run_pack(arg0=manifest_path, arg1=out_pack_path) -> ret0=0 ok | err
 align 4
 _run_pack:
 	do
@@ -133,7 +133,7 @@ _run_pack:
 						break
 					end
 
-					// Export MEX1 + validate + measure mex_filter (frees glb_buf inside)
+					// Export MEX1 + validate + measure model_filter (frees glb_buf inside)
 					addr @a0, g_pack_ctx
 					a1 = idx
 					a2 = meshp
@@ -278,7 +278,7 @@ run_main:
 			else
 				cmd = mem64[argv + 8]
 
-				// 1. "pack <manifest> <out.spk>"
+				// 1. "pack <manifest> <out.pack>"
 				a0 = cmd
 				addr @a1, s_cmd_pack
 				invoke strings.eq
@@ -313,9 +313,9 @@ run_main:
 							invoke _run_bench_glb
 						end
 					else
-						// 3. "bench-spk <out.spk>"
+						// 3. "bench-pack <out.pack>"
 						a0 = cmd
-						addr @a1, s_cmd_spk
+						addr @a1, s_cmd_bench_pack
 						invoke strings.eq
 						if r0 ~= 0 then
 							if argc <u 3 then
@@ -327,7 +327,7 @@ run_main:
 								r0 = 1
 							else
 								a0 = mem64[argv + 16]
-								invoke bcore.cmd_bench_spk
+								invoke bcore.cmd_bench_pack
 							end
 						else
 							// 4. "check-semantic <oakleaf.png> <oakleafb.png> [human_female_bump.png]"
@@ -392,16 +392,16 @@ emit em.text
 emit iou.text_glb
 emit iou.text_fs
 emit iglb.text
-emit mex_core.text
-emit mex_mat.text
-emit mex_text.text
-emit mex_filter.text
+emit model_core.text
+emit model_mat.text
+emit model_text.text
+emit model_filter.text
 emit tex_core.text
 emit_once corphish.text
 emit tex_mip.text
 emit tex_codec.text
-emit spk_core.text
-emit cmex.text
+emit pack_core.text
+emit cmod.text
 emit ctex.text
 emit bcore.text
 
@@ -411,9 +411,9 @@ rx_end:
 ro_start:
 s_cmd_pack: byte "pack", 0
 s_cmd_glb:  byte "bench-glb", 0
-s_cmd_spk:  byte "bench-spk", 0
+s_cmd_bench_pack: byte "bench-pack", 0
 s_cmd_sem:  byte "check-semantic", 0
-s_usage:    byte "Usage: bench_zone_stream pack <manifest> <out.spk> | bench-glb <manifest> | bench-spk <file.spk> | check-semantic <oakleaf.png> <oakleafb.png> [bump2.png]\n"
+s_usage:    byte "Usage: bench_zone_stream pack <manifest> <out.pack> | bench-glb <manifest> | bench-pack <file.pack> | check-semantic <oakleaf.png> <oakleafb.png> [bump2.png]\n"
 s_usage_end:
 
 emit crc32c.rodata
@@ -422,8 +422,8 @@ emit corphish.rodata
 // png has no rodata region in std/image/png.asm
 emit iou.rodata
 emit iglb.rodata
-emit mex_text.rodata
-emit cmex.rodata
+emit model_text.rodata
+emit cmod.rodata
 emit bcore.rodata
 
 align 0x1000

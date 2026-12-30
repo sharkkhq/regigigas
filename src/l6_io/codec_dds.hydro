@@ -13,10 +13,10 @@ module_version 1, 0, 0
 import "std/mem.hydro" as smem
 import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
-import "std/image/tex.hydro" as tex
-import "std/image/tex_mip.hydro" as tmip
+import "std/image/texture.hydro" as texture
+import "std/image/texture_mip.hydro" as tmip
 import "l0_abi/core.asm" as abi0
-import "l6_io/codec_tex.hydro" as ctex
+import "l6_io/codec_texture.hydro" as ctex
 
 export const DDS_FMT_UNKNOWN:    u32 = 0
 export const DDS_FMT_DXT1:       u32 = 1
@@ -128,7 +128,7 @@ region text
         local w: u32 = _rd_u32(src, 16)
         local mips: u32 = _rd_u32(src, 28)
         if mips == 0 then mips = 1 end
-        if mips > (tex.TEX_MAX_MIPS as u32) then mips = tex.TEX_MAX_MIPS as u32 end
+        if mips > (texture.MAX_MIPS as u32) then mips = texture.MAX_MIPS as u32 end
         if w == 0 or h == 0 or w > 16384 or h > 16384 then
             return abi0.REGI_ERR_PARSE
         end
@@ -607,12 +607,12 @@ region text
         // Fast Path: Lossless zero-recompression passthrough for DXT1 -> BC1 and DXT5 -> BC3!
         local can_passthrough: bool = false
         local pt_fmt: u16 = 0
-        if info.fmt == DDS_FMT_DXT1 and (req_fmt == 0 or req_fmt == tex.TEX_FMT_BC1) then
+        if info.fmt == DDS_FMT_DXT1 and (req_fmt == 0 or req_fmt == texture.FMT_BC1) then
             can_passthrough = true
-            pt_fmt = tex.TEX_FMT_BC1
-        elseif info.fmt == DDS_FMT_DXT5 and (req_fmt == 0 or req_fmt == tex.TEX_FMT_BC3) then
+            pt_fmt = texture.FMT_BC1
+        elseif info.fmt == DDS_FMT_DXT5 and (req_fmt == 0 or req_fmt == texture.FMT_BC3) then
             can_passthrough = true
-            pt_fmt = tex.TEX_FMT_BC3
+            pt_fmt = texture.FMT_BC3
         end
 
         if can_passthrough then
@@ -623,15 +623,15 @@ region text
             local off: u64 = 0
             local valid_m: u32 = 0
             while valid_m < max_m do
-                local mq: tex.TexMipQuery
+                local mq: texture.MipQuery
                 mq.pixel_format = pt_fmt
-                mq.dimension = tex.TEX_DIM_2D
+                mq.dimension = texture.DIM_2D
                 mq.mip_level = valid_m as u8
                 mq.width = info.width
                 mq.height = info.height
                 mq.depth_or_layers = 1
-                local ml: tex.TexMipLayout
-                if tex.mip_layout(&mq, &ml) ~= tex.OK then break end
+                local ml: texture.MipLayout
+                if texture.mip_layout(&mq, &ml) ~= texture.OK then break end
                 local mb: u64 = ml.total_bytes as u64
                 if off + mb > payload_len then break end
                 mip_ptrs[valid_m as usize] = (_ptr_const_add(payload, off)) as u64
@@ -640,28 +640,28 @@ region text
                 valid_m = valid_m + 1
             end
             if valid_m >= 1 then
-                local pcfg: ctex.TexPrecompCfg
-                local _zp = smem.zero((&pcfg) as *u8, sizeof(ctex.TexPrecompCfg))
+                local pcfg: ctex.TexturePrecompCfg
+                local _zp = smem.zero((&pcfg) as *u8, sizeof(ctex.TexturePrecompCfg))
                 pcfg.w = info.width
                 pcfg.h = info.height
                 pcfg.fmt = pt_fmt
                 if req_cs == 255 then
-                    pcfg.color_space = tex.TEX_CS_SRGB
+                    pcfg.color_space = texture.CS_SRGB
                 else
                     pcfg.color_space = req_cs
                 end
                 pcfg.mip_count = valid_m as u8
                 pcfg.comp_mode = comp_mode
-                if req_mip == tmip.TEX_MIP_NORMAL then
+                if req_mip == tmip.NORMAL then
                     pcfg.is_normal = 1
-                    pcfg.color_space = tex.TEX_CS_LINEAR
+                    pcfg.color_space = texture.CS_LINEAR
                 end
                 // Neutral default avg_color_linear (0.5, 0.5, 0.5, 1.0) in IEEE-754 bits
                 pcfg.avg_bits[0] = 0x3F000000
                 pcfg.avg_bits[1] = 0x3F000000
                 pcfg.avg_bits[2] = 0x3F000000
                 pcfg.avg_bits[3] = 0x3F800000
-                return ctex.export_tex_precompressed(&pcfg, &mip_ptrs[0], &mip_lens[0], out_bb)
+                return ctex.export_texture_precompressed(&pcfg, &mip_ptrs[0], &mip_lens[0], out_bb)
             end
         end
 
@@ -689,7 +689,7 @@ region text
         elseif info.fmt == DDS_FMT_DXT5 then
             drc = _decode_dxt5_rgba(payload, payload_len, out_w, out_h, rgba_buf)
         elseif info.fmt == DDS_FMT_RAW8 then
-            if req_mip == tmip.TEX_MIP_NORMAL then
+            if req_mip == tmip.NORMAL then
                 drc = _decode_raw8_height_to_normal_rgba(payload, payload_len, out_w, out_h, rgba_buf)
             else
                 drc = _decode_raw8_rgba(payload, payload_len, out_w, out_h, rgba_buf)
@@ -717,47 +717,47 @@ region text
         // Choose optimal target TEX1 format, color space, and semantic mip mode when AUTO
         local eff_fmt: u16 = req_fmt
         if eff_fmt == 0 then
-            if info.fmt == DDS_FMT_RAW8 and req_mip == tmip.TEX_MIP_NORMAL then
-                eff_fmt = tex.TEX_FMT_BC5
+            if info.fmt == DDS_FMT_RAW8 and req_mip == tmip.NORMAL then
+                eff_fmt = texture.FMT_BC5
             elseif info.fmt == DDS_FMT_RAW8 or info.fmt == DDS_FMT_MASK then
-                eff_fmt = tex.TEX_FMT_BC4
+                eff_fmt = texture.FMT_BC4
             elseif info.fmt == DDS_FMT_QWVU then
-                eff_fmt = tex.TEX_FMT_BC5
+                eff_fmt = texture.FMT_BC5
             elseif info.fmt == DDS_FMT_FRES then
-                eff_fmt = tex.TEX_FMT_RGBA8
+                eff_fmt = texture.FMT_RGBA8
             elseif info.fmt == DDS_FMT_DXT3 or info.fmt == DDS_FMT_DXT5 then
-                eff_fmt = tex.TEX_FMT_BC3
+                eff_fmt = texture.FMT_BC3
             elseif info.fmt == DDS_FMT_DXT1 then
-                eff_fmt = tex.TEX_FMT_BC1
+                eff_fmt = texture.FMT_BC1
             else
-                eff_fmt = tex.TEX_FMT_BC7
+                eff_fmt = texture.FMT_BC7
             end
         end
 
         local eff_cs: u8 = req_cs
         if eff_cs == 255 then
-            if eff_fmt == tex.TEX_FMT_BC4 or eff_fmt == tex.TEX_FMT_BC5 or info.fmt == DDS_FMT_FRES or info.fmt == DDS_FMT_QWVU or info.fmt == DDS_FMT_RAW8 or info.fmt == DDS_FMT_MASK then
-                eff_cs = tex.TEX_CS_LINEAR
+            if eff_fmt == texture.FMT_BC4 or eff_fmt == texture.FMT_BC5 or info.fmt == DDS_FMT_FRES or info.fmt == DDS_FMT_QWVU or info.fmt == DDS_FMT_RAW8 or info.fmt == DDS_FMT_MASK then
+                eff_cs = texture.CS_LINEAR
             else
-                eff_cs = tex.TEX_CS_SRGB
+                eff_cs = texture.CS_SRGB
             end
         end
 
         local eff_mip: u8 = req_mip
         if eff_mip == 255 then
-            if eff_fmt == tex.TEX_FMT_BC5 or info.fmt == DDS_FMT_QWVU then
-                eff_mip = tmip.TEX_MIP_NORMAL
-            elseif eff_cs == tex.TEX_CS_LINEAR or eff_fmt == tex.TEX_FMT_BC4 then
-                eff_mip = tmip.TEX_MIP_LINEAR
+            if eff_fmt == texture.FMT_BC5 or info.fmt == DDS_FMT_QWVU then
+                eff_mip = tmip.NORMAL
+            elseif eff_cs == texture.CS_LINEAR or eff_fmt == texture.FMT_BC4 then
+                eff_mip = tmip.LINEAR
             elseif info.has_alpha ~= 0 and _has_cutout_alpha(rgba_buf as *const u8, out_w, out_h) then
-                eff_mip = tmip.TEX_MIP_ALPHA_COVERAGE
+                eff_mip = tmip.ALPHA_COVERAGE
             else
-                eff_mip = tmip.TEX_MIP_SRGB_ALBEDO
+                eff_mip = tmip.SRGB_ALBEDO
             end
         end
 
-        local cfg: ctex.TexExportCfg
-        local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TexExportCfg))
+        local cfg: ctex.TextureExportCfg
+        local _zc = smem.zero((&cfg) as *u8, sizeof(ctex.TextureExportCfg))
         cfg.w = out_w
         cfg.h = out_h
         cfg.fmt = eff_fmt
@@ -766,7 +766,7 @@ region text
         cfg.alpha_ref_u8 = 128
         cfg.comp_mode = comp_mode
 
-        local rc: i64 = ctex.export_tex_gpu(rgba_buf as *const u8, &cfg, out_bb)
+        local rc: i64 = ctex.export_texture_gpu(rgba_buf as *const u8, &cfg, out_bb)
         local _fr1 = vm.free(rgba_buf, rgba_bytes)
         return rc
     end

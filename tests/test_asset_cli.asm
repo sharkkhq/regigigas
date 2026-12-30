@@ -1,6 +1,6 @@
 // tests/test_asset_cli.asm — Dual-Arch Verification of Regigigas Native Asset Pipeline
 // Tests:
-//   1. Image (PNG & QOI) -> TEX1 (BC7+ZSTD and RGBA8+LZ4) via std/image/* + codec_tex
+//   1. Image (PNG & QOI) -> TEX1 (BC7+ZSTD and RGBA8+LZ4) via std/image/* + codec_texture
 //   2. TOML Manifest -> Semantic SPK1 Archive (3 entries, content-addressed dedup, LZ4 + ZSTD)
 //   3. Corphish (CRPH) Multi-Tier File & Buffer Compression / Decompression (TIER_VICE_GRIP + FACADE_AUTO)
 
@@ -17,13 +17,13 @@ import "std/compress/lz4.hydro" as lz4
 import "std/compress/zstd.hydro" as zstd
 import "std/compress/deflate.hydro" as deflate
 import "std/compress/corphish.hydro" as corphish
-import "std/image/tex.hydro" as tex_core
-import "std/image/tex_mip.hydro" as tex_mip
-import "std/image/tex_codec.hydro" as tex_codec
+import "std/image/texture.hydro" as tex_core
+import "std/image/texture_mip.hydro" as tex_mip
+import "std/image/texture_codec.hydro" as tex_codec
 import "std/image/jpeg_core.hydro" as gjpeg
 import "std/parse/riff.hydro" as riff
 import "std/parse/tiff_ifd.hydro" as tif
-import "std/storage/spk.hydro" as spk_core
+import "std/storage/pack.hydro" as pack_core
 import "std/image/types.asm" as it
 import "std/image/pixel.hydro" as px
 import "std/image/vp8.hydro" as vp8
@@ -33,7 +33,7 @@ import "std/image/webp.hydro" as webp
 import "std/image/bmp.hydro" as bmp
 import "std/image/tga.hydro" as tga
 import "std/image/qoi.hydro" as qoi
-import "l6_io/codec_tex.hydro" as ctex
+import "l6_io/codec_texture.hydro" as ctex
 import "l6_io/codec_dds.hydro" as cdds
 import "l6_io/asset_cli.hydro" as acli
 
@@ -56,7 +56,7 @@ contract _join_path
 	stack_net 0
 end
 
-contract _verify_spk_entry
+contract _verify_pack_entry
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -146,9 +146,9 @@ _join_path:
 		ret
 	end
 
-// _verify_spk_entry(arg0=*arch, arg1=path_ptr, arg2=path_len, arg3=exp_ptr, arg4=exp_len) -> ret0=0 ok | !=0 err
+// _verify_pack_entry(arg0=*arch, arg1=path_ptr, arg2=path_len, arg3=exp_ptr, arg4=exp_len) -> ret0=0 ok | !=0 err
 align 4
-_verify_spk_entry:
+_verify_pack_entry:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0
@@ -159,34 +159,34 @@ _verify_spk_entry:
 			exp_p = a3
 			exp_l = a4
 			addr_stack @a3, frame.dir_idx
-			invoke spk_core.spk_find
+			invoke pack_core.find
 			t0 = sext32(r0)
-			if t0 ~= spk_core.SPK_OK then
+			if t0 ~= pack_core.OK then
 				r0 = 1
 			else
 				addr_stack @a0, frame.read_req
-				a1 = spk_core.SpkReadRange.SIZE
+				a1 = pack_core.ReadRange.SIZE
 				invoke mem.zero
 				t0 = mem32[stack + frame.dir_idx]
-				mem32[stack + frame.read_req + spk_core.SpkReadRange.dir_idx] = t0:32
+				mem32[stack + frame.read_req + pack_core.ReadRange.dir_idx] = t0:32
 				t0 = 0
-				mem64[stack + frame.read_req + spk_core.SpkReadRange.off] = t0
-				addr @t0, g_spk_ext
-				mem64[stack + frame.read_req + spk_core.SpkReadRange.dst] = t0
-				mem64[stack + frame.read_req + spk_core.SpkReadRange.len] = exp_l
+				mem64[stack + frame.read_req + pack_core.ReadRange.off] = t0
+				addr @t0, g_pack_ext
+				mem64[stack + frame.read_req + pack_core.ReadRange.dst] = t0
+				mem64[stack + frame.read_req + pack_core.ReadRange.len] = exp_l
 				addr @t0, g_scratch
-				mem64[stack + frame.read_req + spk_core.SpkReadRange.scratch] = t0
+				mem64[stack + frame.read_req + pack_core.ReadRange.scratch] = t0
 				movi @t0, 262144
-				mem64[stack + frame.read_req + spk_core.SpkReadRange.scratch_cap] = t0
+				mem64[stack + frame.read_req + pack_core.ReadRange.scratch_cap] = t0
 
 				a0 = archp
 				addr_stack @a1, frame.read_req
-				invoke spk_core.spk_read_range
+				invoke pack_core.read_range
 				t0 = sext32(r0)
-				if t0 ~= spk_core.SPK_OK then
+				if t0 ~= pack_core.OK then
 					r0 = 2
 				else
-					addr @a0, g_spk_ext
+					addr @a0, g_pack_ext
 					a1 = exp_p
 					a2 = exp_l
 					invoke mem.eq
@@ -207,7 +207,7 @@ run_tests:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(enc_desc: u8[80], out_bytes: u64, out_w: u32, out_h: u32, tex_hdr: u8[128], tex_desc: u8[32], spk_arch: u8[144], bc7_len: u64, spk_len: u64, dir_len: u64, rc: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(enc_desc: u8[80], out_bytes: u64, out_w: u32, out_h: u32, tex_hdr: u8[128], tex_desc: u8[32], pack_arch: u8[144], bc7_len: u64, pack_len: u64, dir_len: u64, rc: u64), align 16
 			let dirp @ abi.s0, idx @ abi.s1, p0 @ abi.s2, p1 @ abi.s3
 
 			t0 = 0
@@ -314,7 +314,7 @@ run_tests:
 				end
 			end
 
-			// 1b. Convert checker.png -> checker_bc7.tex (BC7 + SRGB + ZSTD)
+			// 1b. Convert checker.png -> checker_bc7.texture (BC7 + SRGB + ZSTD)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @a0, g_path_b
@@ -324,18 +324,18 @@ run_tests:
 				invoke _join_path
 				addr @a0, g_path_a
 				addr @a1, g_path_b
-				a2 = tex_core.TEX_FMT_BC7
-				a3 = tex_core.TEX_CS_SRGB
-				a4 = tex_mip.TEX_MIP_SRGB_ALBEDO
+				a2 = tex_core.FMT_BC7
+				a3 = tex_core.CS_SRGB
+				a4 = tex_mip.SRGB_ALBEDO
 				a5 = 3 // ZSTD
-				invoke acli.convert_image_to_tex
+				invoke acli.convert_image_to_texture
 				if r0 ~= 0 then
 					t0 = 12
 					mem64[stack + frame.rc] = t0
 				end
 			end
 
-			// 1c. Read checker_bc7.tex & decode back via ctex.import_tex_rgba8
+			// 1c. Read checker_bc7.texture & decode back via ctex.import_texture_rgba8
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @a0, g_path_b
@@ -356,7 +356,7 @@ run_tests:
 					movi @a3, 4096
 					addr_stack @a4, frame.out_w
 					addr_stack @a5, frame.out_h
-					invoke ctex.import_tex_rgba8
+					invoke ctex.import_texture_rgba8
 					if r0 ~= 0 then
 						t0 = 14
 						mem64[stack + frame.rc] = t0
@@ -413,7 +413,7 @@ run_tests:
 				end
 			end
 
-			// 1e. Convert checker.qoi -> checker_rgba8_lz4.tex (RGBA8 + SRGB + LZ4)
+			// 1e. Convert checker.qoi -> checker_rgba8_lz4.texture (RGBA8 + SRGB + LZ4)
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @a0, g_path_b
@@ -423,18 +423,18 @@ run_tests:
 				invoke _join_path
 				addr @a0, g_path_a
 				addr @a1, g_path_b
-				a2 = tex_core.TEX_FMT_RGBA8
-				a3 = tex_core.TEX_CS_SRGB
-				a4 = tex_mip.TEX_MIP_SRGB_ALBEDO
+				a2 = tex_core.FMT_RGBA8
+				a3 = tex_core.CS_SRGB
+				a4 = tex_mip.SRGB_ALBEDO
 				a5 = 2 // LZ4
-				invoke acli.convert_image_to_tex
+				invoke acli.convert_image_to_texture
 				if r0 ~= 0 then
 					t0 = 22
 					mem64[stack + frame.rc] = t0
 				end
 			end
 
-			// 1f. Read checker_rgba8_lz4.tex, verify TEX_COMP_LZ4 + bit-exact RGBA8 round-trip
+			// 1f. Read checker_rgba8_lz4.texture, verify tex_core.COMP_LZ4 + bit-exact RGBA8 round-trip
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @a0, g_path_b
@@ -464,8 +464,8 @@ run_tests:
 							t0 = 25
 							mem64[stack + frame.rc] = t0
 						else
-							t0 = mem8[stack + frame.tex_desc + tex_core.TexMipDesc.compression]
-							if t0 ~= tex_core.TEX_COMP_LZ4 then
+							t0 = mem8[stack + frame.tex_desc + tex_core.MipDesc.compression]
+							if t0 ~= tex_core.COMP_LZ4 then
 								t0 = 26
 								mem64[stack + frame.rc] = t0
 							else
@@ -478,7 +478,7 @@ run_tests:
 								movi @a3, 4096
 								addr_stack @a4, frame.out_w
 								addr_stack @a5, frame.out_h
-								invoke ctex.import_tex_rgba8
+								invoke ctex.import_texture_rgba8
 								if r0 ~= 0 then
 									t0 = 27
 									mem64[stack + frame.rc] = t0
@@ -554,43 +554,43 @@ run_tests:
 				addr @a0, g_path_b
 				a1 = dirp
 				a2 = mem64[stack + frame.dir_len]
-				addr @a3, s_bundle_spk
+				addr @a3, s_bundle_pack
 				invoke _join_path
 				addr @a0, g_path_a
 				addr @a1, g_path_b
-				a2 = spk_core.SPK_COMP_ZSTD
-				invoke acli.pack_manifest_to_spk
+				a2 = pack_core.COMP_ZSTD
+				invoke acli.pack_manifest_to_pack
 				if r0 ~= 0 then
 					t0 = 32
 					mem64[stack + frame.rc] = t0
 				end
 			end
 
-			// Read bundle.spk, validate, check blob_count == 2 (dedup), verify all 3 entries
+			// Read bundle.pack, validate, check blob_count == 2 (dedup), verify all 3 entries
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
 				addr @a0, g_path_b
-				addr @a1, g_spk_buf
+				addr @a1, g_pack_buf
 				movi @a2, 131072
 				invoke lfs.read_file_buf
 				if r0 <=s 0 then
 					t0 = 33
 					mem64[stack + frame.rc] = t0
 				else
-					mem64[stack + frame.spk_len] = r0
+					mem64[stack + frame.pack_len] = r0
 					a1 = r0
-					addr @a0, g_spk_buf
-					addr_stack @a2, frame.spk_arch
+					addr @a0, g_pack_buf
+					addr_stack @a2, frame.pack_arch
 					addr @a3, g_scratch
 					movi @a4, 262144
-					invoke spk_core.spk_validate
+					invoke pack_core.validate
 					t0 = sext32(r0)
-					if t0 ~= spk_core.SPK_OK then
+					if t0 ~= pack_core.OK then
 						t0 = 34
 						mem64[stack + frame.rc] = t0
 					else
-						t0 = mem32[stack + frame.spk_arch + spk_core.SpkArchive.hdr + spk_core.SpkHeader.dir_count]
-						t1 = mem32[stack + frame.spk_arch + spk_core.SpkArchive.meta + spk_core.SpkMetaHeader.blob_count]
+						t0 = mem32[stack + frame.pack_arch + pack_core.Reader.hdr + pack_core.Header.dir_count]
+						t1 = mem32[stack + frame.pack_arch + pack_core.Reader.meta + pack_core.MetaHeader.blob_count]
 						if t0 ~= 3 then
 							t0 = 35
 							mem64[stack + frame.rc] = t0
@@ -602,30 +602,30 @@ run_tests:
 				end
 			end
 
-			// Verify entry 1: "zones/ior/room01.tex"
+			// Verify entry 1: "zones/ior/room01.texture"
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr_stack @a0, frame.spk_arch
-				addr @a1, s_spk_p1
-				a2 = 20
+				addr_stack @a0, frame.pack_arch
+				addr @a1, s_pack_p1
+				a2 = 24
 				addr @a3, g_bc7_buf
 				a4 = mem64[stack + frame.bc7_len]
-				invoke _verify_spk_entry
+				invoke _verify_pack_entry
 				if r0 ~= 0 then
 					t0 = 37
 					mem64[stack + frame.rc] = t0
 				end
 			end
 
-			// Verify entry 2: "zones/ior/room01_dup.tex"
+			// Verify entry 2: "zones/ior/room01_dup.texture"
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr_stack @a0, frame.spk_arch
-				addr @a1, s_spk_p2
-				a2 = 24
+				addr_stack @a0, frame.pack_arch
+				addr @a1, s_pack_p2
+				a2 = 28
 				addr @a3, g_bc7_buf
 				a4 = mem64[stack + frame.bc7_len]
-				invoke _verify_spk_entry
+				invoke _verify_pack_entry
 				if r0 ~= 0 then
 					t0 = 38
 					mem64[stack + frame.rc] = t0
@@ -635,13 +635,13 @@ run_tests:
 			// Verify entry 3: "meta/zone.toml"
 			t0 = mem64[stack + frame.rc]
 			if t0 == 0 then
-				addr_stack @a0, frame.spk_arch
-				addr @a1, s_spk_p3
+				addr_stack @a0, frame.pack_arch
+				addr @a1, s_pack_p3
 				a2 = 14
 				addr @a3, s_zone_body
 				addr @a4, s_zone_body_end
 				a4 -= a3
-				invoke _verify_spk_entry
+				invoke _verify_pack_entry
 				if r0 ~= 0 then
 					t0 = 39
 					mem64[stack + frame.rc] = t0
@@ -841,7 +841,7 @@ run_tests:
 			addr @a0, g_path_a
 			a1 = dirp
 			a2 = mem64[stack + frame.dir_len]
-			addr @a3, s_bundle_spk
+			addr @a3, s_bundle_pack
 			invoke _join_path
 			a0 := r0
 			invoke lfs.unlink
@@ -904,7 +904,7 @@ emit tex_codec.text
 emit gjpeg.text
 emit riff.text
 emit tif.text
-emit spk_core.text
+emit pack_core.text
 emit px.text
 emit vp8.text
 emit png.text
@@ -926,17 +926,17 @@ s_dir_prefix:     byte "/tmp/opencode/test_asset_cli_"
 s_dir_prefix_end:
 s_checker_png:    byte "checker.png", 0
 s_checker_qoi:    byte "checker.qoi", 0
-s_checker_bc7:    byte "checker_bc7.tex", 0
-s_checker_lz4:    byte "checker_rgba8_lz4.tex", 0
+s_checker_bc7:    byte "checker_bc7.texture", 0
+s_checker_lz4:    byte "checker_rgba8_lz4.texture", 0
 s_zone_toml_file: byte "zone.toml", 0
 s_manifest_file:  byte "manifest.toml", 0
-s_bundle_spk:     byte "bundle.spk", 0
+s_bundle_pack:     byte "bundle.pack", 0
 s_payload_bin:    byte "payload.bin", 0
 s_payload_crph:   byte "payload.crph", 0
 s_payload_out:    byte "payload.out", 0
-s_spk_p1:         byte "zones/ior/room01.tex", 0
-s_spk_p2:         byte "zones/ior/room01_dup.tex", 0
-s_spk_p3:         byte "meta/zone.toml", 0
+s_pack_p1:         byte "zones/ior/room01.texture", 0
+s_pack_p2:         byte "zones/ior/room01_dup.texture", 0
+s_pack_p3:         byte "meta/zone.toml", 0
 
 s_zone_body:
 	byte "[zone]\nname = \"isle_of_ruin\"\nversion = 1\nrooms = 12\n"
@@ -945,11 +945,11 @@ s_zone_body_end:
 s_manifest_body:
 	byte "# Regigigas SPK1 semantic asset manifest\n"
 	byte "[[entry]]\n"
-	byte "path = \"zones/ior/room01.tex\"\n"
-	byte "file = \"checker_bc7.tex\"\n\n"
+	byte "path = \"zones/ior/room01.texture\"\n"
+	byte "file = \"checker_bc7.texture\"\n\n"
 	byte "[[entry]]\n"
-	byte "path = \"zones/ior/room01_dup.tex\"\n"
-	byte "file = \"checker_bc7.tex\"\n\n"
+	byte "path = \"zones/ior/room01_dup.texture\"\n"
+	byte "file = \"checker_bc7.texture\"\n\n"
 	byte "[[entry]]\n"
 	byte "path = \"meta/zone.toml\"\n"
 	byte "file = \"zone.toml\"\n"
@@ -977,8 +977,8 @@ g_rgba_dst:   reserve u8[4096], align=16
 g_img_buf:    reserve u8[65536], align=16
 g_bc7_buf:    reserve u8[65536], align=16
 g_tex_buf:    reserve u8[65536], align=16
-g_spk_buf:    reserve u8[131072], align=16
-g_spk_ext:    reserve u8[65536], align=16
+g_pack_buf:    reserve u8[131072], align=16
+g_pack_ext:    reserve u8[65536], align=16
 g_crph_src:   reserve u8[32768], align=16
 g_crph_cmp:   reserve u8[65536], align=16
 g_crph_dec:   reserve u8[32768], align=16

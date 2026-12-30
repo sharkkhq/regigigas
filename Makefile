@@ -31,7 +31,7 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l6_io/codec_step.asm src/l6_io/import_mesh.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
            src/l6_io/png_downscale.hydro src/l6_io/anim_export.hydro src/l6_io/glb_scene.hydro \
-           src/l6_io/codec_mex.hydro src/l6_io/codec_tex.hydro src/l6_io/codec_dds.hydro src/l6_io/codec_spk.hydro src/l6_io/asset_cli.hydro \
+           src/l6_io/codec_model.hydro src/l6_io/codec_texture.hydro src/l6_io/codec_dds.hydro src/l6_io/codec_pack.hydro src/l6_io/asset_cli.hydro \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
            src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm \
@@ -130,7 +130,7 @@ $(eval $(call ASM_TEST,test-fuzz-cert,tests/test_fuzz_cert.asm))
 $(eval $(call ASM_TEST,test-wal,tests/test_wal_hardening.asm))
 $(eval $(call ASM_TEST,test-preview-events,tests/test_preview_events.asm))
 $(eval $(call ASM_TEST,test-codec-cad,tests/test_codec_cad.asm))
-$(eval $(call ASM_TEST,test-mex-tex-spk,tests/test_mex_tex_spk.asm))
+$(eval $(call ASM_TEST,test-model-texture-pack,tests/test_model_texture_pack.asm))
 $(eval $(call ASM_TEST,test-import-glb,tests/test_import_glb.asm))
 $(eval $(call ASM_TEST,test-asset-cli,tests/test_asset_cli.asm))
 $(eval $(call ASM_TEST,test-bifrost-studio,tests/test_bifrost_studio.asm,src/l4_render/bifrost_studio.asm))

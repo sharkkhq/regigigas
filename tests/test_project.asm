@@ -63,10 +63,10 @@ import "l6_io/import_glb.asm" as iglb
 import "l6_io/import_mesh.asm" as imesh
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
-import "std/scene/mex.hydro" as mex_core
-import "std/scene/mex_mat.hydro" as mex_mat
-import "std/scene/mex_text.hydro" as mex_text
-import "l6_io/codec_mex.hydro" as cmex
+import "std/scene/model.hydro" as model_core
+import "std/scene/model_mat.hydro" as model_mat
+import "std/scene/model_text.hydro" as model_text
+import "l6_io/codec_model.hydro" as cmod
 import "l5_lang/eval.asm" as ev
 import "l7_runtime/project.hydro" as proj
 
@@ -932,10 +932,10 @@ emit imesh.text
 emit aglb.text
 emit mods.text
 emit ev.text
-emit mex_core.text
-emit mex_mat.text
-emit mex_text.text
-emit cmex.text
+emit model_core.text
+emit model_mat.text
+emit model_text.text
+emit cmod.text
 emit proj.text
 
 align 0x1000
@@ -1004,8 +1004,8 @@ emit con.rodata
 emit fvol.rodata
 emit seq.rodata
 emit ev.rodata
-emit mex_text.rodata
-emit cmex.rodata
+emit model_text.rodata
+emit cmod.rodata
 emit iou.rodata
 emit iglb.rodata
 emit aglb.rodata

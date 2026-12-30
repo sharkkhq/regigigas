@@ -64,10 +64,10 @@ import "l3_domain/graph.asm" as ng
 import "l3_domain/modifiers.asm" as mods
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
-import "std/scene/mex.hydro" as mex_core
-import "std/scene/mex_mat.hydro" as mex_mat
-import "std/scene/mex_text.hydro" as mex_text
-import "l6_io/codec_mex.hydro" as cmex
+import "std/scene/model.hydro" as model_core
+import "std/scene/model_mat.hydro" as model_mat
+import "std/scene/model_text.hydro" as model_text
+import "l6_io/codec_model.hydro" as cmod
 import "l5_lang/eval.asm" as ev
 import "l6_io/io_util.asm" as iou
 import "l6_io/codec/blend.asm" as blnd
@@ -469,10 +469,10 @@ emit iou.text_f64
 emit iou.text_fs
 emit iou.text_glb
 emit ev.text
-emit mex_core.text
-emit mex_mat.text
-emit mex_text.text
-emit cmex.text
+emit model_core.text
+emit model_mat.text
+emit model_text.text
+emit cmod.text
 emit blnd.text
 emit usdc.text
 emit imgio.text
@@ -497,8 +497,8 @@ emit con.rodata
 emit fvol.rodata
 emit seq.rodata
 emit ev.rodata
-emit mex_text.rodata
-emit cmex.rodata
+emit model_text.rodata
+emit cmod.rodata
 emit iou.rodata
 emit blnd.rodata
 emit usdc.rodata

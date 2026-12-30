@@ -1,5 +1,5 @@
-// src/l6_io/codec_spk.hydro — Layer 6: Native Dual-Arch SPK1 Asset Bundle Codec
-// Wires std/storage/spk.asm + l6_io/codec_tex.asm into Regigigas Layer-6 I/O.
+// src/l6_io/codec_pack.hydro — Layer 6: Native Dual-Arch Pack Asset Bundle Codec
+// Wires std/storage/pack.hydro + l6_io/codec_texture.hydro into Regigigas Layer-6 I/O.
 // Zero artificial archive/texture caps, pin-safe (zero abi.s5/r15/x28), zero leaks.
 
 module_version 1, 0, 0
@@ -9,45 +9,52 @@ import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
 import "std/compress/zstd.hydro" as zstd
 import "l0_abi/core.asm" as abi0
-import "std/image/tex.hydro" as tex
-import "std/storage/spk.hydro" as spk
-import "l6_io/codec_tex.hydro" as ctex
-import "l6_io/codec_mex.hydro" as cmex
+import "std/image/texture.hydro" as texture
+import "std/storage/pack.hydro" as pack
+import "l6_io/codec_texture.hydro" as ctex
+import "l6_io/codec_model.hydro" as cmodel
 
 region decode, exec
-    asm [=[ emit_once spk.decode ]=]
+    asm [=[ emit_once pack.decode ]=]
 
-    export function import_spk_model(data: *const u8, len: usize, out_mesh: *u8, max_bytes: usize): i64
-        local arch: spk.SpkArchive
-        local scratch: *u8 = vm.alloc_rw(spk.SPK_BLAKE3_CTX_BYTES)
+    export function import_pack_model(data: *const u8, len: usize, out_mesh: *u8, max_bytes: usize): i64
+        local arch: pack.Reader
+        local scratch: *u8 = vm.alloc_rw(pack.BLAKE3_CTX_BYTES)
         if scratch == nil then return abi0.REGI_ERR_OOM end
-        local status = spk.spk_validate(data, len, &arch, scratch, spk.SPK_BLAKE3_CTX_BYTES)
-        local _free = vm.free(scratch, spk.SPK_BLAKE3_CTX_BYTES)
-        if status ~= spk.SPK_OK then return abi0.REGI_ERR_PARSE end
+        local status = pack.validate(data, len, &arch, scratch, pack.BLAKE3_CTX_BYTES)
+        local _free = vm.free(scratch, pack.BLAKE3_CTX_BYTES)
+        if status ~= pack.OK then return abi0.REGI_ERR_PARSE end
 
         local path: [32]u8
         local n = _write_model_path(&path[0])
         local idx: u32 = 0
-        local entry: spk.SpkDirEntry
-        local blob: spk.SpkBlobEntry
-        if spk.spk_find(&arch, &path[0], n, &idx) ~= spk.SPK_OK then return abi0.REGI_ERR_UNSUP end
-        if spk.spk_get_dir(&arch, idx, &entry) ~= spk.SPK_OK then return abi0.REGI_ERR_PARSE end
-        if spk.spk_get_blob(&arch, entry.blob_index, &blob) ~= spk.SPK_OK then return abi0.REGI_ERR_PARSE end
-        if (blob.flags & spk.SPK_BLOB_F_EXTERNAL) ~= 0 then return abi0.REGI_ERR_UNSUP end
+        local entry: pack.Entry
+        local blob: pack.BlobEntry
+        local found_model: i32 = pack.find(&arch, &path[0], n, &idx)
+        // LEGACY_FORMAT_SHIM_START
+        if found_model == pack.ERR_NOT_FOUND then
+            local _legacy_p = smem.copy(&path[0], "assets/model.mexb", 17)
+            found_model = pack.find(&arch, &path[0], 17, &idx)
+        end
+        // LEGACY_FORMAT_SHIM_END
+        if found_model ~= pack.OK then return abi0.REGI_ERR_UNSUP end
+        if pack.get_dir(&arch, idx, &entry) ~= pack.OK then return abi0.REGI_ERR_PARSE end
+        if pack.get_blob(&arch, entry.blob_index, &blob) ~= pack.OK then return abi0.REGI_ERR_PARSE end
+        if (blob.flags & pack.BLOB_F_EXTERNAL) ~= 0 then return abi0.REGI_ERR_UNSUP end
         if blob.logical_bytes == 0 or blob.logical_bytes > (max_bytes as u64) then return abi0.REGI_ERR_CAP end
 
-        local req: spk.SpkReadRange
-        local _z = smem.zero((&req) as *u8, sizeof(spk.SpkReadRange))
+        local req: pack.ReadRange
+        local _z = smem.zero((&req) as *u8, sizeof(pack.ReadRange))
         req.dir_idx = idx
         req.len = blob.logical_bytes as usize
-        req.scratch_cap = spk.spk_read_scratch_bytes(blob.codec as u32, arch.hdr.chunk_bytes)
+        req.scratch_cap = pack.read_scratch_bytes(blob.codec as u32, arch.hdr.chunk_bytes)
         req.scratch = vm.alloc_rw(req.scratch_cap)
         if req.scratch == nil then return abi0.REGI_ERR_OOM end
         req.dst = vm.alloc_rw(req.len)
         local rc: i64 = abi0.REGI_ERR_OOM
         if req.dst ~= nil then
             rc = abi0.REGI_ERR_PARSE
-            if spk.spk_read_range(&arch, &req) == spk.SPK_OK then
+            if pack.read_range(&arch, &req) == pack.OK then
                 rc = _import_bundle(&arch, req.dst, req.len, out_mesh)
             end
             _free = vm.free(req.dst, req.len)
@@ -58,6 +65,19 @@ region decode, exec
 
     function _write_extra_slot_path(dst: *u8, slot_idx: u64): usize
         if slot_idx == 0 then
+            local _layer = smem.copy(dst, "assets/blend_layer1.texture", 27)
+            return 27
+        elseif slot_idx == 1 then
+            local _mask = smem.copy(dst, "assets/blend_mask.texture", 25)
+            return 25
+        end
+        local _detail = smem.copy(dst, "assets/detail_overlay.texture", 29)
+        return 29
+    end
+
+    // LEGACY_FORMAT_SHIM_START
+    function _write_legacy_extra_slot_path(dst: *u8, slot_idx: u64): usize
+        if slot_idx == 0 then
             local _layer = smem.copy(dst, "assets/blend_layer1.tex", 23)
             return 23
         elseif slot_idx == 1 then
@@ -67,40 +87,52 @@ region decode, exec
         local _detail = smem.copy(dst, "assets/detail_overlay.tex", 25)
         return 25
     end
+    // LEGACY_FORMAT_SHIM_END
 
-    // Stage the four canonical raw TEX entries before publishing the merged mesh.
-    function _import_bundle(arch: *const spk.SpkArchive, model: *const u8, len: usize, out_mesh: *u8): i64
+    // Stage the four canonical raw texture entries before publishing the merged mesh.
+    function _import_bundle(arch: *const pack.Reader, model: *const u8, len: usize, out_mesh: *u8): i64
         local slots: [4]ctex.TextureSlot
         local _p = smem.zero((&slots[0]) as *u8, 4 * sizeof(ctex.TextureSlot))
         local rc: i64 = abi0.REGI_OK
         local i: u64 = 0
         while i < 4 do
             local path: [32]u8
-            local n: usize = 19
+            local n: usize = 23
             if i == 0 then
-                _p = smem.copy(&path[0], "assets/albedo_0.tex", n)
+                _p = smem.copy(&path[0], "assets/albedo_0.texture", n)
             else
                 n = _write_extra_slot_path(&path[0], i - 1)
             end
             local idx: u32 = 0
-            local found = spk.spk_find(arch, &path[0], n, &idx)
-            if found == spk.SPK_OK then
+            local found = pack.find(arch, &path[0], n, &idx)
+            // LEGACY_FORMAT_SHIM_START
+            if found == pack.ERR_NOT_FOUND then
+                local ln: usize = 19
+                if i == 0 then
+                    _p = smem.copy(&path[0], "assets/albedo_0.tex", ln)
+                else
+                    ln = _write_legacy_extra_slot_path(&path[0], i - 1)
+                end
+                found = pack.find(arch, &path[0], ln, &idx)
+            end
+            // LEGACY_FORMAT_SHIM_END
+            if found == pack.OK then
                 local src: *const u8 = nil
                 local bytes: usize = 0
-                if spk.spk_slice_raw(arch, idx, &src, &bytes) ~= spk.SPK_OK then
+                if pack.slice_raw(arch, idx, &src, &bytes) ~= pack.OK then
                     rc = abi0.REGI_ERR_UNSUP
                     break
                 end
                 rc = ctex.decode_slot(src, bytes, &slots[i])
                 if rc ~= abi0.REGI_OK then break end
-            elseif found ~= spk.SPK_ERR_NOT_FOUND then
+            elseif found ~= pack.ERR_NOT_FOUND then
                 rc = abi0.REGI_ERR_PARSE
                 break
             end
             i += 1
         end
         if rc == abi0.REGI_OK then
-            rc = cmex.import_mexb(model, len, out_mesh)
+            rc = cmodel.import_model(model, len, out_mesh)
             if rc == abi0.REGI_OK then
                 local mesh: *abi0.EditMesh = out_mesh as *abi0.EditMesh
                 if (mesh.flags & abi0.MESH_FLAG_HAS_EXTRA) ~= 0 then
@@ -122,8 +154,8 @@ region decode, exec
     end
 
     function _write_model_path(dst: *u8): usize
-        local _p = smem.copy(dst, "assets/model.mexb", 17)
-        return 17
+        local _p = smem.copy(dst, "assets/scene.model", 18)
+        return 18
     end
 end
 
@@ -151,14 +183,14 @@ region text
         return v
     end
 
-    // Conservative exact upper bound for ctex.export_tex_auto_bc7(w, h) output size.
+    // Conservative exact upper bound for ctex.export_texture_auto_bc7(w, h) output size.
     function _estimate_tex_upper_bound(w: u32, h: u32): u64
         local mip_count: u8 = 0
         local cur_w: u32 = w
         local cur_h: u32 = h
         local payload_bound: u64 = 0
 
-        while mip_count < tex.TEX_MAX_MIPS do
+        while mip_count < texture.MAX_MIPS do
             local bx: u64 = ((cur_w as u64) + 3) >> 2
             local by: u64 = ((cur_h as u64) + 3) >> 2
             local mbytes: u64 = (bx * by) << 4
@@ -182,12 +214,12 @@ region text
             end
         end
 
-        local page_bytes: u64 = (1 as u64) << (tex.TEX_PAGE_SHIFT_DEFAULT as u64)
-        local table_bytes: u64 = _align_up((mip_count as u64) * (sizeof(tex.TexMipDesc) as u64), 64)
+        local page_bytes: u64 = (1 as u64) << (texture.PAGE_SHIFT_DEFAULT as u64)
+        local table_bytes: u64 = _align_up((mip_count as u64) * (sizeof(texture.MipDesc) as u64), 64)
         return page_bytes + table_bytes + payload_bound + 64
     end
 
-    // Format "assets/albedo_<idx>.tex" into dst (>= 48 B) and return byte length.
+    // Format "assets/albedo_<idx>.texture" into dst (>= 48 B) and return byte length.
     function _format_albedo_path(dst: *u8, idx: u32): usize
         dst[0]  = 97  // 'a'
         dst[1]  = 115 // 's'
@@ -230,15 +262,19 @@ region text
         dst[pos + 1] = 116 // 't'
         dst[pos + 2] = 101 // 'e'
         dst[pos + 3] = 120 // 'x'
-        return pos + 4
+        dst[pos + 4] = 116 // 't'
+        dst[pos + 5] = 117 // 'u'
+        dst[pos + 6] = 114 // 'r'
+        dst[pos + 7] = 101 // 'e'
+        return pos + 8
     end
 
-    // Encode a single RGBA8 texture into reusable tbb buffer and add to SpkBuilder.
+    // Encode a single RGBA8 texture into reusable tbb buffer and add to pack.Builder.
     // idx_and_kind = (tex_idx as u64) | ((kind as u64) << 32)
-    // kind: 0 = albedo_<tex_idx>.tex (BC7 sRGB), 1 = blend_layer1.tex (BC7 sRGB),
-    //       2 = blend_mask.tex (BC4 linear), 3 = detail_overlay.tex (BC7 sRGB)
+    // kind: 0 = albedo_<tex_idx>.texture (BC7 sRGB), 1 = blend_layer1.texture (BC7 sRGB),
+    //       2 = blend_mask.texture (BC4 linear), 3 = detail_overlay.texture (BC7 sRGB)
     function _add_texture_entry(
-        builder: *spk.SpkBuilder,
+        builder: *pack.Builder,
         rgba_ptr: u64,
         tw: u32,
         th: u32,
@@ -252,14 +288,14 @@ region text
 
         local trc: i64 = abi0.REGI_OK
         if kind == 2 then
-            trc = ctex.export_tex_bc4_linear(
+            trc = ctex.export_texture_bc4_linear(
                 rgba_ptr as *const u8,
                 tw,
                 th,
                 tbb as *u8
             )
         else
-            trc = ctex.export_tex_auto_bc7(
+            trc = ctex.export_texture_auto_bc7(
                 rgba_ptr as *const u8,
                 tw,
                 th,
@@ -278,19 +314,19 @@ region text
             plen = _write_extra_slot_path(&path_buf[0], (kind - 1) as u64)
         end
 
-        local req: spk.SpkBuildAddReq
-        local _z = smem.zero((&req) as *u8, sizeof(spk.SpkBuildAddReq))
+        local req: pack.BuildAddReq
+        local _z = smem.zero((&req) as *u8, sizeof(pack.BuildAddReq))
         req.path = (&path_buf[0]) as *const u8
         req.path_len = plen
         req.payload = tbb.data as *const u8
         req.payload_len = tbb.len as usize
         req.asset_magic_kind = 2
-        req.codec = spk.SPK_COMP_NONE
+        req.codec = pack.COMP_NONE
         req.align_page = 1
 
-        local arc: i32 = spk.spk_build_add(builder, &req)
-        if arc ~= spk.SPK_OK then
-            if arc == spk.SPK_ERR_NO_SPACE then
+        local arc: i32 = pack.build_add(builder, &req)
+        if arc ~= pack.OK then
+            if arc == pack.ERR_NO_SPACE then
                 return abi0.REGI_ERR_CAP
             end
             return abi0.REGI_ERR_IO
@@ -298,9 +334,9 @@ region text
         return abi0.REGI_OK
     end
 
-    export function export_spk_bundle(
-        mexb_ptr: *const u8,
-        mexb_len: usize,
+    export function export_pack_bundle(
+        model_ptr: *const u8,
+        model_len: usize,
         meshes_ptr: *const u8,
         mesh_count: u64,
         out_bb: *u8
@@ -308,7 +344,7 @@ region text
         if out_bb == nil then
             return abi0.REGI_ERR_INVAL
         end
-        if mexb_len > 0 and mexb_ptr == nil then
+        if model_len > 0 and model_ptr == nil then
             return abi0.REGI_ERR_INVAL
         end
 
@@ -317,7 +353,7 @@ region text
             return abi0.REGI_ERR_INVAL
         end
 
-        local page_size: u64 = (1 as u64) << (spk.SPK_PAGE_SHIFT_DEFAULT as u64)
+        local page_size: u64 = (1 as u64) << (pack.PAGE_SHIFT_DEFAULT as u64)
 
         // Pass 1: Count textures across all meshes (primary + 3 extra slots) and size buffers
         local tex_count: u32 = 0
@@ -371,49 +407,49 @@ region text
             end
         end
 
-        // Exact dynamic sizing for SpkBuilder workspace & output archive
-        local chunk_bytes: u32 = spk.SPK_CHUNK_BYTES_DEFAULT
+        // Exact dynamic sizing for pack.Builder workspace & output archive
+        local chunk_bytes: u32 = pack.CHUNK_BYTES_DEFAULT
         local max_entries: u32 = 1 + tex_count
         local max_blobs: u32 = 1 + tex_count
         local max_chunks: u32 = 0
-        if mexb_len > 0 then
+        if model_len > 0 then
             local csz: u64 = chunk_bytes as u64
-            max_chunks = ((((mexb_len as u64) - 1) / csz) + 1) as u32
+            max_chunks = ((((model_len as u64) - 1) / csz) + 1) as u32
         end
         local strings_cap: u32 = 32 + (tex_count * 40)
 
         local work_cap64: u64 = 16
-        work_cap64 = work_cap64 + _align_up((max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64), 8)
-        work_cap64 = work_cap64 + _align_up((max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64), 8)
-        work_cap64 = work_cap64 + _align_up((max_chunks as u64) * (sizeof(spk.SpkChunkDesc) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_entries as u64) * (sizeof(pack.Entry) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_blobs as u64) * (sizeof(pack.BlobEntry) as u64), 8)
+        work_cap64 = work_cap64 + _align_up((max_chunks as u64) * (sizeof(pack.ChunkDesc) as u64), 8)
         work_cap64 = work_cap64 + _align_up(strings_cap as u64, 8)
-        work_cap64 = work_cap64 + _align_up(spk.SPK_BLAKE3_CTX_BYTES as u64, 8)
-        work_cap64 = work_cap64 + (spk.SPK_ZSTD_ENC_SCRATCH_BYTES as u64) + 64
+        work_cap64 = work_cap64 + _align_up(pack.BLAKE3_CTX_BYTES as u64, 8)
+        work_cap64 = work_cap64 + (pack.ZSTD_ENC_SCRATCH_BYTES as u64) + 64
         local work_cap: usize = work_cap64 as usize
 
-        local meta_est: u64 = (sizeof(spk.SpkMetaHeader) as u64)
-            + (max_entries as u64) * (sizeof(spk.SpkDirEntry) as u64)
-            + (max_blobs as u64) * (sizeof(spk.SpkBlobEntry) as u64)
-            + (max_chunks as u64) * (sizeof(spk.SpkChunkDesc) as u64)
+        local meta_est: u64 = (sizeof(pack.MetaHeader) as u64)
+            + (max_entries as u64) * (sizeof(pack.Entry) as u64)
+            + (max_blobs as u64) * (sizeof(pack.BlobEntry) as u64)
+            + (max_chunks as u64) * (sizeof(pack.ChunkDesc) as u64)
             + _align_up(strings_cap as u64, 8)
             + 32
 
         local chunk_zbound: u64 = zstd.compress_bound(chunk_bytes as usize) as u64
         local out_cap64: u64 = page_size
-            + (mexb_len as u64) + chunk_zbound + page_size
+            + (model_len as u64) + chunk_zbound + page_size
             + total_tex_payload
             + _align_up(meta_est, page_size) + page_size
         local out_cap: usize = out_cap64 as usize
 
         // Allocate dynamic buffers via vm.alloc_rw
-        local spk_out: *u8 = vm.alloc_rw(out_cap)
-        if spk_out == nil then
+        local pack_out: *u8 = vm.alloc_rw(out_cap)
+        if pack_out == nil then
             return abi0.REGI_ERR_OOM
         end
 
-        local spk_work: *u8 = vm.alloc_rw(work_cap)
-        if spk_work == nil then
-            local _ = vm.free(spk_out, out_cap)
+        local pack_work: *u8 = vm.alloc_rw(work_cap)
+        if pack_work == nil then
+            local _ = vm.free(pack_out, out_cap)
             return abi0.REGI_ERR_OOM
         end
 
@@ -422,54 +458,54 @@ region text
         if tex_count > 0 then
             tex_tmp = vm.alloc_rw(tex_tmp_cap)
             if tex_tmp == nil then
-                local _f1 = vm.free(spk_work, work_cap)
-                local _f2 = vm.free(spk_out, out_cap)
+                local _f1 = vm.free(pack_work, work_cap)
+                local _f2 = vm.free(pack_out, out_cap)
                 return abi0.REGI_ERR_OOM
             end
         end
 
         local rc: i64 = abi0.REGI_OK
 
-        // Initialize SPK1 builder
-        local cfg: spk.SpkBuildConfig
-        local _z = smem.zero((&cfg) as *u8, sizeof(spk.SpkBuildConfig))
-        cfg.out_buf = spk_out
+        // Initialize pack builder
+        local cfg: pack.BuildConfig
+        local _z = smem.zero((&cfg) as *u8, sizeof(pack.BuildConfig))
+        cfg.out_buf = pack_out
         cfg.out_cap = out_cap
-        cfg.work_buf = spk_work
+        cfg.work_buf = pack_work
         cfg.work_cap = work_cap
         cfg.max_entries = max_entries
         cfg.max_blobs = max_blobs
         cfg.max_chunks = max_chunks
         cfg.strings_cap = strings_cap
-        cfg.flags = spk.SPK_F_CONTENT_DEDUP | spk.SPK_F_HAS_TAIL_DIGEST
+        cfg.flags = pack.F_CONTENT_DEDUP | pack.F_HAS_TAIL_DIGEST
         cfg.chunk_bytes = chunk_bytes
         cfg.pack_tier = 0
-        cfg.page_shift = spk.SPK_PAGE_SHIFT_DEFAULT
-        cfg.default_codec = spk.SPK_COMP_ZSTD
+        cfg.page_shift = pack.PAGE_SHIFT_DEFAULT
+        cfg.default_codec = pack.COMP_ZSTD
 
-        local builder: spk.SpkBuilder
-        local irc: i32 = spk.spk_build_init(&builder, &cfg)
-        if irc ~= spk.SPK_OK then
+        local builder: pack.Builder
+        local irc: i32 = pack.build_init(&builder, &cfg)
+        if irc ~= pack.OK then
             rc = abi0.REGI_ERR_IO
         end
 
-        // Entry 0: "assets/model.mexb" (ZSTD compressed, align_page = 0, asset_magic_kind = 1)
+        // Entry 0: "assets/scene.model" (ZSTD compressed, align_page = 0, asset_magic_kind = 1)
         if rc == abi0.REGI_OK then
             local model_path: [32]u8
             local mplen: usize = _write_model_path(&model_path[0])
-            local mreq: spk.SpkBuildAddReq
-            _z = smem.zero((&mreq) as *u8, sizeof(spk.SpkBuildAddReq))
+            local mreq: pack.BuildAddReq
+            _z = smem.zero((&mreq) as *u8, sizeof(pack.BuildAddReq))
             mreq.path = (&model_path[0]) as *const u8
             mreq.path_len = mplen
-            mreq.payload = mexb_ptr
-            mreq.payload_len = mexb_len
+            mreq.payload = model_ptr
+            mreq.payload_len = model_len
             mreq.asset_magic_kind = 1
-            mreq.codec = spk.SPK_COMP_ZSTD
+            mreq.codec = pack.COMP_ZSTD
             mreq.align_page = 0
 
-            local mrc: i32 = spk.spk_build_add(&builder, &mreq)
-            if mrc ~= spk.SPK_OK then
-                if mrc == spk.SPK_ERR_NO_SPACE then
+            local mrc: i32 = pack.build_add(&builder, &mreq)
+            if mrc ~= pack.OK then
+                if mrc == pack.ERR_NO_SPACE then
                     rc = abi0.REGI_ERR_CAP
                 else
                     rc = abi0.REGI_ERR_IO
@@ -477,7 +513,7 @@ region text
             end
         end
 
-        // Pass 2: Encode and add each mesh texture as "assets/albedo_<N>.tex" (NONE, page-aligned)
+        // Pass 2: Encode and add each mesh texture as "assets/albedo_<N>.texture" (NONE, page-aligned)
         if rc == abi0.REGI_OK and tex_count > 0 and meshes_ptr ~= nil then
             local tbb: bb.ByteBuf
             tbb.data = tex_tmp as u64
@@ -533,41 +569,41 @@ region text
             end
         end
 
-        // Finalize, self-validate via spk.spk_validate, and copy into out_bb
+        // Finalize, self-validate via pack.validate, and copy into out_bb
         if rc == abi0.REGI_OK then
             local out_file_bytes: usize = 0
-            local frc: i32 = spk.spk_build_finish(&builder, &out_file_bytes)
-            if frc ~= spk.SPK_OK then
-                if frc == spk.SPK_ERR_NO_SPACE then
+            local frc: i32 = pack.build_finish(&builder, &out_file_bytes)
+            if frc ~= pack.OK then
+                if frc == pack.ERR_NO_SPACE then
                     rc = abi0.REGI_ERR_CAP
                 else
                     rc = abi0.REGI_ERR_IO
                 end
             else
-                local arch: spk.SpkArchive
-                local vrc: i32 = spk.spk_validate(
-                    spk_out as *const u8,
+                local arch: pack.Reader
+                local vrc: i32 = pack.validate(
+                    pack_out as *const u8,
                     out_file_bytes,
                     &arch,
-                    spk_work,
+                    pack_work,
                     work_cap
                 )
-                if vrc ~= spk.SPK_OK then
+                if vrc ~= pack.OK then
                     rc = abi0.REGI_ERR_IO
                 elseif out_file_bytes > (outb.cap as usize) then
                     if (outb.flags & 2) ~= 0 then
-                        outb.data = spk_out as u64
+                        outb.data = pack_out as u64
                         outb.len = out_file_bytes as u64
                         outb.cap = out_cap as u64
                         outb.flags = 1
                         outb.err = 0
-                        spk_out = nil
+                        pack_out = nil
                         rc = abi0.REGI_OK
                     else
                         rc = abi0.REGI_ERR_CAP
                     end
                 else
-                    _z = smem.copy(outb.data as *u8, spk_out as *const u8, out_file_bytes)
+                    _z = smem.copy(outb.data as *u8, pack_out as *const u8, out_file_bytes)
                     outb.len = out_file_bytes as u64
                     outb.err = 0
                     rc = abi0.REGI_OK
@@ -579,9 +615,9 @@ region text
         if tex_tmp ~= nil then
             local _ft = vm.free(tex_tmp, tex_tmp_cap)
         end
-        local _fw = vm.free(spk_work, work_cap)
-        if spk_out ~= nil then
-            local _fo = vm.free(spk_out, out_cap)
+        local _fw = vm.free(pack_work, work_cap)
+        if pack_out ~= nil then
+            local _fo = vm.free(pack_out, out_cap)
         end
         return rc
     end

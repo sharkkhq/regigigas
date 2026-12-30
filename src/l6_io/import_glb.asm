@@ -14,11 +14,11 @@ import "std/json.hydro" as js
 import "std/math/math3d_f64.hydro" as m3d
 import "std/image/types.asm" as it
 import "std/image/png.hydro" as png
-import "std/image/tex.hydro" as tex
+import "std/image/texture.hydro" as texture
 import "std/compress/lz4.hydro" as lz4
 import "std/compress/zstd.hydro" as zstd
 import "std/compress/corphish.hydro" as corphish
-import "l6_io/codec_tex.hydro" as ctex
+import "l6_io/codec_texture.hydro" as ctex
 import "std/os/vm.asm" as vm
 import "l6_io/io_util.asm" as iou
 
@@ -3629,13 +3629,13 @@ load_png_texture_slot_jailed:
 					if a0 >=u 4 then
 						t1 = mem32[t0]
 					end
-					movi @a1, tex.TEX1_MAGIC
+					movi @a1, texture.MAGIC
 					if t1 == a1 then
 						a1 = a0
 						a0 = t0
 						a2 = mem64[mp + abi0.EditMesh.name_off]
 						a3 = mem64[stack + frame.slot]
-						invoke ctex.bind_tex_slot
+						invoke ctex.bind_texture_slot
 						res = r0
 					elseif a0 >=u 32 then
 						t0 = 0
