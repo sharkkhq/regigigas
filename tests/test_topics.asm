@@ -4,10 +4,10 @@
 org 0x400000
 
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
-import "std/algo.asm" as algo
-import "std/compress/lz4.asm" as lz4
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
+import "std/algo.hydro" as algo
+import "std/compress/lz4.hydro" as lz4
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "l5_lang/topics_data.asm" as tdata

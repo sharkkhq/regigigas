@@ -6,9 +6,9 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/vm.asm" as vm
-import "std/crypto/blake3.asm" as blake3
+import "std/crypto/blake3.hydro" as blake3
 import "std/ds/bytebuf.asm" as bb
 import "l0_abi/core.asm" as abi0
 import "l2_core/store.asm" as store

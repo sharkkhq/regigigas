@@ -5,9 +5,9 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/math/f64_bits.asm" as fb
-import "std/math/math3d_f64.asm" as m3d
-import "std/fmt.asm" as fmt
+import "std/math/f64_bits.hydro" as fb
+import "std/math/math3d_f64.hydro" as m3d
+import "std/fmt.hydro" as fmt
 import "std/ds/bytebuf.asm" as bb
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm

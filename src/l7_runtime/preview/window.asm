@@ -24,10 +24,10 @@ import "l6_io/anim_glb.asm" as aglb
 import "l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/atomic.asm" as atom
-import "std/math/ops.asm" as mops
-import "std/font/font5x7.asm" as f57
+import "std/math/ops.hydro" as mops
+import "std/font/font5x7.hydro" as f57
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/epoll_linux.asm" as epl

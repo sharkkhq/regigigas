@@ -8,7 +8,7 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l6_io/io_util.asm" as iou
 import "std/os/vm.asm" as vm
-import "std/compress/deflate.asm" as def
+import "std/compress/deflate.hydro" as def
 import "std/ds/bytebuf.asm" as bb
 
 ZIP_SIG_LFH         = 0x04034B50        // PK\x03\x04

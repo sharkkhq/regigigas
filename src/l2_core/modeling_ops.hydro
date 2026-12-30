@@ -4,10 +4,10 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/vm.asm" as vm
-import "std/math/f64_bits.asm" as fb
-import "std/math/noise.asm" as noise
+import "std/math/f64_bits.hydro" as fb
+import "std/math/noise.hydro" as noise
 
 // ============================================================================
 // Regigigas ABI Error Codes, Face Tags & Mirror Structs

@@ -11,10 +11,10 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
-import "std/json.asm" as js
-import "std/math/math3d_f64.asm" as m3d
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
+import "std/json.hydro" as js
+import "std/math/math3d_f64.hydro" as m3d
 import "std/os/vm.asm" as vm
 import "l6_io/io_util.asm" as iou
 

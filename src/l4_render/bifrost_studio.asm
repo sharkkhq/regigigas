@@ -6,14 +6,14 @@
 // 0 bytes emitted on import; 100% portable dual-arch (sysv_x64 & aapcs64), pin-safe.
 
 import "l0_abi/core.asm" as abi0
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
+import "std/image/png.hydro" as png
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/driver_cpu.asm" as cpu_drv
+import "std/bifrost/drivers/cpu.asm" as cpu_drv
 
 // ---- Studio Flags & Palette Constants ----
 STUDIO_FLAG_DETERMINISTIC = 1

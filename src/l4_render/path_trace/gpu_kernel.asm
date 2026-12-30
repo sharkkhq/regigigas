@@ -4,7 +4,7 @@
 // Regions: rodata (assembly-time lowered GPU shaders), text (100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l0_abi/core.asm" as abi0
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/cpu/abi.hydro" as cabi
 
 // Canonical Adreno-Safe Wavefront Kernel Budgets (docs/spec/05 §2.2)
 GPU_WF_LOCAL_X       = 64

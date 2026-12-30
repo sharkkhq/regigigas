@@ -10,7 +10,7 @@ import "l2_core/edit_mesh.asm" as em
 import "l2_core/brick_tree.asm" as bt
 import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 import "l4_render/path_trace/pt_fast.asm" as pt_fast
 

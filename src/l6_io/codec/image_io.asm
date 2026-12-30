@@ -9,10 +9,10 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/math/f16.asm" as f16
+import "std/math/f16.hydro" as f16
 import "std/ds/bytebuf.asm" as bb
 import "std/image/types.asm" as it
-import "std/image/qoi.asm" as qoi
+import "std/image/qoi.hydro" as qoi
 
 // ---- Format Magic Constants ----
 QOI_MAGIC_BE        = 0x716F6966        // "qoif" big-endian

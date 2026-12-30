@@ -7,9 +7,9 @@
 //   - text_glb : glb_parse_chunks, glb_resolve_accessor      (deps: js)
 //   - rodata   : glTF JSON key strings for glb_resolve_accessor
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/ds/bytebuf.asm" as bb
-import "std/json.asm" as js
+import "std/json.hydro" as js
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
 

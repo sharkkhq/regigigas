@@ -11,13 +11,13 @@ import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/scene_bvh.asm" as bvh
 import "l4_render/compositor/compositor.asm" as comp
 import "l3_domain/sequencer/sequencer.asm" as seq
-import "std/mem_simd.asm" as smem
+import "std/mem_simd.hydro" as smem
 import "std/atomic.asm" as atom
 import "std/os/vm.asm" as vm
 import "std/os/thread_linux.asm" as thr
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
-import "std/scene/env_sky.asm" as env_sky
+import "std/image/png.hydro" as png
+import "std/scene/env_sky.hydro" as env_sky
 import "l4_render/path_trace/pt_shading.asm" as pt_sh
 import "l4_render/path_trace/pt_fast.asm" as pt_fast
 

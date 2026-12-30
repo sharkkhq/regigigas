@@ -4,12 +4,12 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/vm.asm" as vm
-import "std/crypto/blake3.asm" as blake3
-import "std/scene/mex.asm" as mex
-import "std/scene/mex_mat.asm" as mmat
-import "std/scene/mex_text.asm" as mtxt
+import "std/crypto/blake3.hydro" as blake3
+import "std/scene/mex.hydro" as mex
+import "std/scene/mex_mat.hydro" as mmat
+import "std/scene/mex_text.hydro" as mtxt
 
 // ============================================================================
 // Regigigas ABI Error Codes & Mirror Structs (0 dependency on non-Hydro core.asm)

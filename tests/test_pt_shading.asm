@@ -8,11 +8,11 @@
 org 0x400000
 
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
-import "std/math/f64_bits.asm" as fb
-import "std/math/noise.asm" as noise
+import "std/math/f64_bits.hydro" as fb
+import "std/math/noise.hydro" as noise
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread_linux.asm" as thr
 import "std/atomic.asm" as atom

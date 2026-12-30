@@ -11,17 +11,17 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
-import "std/math/ops.asm" as mops
-import "std/math/math3d_f64.asm" as m3d
-import "std/crypto/blake3.asm" as blake3
-import "std/compress/deflate.asm" as def
-import "std/image/png.asm" as png
+import "std/fmt.hydro" as fmt
+import "std/math/ops.hydro" as mops
+import "std/math/math3d_f64.hydro" as m3d
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/deflate.hydro" as def
+import "std/image/png.hydro" as png
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/driver_cpu.asm" as cpu_drv
+import "std/bifrost/drivers/cpu.asm" as cpu_drv
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l4_render/bifrost_studio.asm" as bstudio

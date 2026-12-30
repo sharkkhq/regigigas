@@ -10,8 +10,8 @@ import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg_fast.asm" as csg_fast
-import "std/math/math3d_f64.asm" as m3d
-import "std/mem.asm" as mem
+import "std/math/math3d_f64.hydro" as m3d
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 
 // ---- CSG Operation Codes ----

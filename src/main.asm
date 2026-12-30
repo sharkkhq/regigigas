@@ -11,45 +11,45 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
-import "std/mem_simd.asm" as smem
-import "std/draw2d/pixel.asm" as spix
-import "std/str.asm" as strings
-import "std/algo.asm" as algo
+import "std/mem.hydro" as mem
+import "std/mem_simd.hydro" as smem
+import "std/bifrost/drivers/cpu_pixel.hydro" as spix
+import "std/str.hydro" as strings
+import "std/algo.hydro" as algo
 import "std/io.asm" as io
 import "std/alloc/slab.asm" as slab
-import "std/ds/seqlock.asm" as seqlock
-import "std/ds/spsc.asm" as spsc
+import "std/ds/seqlock.hydro" as seqlock
+import "std/ds/spsc.hydro" as spsc
 import "std/ds/bytebuf.asm" as bb
-import "std/math/f16.asm" as f16
-import "std/math/math3d_f64.asm" as m3d
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
-import "std/json.asm" as js
-import "std/enc/codec.asm" as codec
-import "std/compress/deflate.asm" as def
-import "std/compress/lz4.asm" as lz4
-import "std/compress/zstd.asm" as zstd
-import "std/compress/corphish.asm" as corphish
-import "std/video/gif_anim.asm" as gif_anim
-import "std/video/y4m.asm" as y4m
-import "std/image/jpeg_core.asm" as gjpeg
+import "std/math/f16.hydro" as f16
+import "std/math/math3d_f64.hydro" as m3d
+import "std/fmt.hydro" as fmt
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
+import "std/json.hydro" as js
+import "std/enc/codec.hydro" as codec
+import "std/compress/deflate.hydro" as def
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as corphish
+import "std/video/gif_anim.hydro" as gif_anim
+import "std/video/y4m.hydro" as y4m
+import "std/image/jpeg_core.hydro" as gjpeg
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/driver_cpu.asm" as cpu_drv
-import "std/font/font5x7.asm" as f57
-import "std/parse/riff.asm" as riff
-import "std/parse/tiff_ifd.asm" as itif
-import "std/image/pixel.asm" as ipx
-import "std/image/vp8.asm" as ivp8
-import "std/image/png.asm" as ipng
-import "std/image/jpeg.asm" as ijpeg
-import "std/image/webp.asm" as iwebp
-import "std/image/bmp.asm" as ibmp
-import "std/image/tga.asm" as itga
-import "std/image/qoi.asm" as iqoi
-import "std/crypto/blake3.asm" as blake3
-import "std/hash/crc32c.asm" as crc32c
+import "std/bifrost/drivers/cpu.asm" as cpu_drv
+import "std/font/font5x7.hydro" as f57
+import "std/parse/riff.hydro" as riff
+import "std/parse/tiff_ifd.hydro" as itif
+import "std/image/pixel.hydro" as ipx
+import "std/image/vp8.hydro" as ivp8
+import "std/image/png.hydro" as ipng
+import "std/image/jpeg.hydro" as ijpeg
+import "std/image/webp.hydro" as iwebp
+import "std/image/bmp.hydro" as ibmp
+import "std/image/tga.hydro" as itga
+import "std/image/qoi.hydro" as iqoi
+import "std/crypto/blake3.hydro" as blake3
+import "std/hash/crc32c.hydro" as crc32c
 import "std/storage/wal.asm" as wal
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
@@ -60,18 +60,18 @@ import "std/os/thread_linux.asm" as thr
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11c
 import "std/os/linux_window.asm" as lwin
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
-import "std/net/ws.asm" as ws
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
+import "std/net/ws.hydro" as ws
 import "std/os/net.asm" as net
-import "std/cli.asm" as cli
+import "std/cli.hydro" as cli
 
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/store.asm" as store
 import "l2_core/eval_graph.asm" as eg
 import "l2_core/edit_mesh.asm" as em
-import "std/math/f64_bits.asm" as fb
-import "std/math/noise.asm" as noise
+import "std/math/f64_bits.hydro" as fb
+import "std/math/noise.hydro" as noise
 import "l2_core/modeling_ops.asm" as cad_ops
 import "l2_core/csg_fast.asm" as csg_fast
 import "l2_core/csg.asm" as csg
@@ -81,7 +81,7 @@ import "l3_domain/sdf/field.asm" as sdf
 import "l3_domain/sdf/mesh_sdf.asm" as msdf
 import "l3_domain/sdf/grid_sdf.asm" as gsdf
 import "l3_domain/sdf/to_mesh.asm" as tm
-import "std/math/ops.asm" as mops
+import "std/math/ops.hydro" as mops
 import "l3_domain/remesh.asm" as rm
 import "l3_domain/sculpt/sculpt.asm" as sc
 import "l3_domain/uv/uv.asm" as uv
@@ -102,7 +102,7 @@ import "l4_render/bifrost_studio.asm" as bstudio
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/compositor/compositor.asm" as comp
 import "l4_render/path_trace/scene_bvh.asm" as bvh
-import "std/scene/env_sky.asm" as env_sky
+import "std/scene/env_sky.hydro" as env_sky
 import "l4_render/path_trace/pt_fast.asm" as pt_fast
 import "l4_render/path_trace/pt_shading.asm" as pt_sh
 import "l4_render/path_trace/integrator.asm" as pt
@@ -121,13 +121,13 @@ import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.asm" as pngds
 import "l6_io/anim_export.asm" as animx
 import "l6_io/glb_scene.asm" as glbs
-import "std/scene/mex.asm" as mex_core
-import "std/scene/mex_mat.asm" as mex_mat
-import "std/scene/mex_text.asm" as mex_text
-import "std/image/tex.asm" as tex_core
-import "std/image/tex_mip.asm" as tex_mip
-import "std/image/tex_codec.asm" as tex_codec
-import "std/storage/spk.asm" as spk_core
+import "std/scene/mex.hydro" as mex_core
+import "std/scene/mex_mat.hydro" as mex_mat
+import "std/scene/mex_text.hydro" as mex_text
+import "std/image/tex.hydro" as tex_core
+import "std/image/tex_mip.hydro" as tex_mip
+import "std/image/tex_codec.hydro" as tex_codec
+import "std/storage/spk.hydro" as spk_core
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
 import "l6_io/codec_dds.asm" as cdds
@@ -1281,7 +1281,6 @@ emit nwin.text
 emit mcp.text
 emit proj.text
 emit pcli.text
-emit spix.text
 
 align 0x1000
 rx_end:
@@ -1388,7 +1387,6 @@ s_gbnf_grammar:
 	byte "ws1 ::= [ \\t\\r\\n]+\n"
 s_gbnf_grammar_end:
 
-emit spix.rodata
 emit codec.rodata
 emit def.rodata
 emit_once crc32c.rodata

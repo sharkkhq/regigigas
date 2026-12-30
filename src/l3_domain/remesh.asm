@@ -10,7 +10,7 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 
 REMESH_F64_HALF    = 0x3FE0000000000000     // 0.5

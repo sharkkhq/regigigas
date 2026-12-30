@@ -9,7 +9,7 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
 

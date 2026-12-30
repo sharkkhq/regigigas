@@ -22,12 +22,12 @@ import "l5_lang/eval.asm" as ev
 import "l6_io/codec/image_io.asm" as imgio
 import "l7_runtime/preview/events.asm" as pev
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/atomic.asm" as atom
 import "std/ds/bytebuf.asm" as bb
-import "std/json.asm" as js
-import "std/net/http.asm" as http
-import "std/net/ws.asm" as ws
+import "std/json.hydro" as js
+import "std/net/http.hydro" as http
+import "std/net/ws.hydro" as ws
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/epoll_linux.asm" as epl

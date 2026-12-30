@@ -1,8 +1,8 @@
-SAPPHIRE     ?= $(HOME)/Sharkk/sapphire/sapphire
-HYDRO        ?= $(HOME)/Sharkk/sapphire/hydro
-KAHLUA_DIR   ?= $(HOME)/Sharkk/kahlua
-CHAI_DIR     ?= $(HOME)/Sharkk/chai
-ESPRESSO_DIR ?= $(HOME)/Sharkk/espresso
+SAPPHIRE     ?= ../sapphire/sapphire
+HYDRO        ?= ../sapphire/hydro
+KAHLUA_DIR   ?= ../kahlua
+CHAI_DIR     ?= ../chai
+ESPRESSO_DIR ?= ../espresso
 HOST_ARCH := $(shell uname -m)
 ifeq ($(HOST_ARCH),aarch64)
 TARGET ?= aapcs64
@@ -11,7 +11,7 @@ TARGET ?= sysv_x64
 endif
 
 CHECK_TARGETS ?= sysv_x64,aapcs64
-SAPPHIRE_OPT  ?= --opt max
+SAPPHIRE_OPT  ?= --opt safe
 
 SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/store.asm \
            src/l2_core/eval_graph.asm src/l2_core/edit_mesh.asm src/l2_core/modeling_ops.asm src/l2_core/csg_fast.asm src/l2_core/csg.asm src/l2_core/brick_tree.asm \

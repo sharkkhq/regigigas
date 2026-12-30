@@ -9,21 +9,21 @@
 org 0x400000
 
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
 import "std/atomic.asm" as atom
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/alloc/slab.asm" as slab
-import "std/ds/seqlock.asm" as seqlock
+import "std/ds/seqlock.hydro" as seqlock
 import "std/ds/bytebuf.asm" as bb
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
-import "std/json.asm" as js
-import "std/compress/deflate.asm" as def
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
+import "std/json.hydro" as js
+import "std/compress/deflate.hydro" as def
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
-import "std/crypto/blake3.asm" as blake3
+import "std/image/png.hydro" as png
+import "std/crypto/blake3.hydro" as blake3
 
 // ---- 3-Segment Strict W^X ELF64 Header (RX + RO + RW + NX-Stack) ----
 ehdr:

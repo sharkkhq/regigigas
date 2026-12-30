@@ -7,8 +7,8 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l3_domain/sdf/field.asm" as sdf
-import "std/mem.asm" as mem
-import "std/crypto/blake3.asm" as blake3
+import "std/mem.hydro" as mem
+import "std/crypto/blake3.hydro" as blake3
 
 // ---- All 13 Blender Force Field Types ----
 enum ForceKind

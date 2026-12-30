@@ -49,10 +49,10 @@ import "l6_io/codec_mex.asm" as cmex
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
-import "std/math/f64_bits.asm" as fb
-import "std/mem.asm" as mem
+import "std/math/f64_bits.hydro" as fb
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
-import "std/parse.asm" as prs
+import "std/parse.hydro" as prs
 import "std/ds/bytebuf.asm" as bb
 
 // ---- Unit Scale Constants (to meters, IEEE-754 f64 bits) ----

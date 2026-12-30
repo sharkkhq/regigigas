@@ -6,9 +6,9 @@
 
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
-import "std/crypto/blake3.asm" as blake3
+import "std/crypto/blake3.hydro" as blake3
 
 // ---- Contact Classification Constants ----
 enum ContactKind

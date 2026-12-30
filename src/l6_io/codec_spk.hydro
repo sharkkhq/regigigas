@@ -4,13 +4,13 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
-import "std/compress/zstd.asm" as zstd
+import "std/compress/zstd.hydro" as zstd
 import "l0_abi/core.asm" as abi0
-import "std/image/tex.asm" as tex
-import "std/storage/spk.asm" as spk
+import "std/image/tex.hydro" as tex
+import "std/storage/spk.hydro" as spk
 import "l6_io/codec_tex.asm" as ctex
 
 region text

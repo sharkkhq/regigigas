@@ -6,8 +6,8 @@
 import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
-import "std/math/f64_bits.asm" as fb
-import "std/parse.asm" as prs
+import "std/math/f64_bits.hydro" as fb
+import "std/parse.hydro" as prs
 import "std/os/vm.asm" as vm
 
 F64_IM_1E_5         = 0x3EE4F8B588E368F1 // 1e-5

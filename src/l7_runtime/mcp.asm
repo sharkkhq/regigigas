@@ -28,8 +28,8 @@ import "l6_io/codec/image_io.asm" as imgio
 import "l6_io/png_downscale.asm" as pngds
 import "l6_io/anim_export.asm" as animx
 import "l6_io/glb_scene.asm" as glbs
-import "std/image/tex.asm" as tex_core
-import "std/image/tex_mip.asm" as tex_mip
+import "std/image/tex.hydro" as tex_core
+import "std/image/tex_mip.hydro" as tex_mip
 import "l6_io/codec_mex.asm" as cmex
 import "l6_io/codec_tex.asm" as ctex
 import "l6_io/codec_spk.asm" as cspk
@@ -37,12 +37,12 @@ import "l7_runtime/wal_intent.asm" as wiw
 import "l7_runtime/preview/events.asm" as pev
 import "l7_runtime/project.asm" as proj
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
 import "std/io.asm" as io
-import "std/json.asm" as js
+import "std/json.hydro" as js
 import "std/ds/bytebuf.asm" as bb
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 

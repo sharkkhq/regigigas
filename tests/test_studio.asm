@@ -4,17 +4,17 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
-import "std/mem_simd.asm" as smem
+import "std/mem.hydro" as mem
+import "std/mem_simd.hydro" as smem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/fs.asm" as os_fs
-import "std/math/ops.asm" as mops
-import "std/math/f64_bits.asm" as fb
-import "std/math/math3d_f64.asm" as m3d
-import "std/crypto/blake3.asm" as blake3
-import "std/compress/deflate.asm" as def
-import "std/image/png.asm" as png
+import "std/math/ops.hydro" as mops
+import "std/math/f64_bits.hydro" as fb
+import "std/math/math3d_f64.hydro" as m3d
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/deflate.hydro" as def
+import "std/image/png.hydro" as png
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l3_domain/sdf/grid_sdf.asm" as gsdf

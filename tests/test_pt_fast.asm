@@ -6,13 +6,13 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
-import "std/algo.asm" as algo
+import "std/mem.hydro" as mem
+import "std/algo.hydro" as algo
 import "std/os/linux.asm" as linux
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread_linux.asm" as thr
-import "std/math/f64_bits.asm" as fb
-import "std/math/math3d_f64.asm" as m3d
+import "std/math/f64_bits.hydro" as fb
+import "std/math/math3d_f64.hydro" as m3d
 import "l2_core/f64_ops.asm" as fm
 import "l4_render/core/render_core.asm" as rc
 import "l4_render/path_trace/pt_fast.asm" as pt_fast

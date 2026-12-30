@@ -8,13 +8,13 @@ org 0x400000
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/driver_cpu.asm" as cpu_drv
+import "std/bifrost/drivers/cpu.asm" as cpu_drv
 import "l4_render/path_trace/gpu_kernel.asm" as gpk
 
 // Bifrost slab layout (64 KiB UPLOAD | READBACK)

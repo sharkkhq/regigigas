@@ -3,9 +3,9 @@
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64)
 
 import "l5_lang/topics_data.asm" as tdata
-import "std/mem.asm" as mem
-import "std/algo.asm" as algo
-import "std/compress/lz4.asm" as lz4
+import "std/mem.hydro" as mem
+import "std/algo.hydro" as algo
+import "std/compress/lz4.hydro" as lz4
 
 MAX_RAW = 4096
 

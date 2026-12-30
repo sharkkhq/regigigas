@@ -6,12 +6,12 @@
 
 import "l0_abi/core.asm" as abi0
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/fs.asm" as os_fs
 import "std/os/vm.asm" as vm
 import "std/storage/wal.asm" as wal
-import "std/compress/deflate.asm" as def
+import "std/compress/deflate.hydro" as def
 
 // ---- Intent WAL Phase Flags ----
 enum WalPhase

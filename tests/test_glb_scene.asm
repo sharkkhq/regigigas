@@ -8,16 +8,16 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/ds/bytebuf.asm" as bb
-import "std/math/f64_bits.asm" as fb
-import "std/math/math3d_f64.asm" as m3d
-import "std/fmt_float.asm" as ff
-import "std/crypto/blake3.asm" as blake3
-import "std/parse.asm" as prs
-import "std/json.asm" as js
+import "std/math/f64_bits.hydro" as fb
+import "std/math/math3d_f64.hydro" as m3d
+import "std/fmt_float.hydro" as ff
+import "std/crypto/blake3.hydro" as blake3
+import "std/parse.hydro" as prs
+import "std/json.hydro" as js
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l6_io/io_util.asm" as iou

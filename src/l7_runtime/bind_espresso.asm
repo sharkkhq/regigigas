@@ -48,7 +48,7 @@ contract _hydro_cb_678
 						import "espresso/core.asm" as core
 						import "espresso/str.asm" as jstr
 						import "std/ds/bytebuf.asm" as bb
-						import "std/mem.asm" as mem
+						import "std/mem.hydro" as mem
 						import "std/os/vm.asm" as vm
 						import "l2_core/store.asm" as store
 						import "l5_lang/eval.asm" as ev

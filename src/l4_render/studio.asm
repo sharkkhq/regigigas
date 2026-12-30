@@ -13,12 +13,12 @@ import "l0_abi/core.asm" as abi0
 import "l2_core/f64_ops.asm" as fm
 import "l2_core/edit_mesh.asm" as em
 import "l3_domain/sdf/grid_sdf.asm" as gsdf
-import "std/mem.asm" as mem
-import "std/mem_simd.asm" as smem
-import "std/math/ops.asm" as mops
+import "std/mem.hydro" as mem
+import "std/mem_simd.hydro" as smem
+import "std/math/ops.hydro" as mops
 import "std/os/vm.asm" as vm
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
+import "std/image/png.hydro" as png
 
 // ---- Studio Camera View Presets ----
 enum ViewPreset

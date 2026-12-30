@@ -13,7 +13,7 @@ import "l2_core/edit_mesh.asm" as em
 import "l3_domain/tape_verify.asm" as tv
 import "l3_domain/sdf/field.asm" as sdf
 import "l3_domain/sdf/mesh_sdf.asm" as msdf
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 
 QEF_F64_ZERO    = 0x0000000000000000

@@ -3,7 +3,7 @@
 // Regions: text (0 bytes emitted on import; 100% portable dual-arch sysv_x64 & aapcs64, zero recursion!)
 
 import "l0_abi/core.asm" as abi0
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 MAX_NODES   = 256
 MAX_EDGES   = 1024

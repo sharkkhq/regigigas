@@ -5,12 +5,12 @@ org 0x400000
 
 import "l0_abi/core.asm" as abi0
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/atomic.asm" as atom
 import "std/alloc/slab.asm" as slab
-import "std/ds/seqlock.asm" as seqlock
-import "std/ds/spsc.asm" as spsc
-import "std/crypto/blake3.asm" as blake3
+import "std/ds/seqlock.hydro" as seqlock
+import "std/ds/spsc.hydro" as spsc
+import "std/crypto/blake3.hydro" as blake3
 import "std/os/linux.asm" as linux
 import "std/os/vm.asm" as vm
 import "std/os/proc.asm" as proc

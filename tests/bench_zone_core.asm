@@ -37,18 +37,18 @@ contract _hydro_cb_120
 					end
 
 					module_version 1, 0, 0
-					import "std/mem.asm" as smem
+					import "std/mem.hydro" as smem
 					import "std/os/vm.asm" as vm
 					import "std/os/linux_fs.asm" as lfs
 					import "std/os/time.asm" as time
 					import "std/ds/bytebuf.asm" as bb
-					import "std/image/png.asm" as png
-					import "std/compress/zstd.asm" as zstd
-					import "std/scene/mex.asm" as mex
-					import "std/scene/mex_filter.asm" as mflt
-					import "std/image/tex.asm" as tex
-					import "std/image/tex_mip.asm" as tmip
-					import "std/storage/spk.asm" as spk
+					import "std/image/png.hydro" as png
+					import "std/compress/zstd.hydro" as zstd
+					import "std/scene/mex.hydro" as mex
+					import "std/scene/mex_filter.hydro" as mflt
+					import "std/image/tex.hydro" as tex
+					import "std/image/tex_mip.hydro" as tmip
+					import "std/storage/spk.hydro" as spk
 					import "l6_io/codec_mex.asm" as cmex
 					import "l6_io/codec_tex.asm" as ctex
 					KIND_ALBEDO = 0
