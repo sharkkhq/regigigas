@@ -31,10 +31,10 @@ SRC_ALL := src/main.asm src/l0_abi/core.asm src/l2_core/f64_ops.asm src/l2_core/
            src/l6_io/codec_step.asm src/l6_io/import_mesh.asm \
            src/l6_io/codec/blend.asm src/l6_io/codec/usd_scene.asm src/l6_io/codec/image_io.asm \
            src/l6_io/png_downscale.hydro src/l6_io/anim_export.hydro src/l6_io/glb_scene.hydro \
-           src/l6_io/codec_model.hydro src/l6_io/codec_texture.hydro src/l6_io/codec_dds.hydro src/l6_io/codec_pack.hydro src/l6_io/asset_cli.hydro \
+           src/l6_io/codec_model.hydro src/l6_io/codec_texture.hydro src/l6_io/codec_dds.hydro src/l6_io/codec_pack.hydro src/l6_io/asset_cli.hydro src/l6_io/asset_inspect.hydro \
            src/l6_io/import_glb.asm src/l6_io/anim_glb.asm \
            src/l7_runtime/wal_intent.asm src/l7_runtime/preview/events.asm \
-           src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm \
+           src/l7_runtime/preview/browser.asm src/l7_runtime/preview/window.asm src/l7_runtime/mcp.asm src/l7_runtime/mcp_args.hydro \
            src/l7_runtime/project.hydro src/l7_runtime/project_cli.hydro
 
 define VERIFY_WX

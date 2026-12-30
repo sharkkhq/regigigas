@@ -33,7 +33,7 @@ All 11 roadmap milestones (**M0–M10**) are implemented, contract-proven across
 | **Cross-Arch Parity (`x86_64 == aarch64`)** | **Bit-exact identical** `?observe()` geometry invariants via QEMU | Bit-exact |
 | **Static Contract Verification** | **`3,228 / 3,228` (`sysv_x64`) & `3,222 / 3,222` (`aapcs64`) PROVEN** (`0 violated`, `0 unproven`, `0 findings`) | 100% proven |
 | **Cold Start Latency** | **`0.40 ms`** median (`--version`, native AArch64) | `< 5 ms` |
-| **Token Efficiency vs `bpy`** | **`5.76×` fewer tokens** (`1,960 B` frozen cold MCP `tools/list`) | `>= 3.0×` / `<= 950` tok |
+| **Token Efficiency vs `bpy`** | **`5.76×` fewer tokens** (`2,113 B` frozen cold MCP `tools/list`) | `>= 3.0×` / `<= 950` tok |
 | **Test & Fuzz Suites** | **50/50** assembly suites + **3/3** scripting bindings (Kahlua, Chai, Espresso) + **6/6** E2E & fuzz suites + **82,000** binary/parser fuzz inputs + **500** hostile MCP frames | `0` faults |
 | **Native Zero-Libc Export Formats** | **Including** `MEX`, `MEXB`, `TEX`, `SPK`, `PNG` (Studio/PathTrace/FastGI/Comp), `SVG`, `OBJ`, `STL`, `PLY`, `GLB`, `3MF`, `VOX`, `OTIO`, `.blend 504.13`, `USDA`, `EXR`, `QOI`, `HDR` | Full interchange |
 
@@ -51,20 +51,35 @@ All 11 roadmap milestones (**M0–M10**) are implemented, contract-proven across
 
 ## Native assets and agent workflows
 
-Use `inspect({})` for a read-only scene summary. `inspect({"topic":"io"})` or `./regigigas spec --topic io` returns the format list and a `check_and_convert` example ready to pass to MCP `eval`. Paths are workspace-relative.
+Use MCP `inspect({})` for a read-only scene summary or `inspect({"topic":"io"})` for formats and examples. Artifact paths are workspace-relative.
 
 ```bash
-./regigigas eval 'Part=box(1,2,3)' --out part.mex --out part.mexb --out part.spk
-./regigigas eval 'Part=load("part.spk"); ?observe(); ?lint()' --out part.glb --out part.png
-./regigigas tex part.png --out color.tex --fmt bc7 --comp zstd
-./regigigas eval 'Part=load("part.mexb")|tex("color.tex")' --out textured.spk
+./regigigas eval 'Part=box(1,2,3)' --out part.model --out part.png
+./regigigas texture part.png --out color.texture --fmt bc7 --comp zstd
+./regigigas eval 'Part=load("part.model")|texture("color.texture")' --out textured.pack
+./regigigas inspect textured.pack --json
+./regigigas convert part.model part.stl --loss-report --json
+./regigigas compress textured.pack --out bundle.crph
+./regigigas decompress bundle.crph --out restored.pack
 ```
 
-- **`.mexb`** is the preferred binary interchange for UVs, skinning and larger models. `load()` merges geometry into one editable mesh, not a project with separate named parts.
-- **`.mex`** is quantized inline text for small meshes. It preserves triangle winding but not the full binary attributes. Sapphire Tier-1 allows 4,095 vertices, 4,096 triangles and 32 materials in one lattice chunk. If the scene cannot be represented, export fails rather than omitting the geometry; use `.mexb` instead.
-- **`.tex`** binds mip 0 to a UV mesh with `tex("color.tex"[,slot])` (slots 0–3). Export writes the first bound texture or a Studio render if none is bound. Use `_rgba8.tex` to avoid block compression.
-- **`.spk`** scene bundles carry `assets/model.mexb` and optional raw TEX entries `assets/{albedo_0,blend_layer1,blend_mask,detail_overlay}.tex`. Loading restores these four slots, not additional per-part albedos or external shared-pack references. `pack` builds general manifest archives; not every archive is a scene.
-- **`.crph`** wraps files independently of the scene: `./regigigas compress part.spk --out part.spk.crph` and `./regigigas decompress part.spk.crph --out restored.spk`.
+- **`.model`** stores binary geometry, UVs and skinning. `load()` merges parts into one editable mesh. Use `.model.txt` for small, quantized single-chunk geometry.
+- **`.texture`** binds mip 0 to a UV mesh with `texture("color.texture"[,slot])` (slots 0–3). Export uses the first bound texture or a Studio render. Use `_rgba8.texture` for uncompressed pixels.
+- **`.pack`** scene bundles contain `assets/scene.model` and optional `.texture` entries for albedo, blend layer, mask and detail. General manifest archives need not be loadable scenes. **`.crph`** compresses a file independently of the scene.
+
+`inspect <path>` prints asset metadata without loading a scene. `convert <in> <out>` converts meshes or images/textures. Add `--json` to either command for machine-readable output and `--loss-report` to conversion for a format summary.
+
+### MCP exports
+
+```json
+{"spec":"detail.png","part":"Base,Post","view":"front","mode":"wireframe","size":512,"scale_ref":true}
+```
+
+Pass these arguments to `export`, or use a recipe such as `save("cut.png", part:"Base", mode:"section", section_z:0.25)` in `spec` or `eval.out[]`. Explicit export arguments override recipe options. `part` matches exact, comma-separated names in the selected revision without editing it. No matches returns `part_not_found`.
+
+PNG defaults to a solid quad. Select `iso`, `front`, `right`, `top`, `back`, `left` or `bottom` for one view. Modes are `solid`, `wireframe`, `section` (horizontal cut at `section_z`, default 0) and `ortho`. `scale_ref` adds a scale reference. Set `inline:false` to omit image data from the response.
+
+`inspect({"query":"loss stl"})` (also `export_loss stl`) previews what a format drops. Non-PNG `export` and `eval.out[]` append a `loss:` line only when selected meshes lose attributes. Tools reject unknown keys, wrong JSON types and missing required fields. Use at most one of `topic`, `id`, `job`, `since` or `query` per `inspect` call.
 
 ## Building, Checking & Testing
 

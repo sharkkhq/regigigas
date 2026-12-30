@@ -192,7 +192,8 @@ def build_registry():
             "eval(src,tx?,base?,out?,inline?)",
             "inspect() for scene; inspect(topic|id|job|since|query,page?,rev?,tx?)",
             "tx(action:'begin'|'commit'|'abort'|'restore',tx?,rev?)",
-            "export(spec,rev?,inline?)",
+            "export(spec,rev?,inline?,part?,view?,size?,mode?,section_z?,scale_ref?)",
+            "Only declared keys and types. Use at most one inspect selector.",
         ],
         "out_keys": ["out.png", "out.svg", "pathtrace.png", "pathtrace.exr", "pathtrace.hdr", "part.glb", "part.obj", "part.stl", "part.ply", "part.3mf", "part.step", "part.vox", "scene.blend", "scene.usda", "clip.bvh", "seq.otio", "splat.spz", "part.model", "part.model.txt", "map.texture", "bundle.pack"],
         "roadmap_internal": "[roadmap/internal] script reflection op(name)/Properties(id) and non-MESH KIND_* script bindings",
@@ -454,22 +455,23 @@ def build_registry():
         "callable_import": ["load(\"file.glb|obj|stl|model|model.txt|pack\")", "texture(\"file.texture|png\"[,slot])", "anim(\"clip.glb\",time_sec)", "play(\"clip.glb\")"],
         "check_and_convert": {"src": "Part=load(\"part.pack\"); ?observe(); ?lint()", "out": ["part.model", "part.glb", "part.png"]},
         "native_assets": {
-            "model": "Binary export; load detects binary or text; prefer for large models, skin and UVs. load merges parts.",
-            "model.txt": "Inline text geometry, quantized, one lattice chunk. If export fails use .model.",
-            "pack": "Bundle: assets/scene.model plus optional .texture albedo_0, blend_layer1, blend_mask and detail_overlay. Not a general pack extractor.",
-            "texture": "tex() alias. Bind mip 0 on UV meshes, slots 0..3. Export first bound texture or Studio fallback; use _rgba8.texture for uncompressed pixels.",
+            "model": "Binary; skin/UVs. load merges parts.",
+            "model.txt": "Quantized single chunk; prefer .model.",
+            "pack": "assets/scene.model + optional .texture slots.",
+            "texture": "UV mip 0, slots 0..3. Export first or Studio fallback.",
         },
-        "cli": "texture, texture-batch, pack (.pack), compress/decompress (.crph)",
+        "cli": "inspect <path> [--json]; convert <in> <out> [--loss-report] [--json]; texture, texture-batch, pack, compress/decompress (.crph)",
+        "export": 'part:"A,B" selects exact names; out: [\'save("part.glb", part:"A")\']. Losses append loss: ...; inspect(query:"loss stl" or "export_loss stl").',
         "legacy_shims": ".mexb/.mex, .tex and .spk alias model binary/text, texture and pack.",
         "native_formats": [
             "model", "model.txt", "texture", "pack", "png", "svg", "qoi", "exr (HDR f16)", "hdr (Radiance RGBE)",
             "obj", "stl", "ply", "glb (Y-up PBR)", "3mf (PKZIP+OPC)",
-            "step (AP214 analytic B-Rep: PLANE/CYLINDRICAL/CONICAL/SPHERICAL/TOROIDAL + FACE_BOUND)",
+            "step (AP214)",
             "vox (MagicaVoxel v150)",
-            "blend (Blender 5.4 .blend 504.13 native DNA: Scene/Collection/Object/Mesh/Material)",
+            "blend (504.13)",
             "usda (OpenUSD)", "bvh (mocap from rig.bone/key/constrain)", "spz (Gaussian splat v2)", "otio (from seq.strip)",
         ],
-        "security": "openat2(RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS) + streaming zlib bomb guard + WAL1 crash recovery.",
+        "security": "openat2 workspace jail, zlib bomb guard, WAL1 recovery.",
     }
 
     # 17. verify
@@ -485,6 +487,8 @@ def build_registry():
     pages[("preview", "1")] = {
         "topic": "preview", "page": "1", "next": None,
         "modes": ["--preview (native Wayland/X11 multi-workspace quad + toggleable HUD)", "--preview-http <port> [--preview-token <tok>] (HTTP/1.1 + RFC 6455 WS)"],
+        "png": {"spec": "preview.png", "view": "front", "size": 512, "mode": "section", "section_z": 0, "scale_ref": True},
+        "options": "export or save(...): view iso/front/right/top/back/left/bottom; mode solid/wireframe/section/ortho. Default quad.",
         "ws_cmds": ["quad (q,ws,src,rev)", "preset (id:0..3)", "codec:qoi|png", "scrub/live/orbit"],
         "controls": "Tab cycle workspace, 1-4 presets, F solo quad, H toggle HUD, [/] scrub, L=LIVE; 0 tokens on MCP stdio.",
     }

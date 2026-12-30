@@ -5,7 +5,7 @@
 //
 // Features:
 //   - Caller/mmap-owned StudioFb workspace (RGBA8 + u32 depth buffer + PngScratch + PNG out)
-//   - Auto-framed orthographic camera from scene AABB (Isometric 3/4, Front, Right, Top presets)
+//   - Auto-framed orthographic camera from scene AABB (isometric and all six axis presets)
 //   - Exact f64 per-triangle projection & 3-point studio clay lighting + pure-integer inner scanloop
 //   - Depth-discontinuity silhouette & SSAO-lite crease pass + RFC 2083 PNG encoding via std/gfx/png.asm
 
@@ -28,7 +28,28 @@ enum ViewPreset
 	TOP
 	BACK
 	LEFT
+	BOTTOM
 end
+
+VIEW_ISO = ViewPreset.ISO
+VIEW_FRONT = ViewPreset.FRONT
+VIEW_RIGHT = ViewPreset.RIGHT
+VIEW_TOP = ViewPreset.TOP
+VIEW_BACK = ViewPreset.BACK
+VIEW_LEFT = ViewPreset.LEFT
+VIEW_BOTTOM = ViewPreset.BOTTOM
+
+enum PreviewMode
+	SOLID
+	WIREFRAME
+	SECTION
+	ORTHO
+end
+PREVIEW_MODE_SOLID = PreviewMode.SOLID
+PREVIEW_MODE_WIREFRAME = PreviewMode.WIREFRAME
+PREVIEW_MODE_SECTION = PreviewMode.SECTION
+PREVIEW_MODE_ORTHO = PreviewMode.ORTHO
+PREVIEW_FLAG_SCALE_REF = 16
 
 // ---- Per-Quadrant Workspace Modes (mirrors l7_runtime WS_* without upward dependency!) ----
 enum Workspace
@@ -158,6 +179,38 @@ contract render_single_png
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile, flags
 	stack_max 1408
+	stack_net 0
+end
+
+contract render_single_mode_png
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_max 2048
+	stack_net 0
+end
+
+contract _studio_preview_grid
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 384
+	stack_net 0
+end
+
+contract _studio_preview_scale
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract _studio_preview_section
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_max 768
 	stack_net 0
 end
 
@@ -1200,7 +1253,7 @@ cam_setup:
 			r0 = f64_div(a0, a1)
 			mem64[cam + StudioCam.inv_span] = r0
 
-			// Basis vectors for the 4 presets (right-handed: right x up = forward toward eye)
+			// Basis vectors for the seven presets (right-handed: right x up = forward toward eye)
 			t1 = 0
 			match preset
 				when ViewPreset.FRONT then
@@ -1267,6 +1320,19 @@ cam_setup:
 					mem64[cam + StudioCam.fx] = t0
 					mem64[cam + StudioCam.fy] = t1
 					mem64[cam + StudioCam.fz] = t1
+				when ViewPreset.BOTTOM then
+					// Eye at -Z: right=(+1,0,0), up=(0,-1,0), fwd=(0,0,-1)
+					movi @t0, fm.F64_ONE
+					mem64[cam + StudioCam.rx] = t0
+					mem64[cam + StudioCam.ry] = t1
+					mem64[cam + StudioCam.rz] = t1
+					mem64[cam + StudioCam.ux] = t1
+					mem64[cam + StudioCam.uz] = t1
+					mem64[cam + StudioCam.fx] = t1
+					mem64[cam + StudioCam.fy] = t1
+					movi @t0, fm.F64_NEG_ONE
+					mem64[cam + StudioCam.uy] = t0
+					mem64[cam + StudioCam.fz] = t0
 				else
 					// STUDIO_VIEW_ISO: eye toward (+0.612372, -0.612372, +0.500000)
 					// right = (+0.707107, +0.707107, 0)
@@ -4092,6 +4158,553 @@ _studio_draw_quad_label:
 		ret
 	end
 
+// ---- Selectable Preview Helpers ----
+
+// Engineering grid: eight divisions in each direction, clipped to the viewport.
+align 4
+_studio_preview_grid:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let t0 @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let fb @ abi.s0, vp @ abi.s1, i @ abi.s2
+			fb = a0
+			vp = a1
+			movi @a2, GRID_BG_RGBA
+			invoke clear_viewport
+			i = 1
+			t0 = mem32[vp + StudioVp.w]
+			if t0 == 0 then
+				i = 8
+			end
+			t0 = mem32[vp + StudioVp.h]
+			if t0 == 0 then
+				i = 8
+			end
+			while i <u 8 do
+				a0 = mem32[vp + StudioVp.w]
+				a0 *= i
+				a0 >>= 3
+				t0 = mem32[vp + StudioVp.x]
+				a0 += t0
+				a2 = mem32[vp + StudioVp.y]
+				a3 = a2
+				t0 = mem32[vp + StudioVp.h]
+				a3 += t0
+				a3 -= 1
+				a2 <<= 32
+				a2 |= a0
+				a3 <<= 32
+				a3 |= a0
+				a0 = fb
+				a1 = vp
+				movi @a4, GRID_LINE_RGBA
+				invoke draw_line_viewport
+
+				a0 = mem32[vp + StudioVp.h]
+				a0 *= i
+				a0 >>= 3
+				t0 = mem32[vp + StudioVp.y]
+				a0 += t0
+				a0 <<= 32
+				a2 = mem32[vp + StudioVp.x]
+				a3 = a2
+				t0 = mem32[vp + StudioVp.w]
+				a3 += t0
+				a3 -= 1
+				a2 |= a0
+				a3 |= a0
+				a0 = fb
+				a1 = vp
+				movi @a4, GRID_LINE_RGBA
+				invoke draw_line_viewport
+				i += 1
+			end
+		end
+		ret
+	end
+
+// Scale reference: choose the largest 1, 2 or 5 decade that fits a quarter viewport.
+align 4
+_studio_preview_scale:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(unit: u64, pixels: u64, target: u64, len: u64, tick: u64), align 16
+			let fb @ abi.s0, vp @ abi.s1, cam @ abi.s2, x @ abi.s3, y @ abi.s4
+			fb = a0
+			vp = a1
+			cam = a2
+			t0 = mem32[vp + StudioVp.w]
+			t1 = mem32[vp + StudioVp.h]
+			if t0 >=u 8 then
+				if t1 >=u 8 then
+					x = t0
+					x >>= 4
+					if x >u 16 then
+						x = 16
+					end
+					if x == 0 then
+						x = 1
+					end
+					y = t1
+					y >>= 3
+					if y >u 16 then
+						y = 16
+					end
+					t0 = mem32[vp + StudioVp.h]
+					t0 -= y
+					t0 -= 1
+					t1 = mem32[vp + StudioVp.y]
+					t0 += t1
+					y = t0
+					t0 = mem32[vp + StudioVp.x]
+					x += t0
+					t0 = mem32[vp + StudioVp.w]
+					t0 >>= 2
+					mem64[stack + frame.target] = t0
+					movi @t0, fm.F64_ONE
+					mem64[stack + frame.unit] = t0
+					a0 = mem64[cam + StudioCam.scale]
+					movi @a1, fm.F64_ZERO
+					r0 = f64_cmp_lt(a1, a0)
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.target]
+						r0 = i64_to_f64(a0)
+						mem64[stack + frame.pixels] = r0
+						a0 = mem64[cam + StudioCam.scale]
+						a1 = mem64[stack + frame.pixels]
+						r0 = f64_cmp_lt(a1, a0)
+						while r0 ~= 0 do
+							a0 = mem64[stack + frame.unit]
+							movi @a1, 0x4024000000000000
+							r0 = f64_div(a0, a1)
+							mem64[stack + frame.unit] = r0
+							t0 = r0
+							a0 = mem64[cam + StudioCam.scale]
+							a1 = t0
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							a1 = mem64[stack + frame.pixels]
+							r0 = f64_cmp_lt(a1, a0)
+						end
+						a0 = mem64[stack + frame.unit]
+						movi @a1, 0x4024000000000000
+						r0 = f64_mul(a0, a1)
+						t0 = r0
+						a0 = mem64[cam + StudioCam.scale]
+						a1 = t0
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						a1 = mem64[stack + frame.pixels]
+						r0 = f64_cmp_le(a0, a1)
+						while r0 ~= 0 do
+							a0 = mem64[stack + frame.unit]
+							movi @a1, 0x4024000000000000
+							r0 = f64_mul(a0, a1)
+							mem64[stack + frame.unit] = r0
+							movi @a1, 0x4024000000000000
+							a0 = r0
+							r0 = f64_mul(a0, a1)
+							t0 = r0
+							a0 = mem64[cam + StudioCam.scale]
+							a1 = t0
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							a1 = mem64[stack + frame.pixels]
+							r0 = f64_cmp_le(a0, a1)
+						end
+						a0 = mem64[stack + frame.unit]
+						movi @a1, 0x4014000000000000
+						r0 = f64_mul(a0, a1)
+						mem64[stack + frame.pixels] = r0
+						t0 = r0
+						a0 = mem64[cam + StudioCam.scale]
+						a1 = t0
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						t0 = a0
+						a1 = mem64[stack + frame.target]
+						r0 = i64_to_f64(a1)
+						a1 = r0
+						a0 = t0
+						r0 = f64_cmp_le(a0, a1)
+						if r0 ~= 0 then
+							t0 = mem64[stack + frame.pixels]
+							mem64[stack + frame.unit] = t0
+						else
+							a0 = mem64[stack + frame.unit]
+							movi @a1, fm.F64_TWO
+							r0 = f64_mul(a0, a1)
+							mem64[stack + frame.pixels] = r0
+							t0 = r0
+							a0 = mem64[cam + StudioCam.scale]
+							a1 = t0
+							r0 = f64_mul(a0, a1)
+							a0 := r0
+							t0 = a0
+							a1 = mem64[stack + frame.target]
+							r0 = i64_to_f64(a1)
+							a1 = r0
+							a0 = t0
+							r0 = f64_cmp_le(a0, a1)
+							if r0 ~= 0 then
+								t0 = mem64[stack + frame.pixels]
+								mem64[stack + frame.unit] = t0
+							end
+						end
+						a0 = mem64[stack + frame.unit]
+						a1 = mem64[cam + StudioCam.scale]
+						r0 = f64_mul(a0, a1)
+						a0 := r0
+						r0 = f64_to_i64(a0)
+						if r0 <s 1 then
+							r0 = 1
+						end
+						t0 = mem64[stack + frame.target]
+						if r0 >u t0 then
+							r0 = t0
+						end
+						mem64[stack + frame.len] = r0
+						if r0 >u 0 then
+							// Horizontal bar and end caps; midpoint is taller than quarter ticks.
+							a0 = fb
+							a1 = vp
+							a2 = y
+							a2 <<= 32
+							a2 |= x
+							a3 = x
+							t0 = mem64[stack + frame.len]
+							a3 += t0
+							t0 = y
+							t0 <<= 32
+							a3 |= t0
+							movi @a4, LABEL_FG_RGBA
+							invoke draw_line_viewport
+							t0 = 0
+							mem64[stack + frame.tick] = t0
+							while t0 <=u 4 do
+								a0 = mem64[stack + frame.len]
+								a0 *= t0
+								a0 >>= 2
+								a0 += x
+								a1 = y
+								t1 = mem64[stack + frame.tick]
+								t1 &= 1
+								if t1 ~= 0 then
+									if y >=u 2 then
+										a1 -= 2
+									end
+								else
+									if y >=u 4 then
+										a1 -= 4
+									end
+								end
+								a2 = y
+								a2 <<= 32
+								a2 |= a0
+								a3 = a1
+								a3 <<= 32
+								a3 |= a0
+								a0 = fb
+								a1 = vp
+								movi @a4, LABEL_FG_RGBA
+								invoke draw_line_viewport
+								t0 = mem64[stack + frame.tick]
+								t0 += 1
+								mem64[stack + frame.tick] = t0
+							end
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
+
+// Top-down horizontal contour. Each vertex on the plane is collected once; strict
+// crossings are interpolated, and coplanar triangles contribute all three edges.
+align 4
+_studio_preview_section:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arr: u64, cnt: u64, plane: u64, tri: u64, edge: u64, n: u64, z0: u64, z1: u64, side: u64, p0: u64, p1: u64, out: u64, t: u64, v0: u8[24], v1: u8[24], v2: u8[24], points: u8[48], screen: u8[24]), align 16
+			let fb @ abi.s0, cam @ abi.s1, vp @ abi.s2, mp @ abi.s3, mi @ abi.s4
+			fb = a0
+			cam = a1
+			vp = a2
+			mem64[stack + frame.arr] = a3
+			mem64[stack + frame.cnt] = a4
+			let a5 @ abi.arg5
+			mem64[stack + frame.plane] = a5
+			if a3 ~= 0 then
+				mi = 0
+				t1 = mem64[stack + frame.cnt]
+				while mi <u t1 do
+					t0 = mi
+					t0 <<= 3
+					a0 = mem64[stack + frame.arr]
+					mp = mem64[a0 + t0]
+					if mp ~= 0 then
+						t0 = 0
+						mem64[stack + frame.tri] = t0
+						t1 = mem32[mp + abi0.EditMesh.tri_count]
+						while t0 <u t1 do
+							t0 = 0
+							mem64[stack + frame.edge] = t0
+							while t0 <u 3 do
+								t1 = mem64[stack + frame.tri]
+								t1 <<= 2
+								if t0 == 0 then
+									a0 = mem64[mp + abi0.EditMesh.tris_i0]
+								elseif t0 == 1 then
+									a0 = mem64[mp + abi0.EditMesh.tris_i1]
+								else
+									a0 = mem64[mp + abi0.EditMesh.tris_i2]
+								end
+								t1 = mem32[a0 + t1]
+								t1 <<= 3
+								addr_stack @a2, frame.v0
+								a0 = 24
+								t0 *= a0
+								a2 += t0
+								a0 = mem64[mp + abi0.EditMesh.verts_x]
+								a0 = mem64[a0 + t1]
+								mem64[a2 + fm.Vec3f64.x] = a0
+								a0 = mem64[mp + abi0.EditMesh.verts_y]
+								a0 = mem64[a0 + t1]
+								mem64[a2 + fm.Vec3f64.y] = a0
+								a0 = mem64[mp + abi0.EditMesh.verts_z]
+								a0 = mem64[a0 + t1]
+								mem64[a2 + fm.Vec3f64.z] = a0
+								t0 = mem64[stack + frame.edge]
+								t0 += 1
+								mem64[stack + frame.edge] = t0
+							end
+
+							t0 = 0
+							mem64[stack + frame.n] = t0
+							mem64[stack + frame.edge] = t0
+							while t0 <u 3 do
+								if t0 == 0 then
+									addr_stack @a0, frame.v0
+									addr_stack @a1, frame.v1
+								elseif t0 == 1 then
+									addr_stack @a0, frame.v1
+									addr_stack @a1, frame.v2
+								else
+									addr_stack @a0, frame.v2
+									addr_stack @a1, frame.v0
+								end
+								mem64[stack + frame.p0] = a0
+								mem64[stack + frame.p1] = a1
+								t0 = mem64[a0 + fm.Vec3f64.z]
+								mem64[stack + frame.z0] = t0
+								t0 = mem64[a1 + fm.Vec3f64.z]
+								mem64[stack + frame.z1] = t0
+								a0 = mem64[stack + frame.z0]
+								a1 = mem64[stack + frame.plane]
+								r0 = f64_cmp_eq(a0, a1)
+								if r0 ~= 0 then
+									addr_stack @a0, frame.points
+									t0 = mem64[stack + frame.n]
+									t0 <<= 4
+									a0 += t0
+									a1 = mem64[stack + frame.p0]
+									t0 = mem64[a1 + fm.Vec3f64.x]
+									mem64[a0 + 0] = t0
+									t0 = mem64[a1 + fm.Vec3f64.y]
+									mem64[a0 + 8] = t0
+									t0 = mem64[stack + frame.n]
+									t0 += 1
+									mem64[stack + frame.n] = t0
+								else
+									a0 = mem64[stack + frame.z0]
+									a1 = mem64[stack + frame.plane]
+									r0 = f64_cmp_lt(a0, a1)
+									mem64[stack + frame.side] = r0
+									a0 = mem64[stack + frame.z1]
+									a1 = mem64[stack + frame.plane]
+									r0 = f64_cmp_lt(a0, a1)
+									t0 = mem64[stack + frame.side]
+									if r0 ~= t0 then
+										a0 = mem64[stack + frame.z1]
+										a1 = mem64[stack + frame.plane]
+										r0 = f64_cmp_eq(a0, a1)
+										if r0 == 0 then
+											a0 = mem64[stack + frame.plane]
+											a1 = mem64[stack + frame.z0]
+											r0 = f64_sub(a0, a1)
+											mem64[stack + frame.t] = r0
+											a0 = mem64[stack + frame.z1]
+											a1 = mem64[stack + frame.z0]
+											r0 = f64_sub(a0, a1)
+											a1 = r0
+											a0 = mem64[stack + frame.t]
+											r0 = f64_div(a0, a1)
+											mem64[stack + frame.t] = r0
+											addr_stack @a0, frame.points
+											t0 = mem64[stack + frame.n]
+											t0 <<= 4
+											a0 += t0
+											mem64[stack + frame.out] = a0
+											a1 = mem64[stack + frame.p0]
+											a2 = mem64[stack + frame.p1]
+											t0 = mem64[a2 + fm.Vec3f64.x]
+											t1 = mem64[a1 + fm.Vec3f64.x]
+											a3 = t1
+											r0 = f64_sub(t0, t1)
+											t0 = r0
+											t1 = mem64[stack + frame.t]
+											r0 = f64_mul(t0, t1)
+											t0 = r0
+											r0 = f64_add(a3, t0)
+											t1 = mem64[stack + frame.out]
+											mem64[t1 + 0] = r0
+											t0 = mem64[a2 + fm.Vec3f64.y]
+											t1 = mem64[a1 + fm.Vec3f64.y]
+											a3 = t1
+											r0 = f64_sub(t0, t1)
+											t0 = r0
+											t1 = mem64[stack + frame.t]
+											r0 = f64_mul(t0, t1)
+											t0 = r0
+											r0 = f64_add(a3, t0)
+											t1 = mem64[stack + frame.out]
+											mem64[t1 + 8] = r0
+											t0 = mem64[stack + frame.n]
+											t0 += 1
+											mem64[stack + frame.n] = t0
+										end
+									end
+								end
+								t0 = mem64[stack + frame.edge]
+								t0 += 1
+								mem64[stack + frame.edge] = t0
+							end
+
+							// Project the world-space section points in top view.
+							t0 = 0
+							mem64[stack + frame.edge] = t0
+							t1 = mem64[stack + frame.n]
+							while t0 <u t1 do
+								t0 <<= 4
+								addr_stack @a0, frame.points
+								a0 += t0
+								a1 = mem64[cam + StudioCam.cx]
+								a2 = mem64[a0 + 0]
+								r0 = f64_sub(a2, a1)
+								a0 := r0
+								a1 = mem64[cam + StudioCam.scale]
+								r0 = f64_mul(a0, a1)
+								t1 = r0
+								t0 = mem32[vp + StudioVp.w]
+								t0 >>= 1
+								a0 = t0
+								t0 = mem32[vp + StudioVp.x]
+								a0 += t0
+								t0 = t1
+								r0 = i64_to_f64(a0)
+								a0 = r0
+								a1 = t0
+								r0 = f64_add(a0, a1)
+								a0 := r0
+								r0 = f64_to_i64(a0)
+								mem64[stack + frame.t] = r0
+
+								t0 = mem64[stack + frame.edge]
+								t0 <<= 4
+								addr_stack @a0, frame.points
+								a0 += t0
+								a1 = mem64[cam + StudioCam.cy]
+								a2 = mem64[a0 + 8]
+								r0 = f64_sub(a2, a1)
+								a0 := r0
+								a1 = mem64[cam + StudioCam.scale]
+								r0 = f64_mul(a0, a1)
+								t1 = r0
+								t0 = mem32[vp + StudioVp.h]
+								t0 >>= 1
+								a0 = t0
+								t0 = mem32[vp + StudioVp.y]
+								a0 += t0
+								t0 = t1
+								r0 = i64_to_f64(a0)
+								a0 = r0
+								a1 = t0
+								r0 = f64_sub(a0, a1)
+								a0 := r0
+								r0 = f64_to_i64(a0)
+								r0 <<= 32
+								t0 = mem64[stack + frame.t]
+								movi @t1, 0xFFFFFFFF
+								t0 &= t1
+								r0 |= t0
+								t0 = mem64[stack + frame.edge]
+								t0 <<= 3
+								t1 = r0
+								addr_stack @a0, frame.screen
+								mem64[a0 + t0] = t1
+								t0 = mem64[stack + frame.edge]
+								t0 += 1
+								mem64[stack + frame.edge] = t0
+								t1 = mem64[stack + frame.n]
+							end
+
+							t0 = mem64[stack + frame.n]
+							if t0 >u 0 then
+								if t0 >u 3 then
+									t0 = 3
+								end
+								mem64[stack + frame.edge] = t0
+								if t0 == 1 then
+									t0 = 0
+								else
+									t0 = 1
+								end
+								addr_stack @a0, frame.screen
+								t0 <<= 3
+								a3 = mem64[a0 + t0]
+								a2 = mem64[a0 + 0]
+								a0 = fb
+								a1 = vp
+								movi @a4, WIRE_RGBA
+								invoke draw_line_viewport
+								t0 = mem64[stack + frame.edge]
+								if t0 == 3 then
+									addr_stack @a0, frame.screen
+									a2 = mem64[a0 + 8]
+									a3 = mem64[a0 + 16]
+									a0 = fb
+									a1 = vp
+									movi @a4, WIRE_RGBA
+									invoke draw_line_viewport
+									addr_stack @a0, frame.screen
+									a2 = mem64[a0 + 16]
+									a3 = mem64[a0 + 0]
+									a0 = fb
+									a1 = vp
+									movi @a4, WIRE_RGBA
+									invoke draw_line_viewport
+								end
+							end
+							t0 = mem64[stack + frame.tri]
+							t0 += 1
+							mem64[stack + frame.tri] = t0
+							t1 = mem32[mp + abi0.EditMesh.tri_count]
+						end
+					end
+					mi += 1
+					t1 = mem64[stack + frame.cnt]
+				end
+			end
+		end
+		ret
+	end
+
 // ---- High-Level Scene Renderers (Single View & Four-View / Quad PNG) ----
 
 // studio_render_single_png(arg0=*StudioFb, arg1=**EditMesh array, arg2=mesh_count, arg3=view_preset)
@@ -4192,6 +4805,159 @@ render_single_png:
 			invoke edge_pass
 
 			// Encode RFC 2083 PNG via official std/gfx/png.asm (skip if png_cap == 0 for live native preview!)
+			a4 = mem64[fb + Framebuffer.png_cap]
+			if a4 == 0 then
+				r0 = 0
+				r1 = abi0.REGI_OK
+			else
+				a0 = mem64[fb + Framebuffer.rgba]
+				a1 = mem32[fb + Framebuffer.width]
+				a2 = mem32[fb + Framebuffer.height]
+				a3 = mem64[fb + Framebuffer.png_out]
+				a5 = fb
+				a5 += Framebuffer.png_scratch
+				invoke encode_png_rgba8
+				if r1 == 0 then
+					r0 = 0
+					r1 = abi0.REGI_ERR_IO
+				else
+					r1 = abi0.REGI_OK
+				end
+			end
+		end
+		ret
+	end
+
+// render_single_mode_png(arg0=*StudioFb, arg1=**EditMesh, arg2=mesh_count, arg3=view_preset, arg4=mode_flags, arg5=section_z_f64) -> (ret0=png_len, ret1=status)
+align 4
+render_single_mode_png:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		if a1 == 0 then
+			a2 = 0
+		end
+		t0 = a4
+		t0 &= 15
+		if t0 == PREVIEW_MODE_SOLID then
+			t0 = a4
+			t0 &= PREVIEW_FLAG_SCALE_REF
+			if t0 == 0 then
+				tail_invoke render_single_png
+			end
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scene_inv: u8[96], cam: u8[112], vp: u8[16], mode: u64, scale_ref: u64, plane: u64), align 16
+			let fb @ abi.s0, arr @ abi.s1, cnt @ abi.s2, preset @ abi.s3, i @ abi.s4
+			fb = a0
+			arr = a1
+			cnt = a2
+			preset = a3
+			t0 = a4
+			t0 &= 15
+			if t0 >u PREVIEW_MODE_ORTHO then
+				t0 = PREVIEW_MODE_SOLID
+			end
+			mem64[stack + frame.mode] = t0
+			t0 = a4
+			t0 &= PREVIEW_FLAG_SCALE_REF
+			mem64[stack + frame.scale_ref] = t0
+			mem64[stack + frame.plane] = a5
+
+			t0 = mem64[stack + frame.mode]
+			if t0 == PREVIEW_MODE_SOLID then
+				a0 = fb
+				a1 = arr
+				a2 = cnt
+				a3 = preset
+				invoke render_single_png
+			end
+
+			a0 = arr
+			a1 = cnt
+			addr_stack @a2, frame.scene_inv
+			invoke _studio_compute_scene_aabb
+			addr_stack @a0, frame.cam
+			addr_stack @a1, frame.scene_inv
+			a2 = mem32[fb + Framebuffer.width]
+			t0 = mem32[fb + Framebuffer.height]
+			if t0 <u a2 then
+				a2 = t0
+			end
+			a3 = preset
+			t0 = mem64[stack + frame.mode]
+			if t0 == PREVIEW_MODE_SECTION then
+				a3 = VIEW_TOP
+			end
+			invoke cam_setup
+			addr_stack @a0, frame.cam
+			a1 = arr
+			a2 = cnt
+			a3 = mem32[fb + Framebuffer.width]
+			a4 = mem32[fb + Framebuffer.height]
+			invoke _studio_cam_fit_2d
+
+			addr_stack @t0, frame.vp
+			t1 = 0
+			mem32[t0 + StudioVp.x] = t1:32
+			mem32[t0 + StudioVp.y] = t1:32
+			t1 = mem32[fb + Framebuffer.width]
+			mem32[t0 + StudioVp.w] = t1:32
+			t1 = mem32[fb + Framebuffer.height]
+			mem32[t0 + StudioVp.h] = t1:32
+
+			t0 = mem64[stack + frame.mode]
+			if t0 ~= PREVIEW_MODE_SOLID then
+				a0 = fb
+				addr_stack @a1, frame.vp
+				invoke _studio_preview_grid
+				if arr ~= 0 then
+					i = 0
+					while i <u cnt do
+						t0 = i
+						t0 <<= 3
+						a1 = mem64[arr + t0]
+						if a1 ~= 0 then
+							a0 = fb
+							addr_stack @a2, frame.cam
+							addr_stack @a3, frame.vp
+							t0 = mem64[stack + frame.mode]
+							if t0 == PREVIEW_MODE_ORTHO then
+								invoke draw_mesh_viewport
+							else
+								a4 = Workspace.WIREFRAME
+								a5 = 0
+								if t0 == PREVIEW_MODE_SECTION then
+									movi @a5, 0xFF4A4540
+								end
+								invoke draw_mesh_viewport_mode
+							end
+						end
+						i += 1
+					end
+				end
+				t0 = mem64[stack + frame.mode]
+				if t0 == PREVIEW_MODE_ORTHO then
+					a0 = fb
+					invoke edge_pass
+				elseif t0 == PREVIEW_MODE_SECTION then
+					a0 = fb
+					addr_stack @a1, frame.cam
+					addr_stack @a2, frame.vp
+					a3 = arr
+					a4 = cnt
+					a5 = mem64[stack + frame.plane]
+					invoke _studio_preview_section
+				end
+			end
+
+			t0 = mem64[stack + frame.scale_ref]
+			if t0 ~= 0 then
+				a0 = fb
+				addr_stack @a1, frame.vp
+				addr_stack @a2, frame.cam
+				invoke _studio_preview_scale
+			end
 			a4 = mem64[fb + Framebuffer.png_cap]
 			if a4 == 0 then
 				r0 = 0

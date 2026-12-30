@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """M1 Exit-Gate End-to-End Certification Suite for `regigigas`:
-- Frozen cold tools/list (1,952 B) + exact caller ID echo + silent notifications
+- Frozen cold tools/list (2,113 B) + exact caller ID echo + silent notifications
 - Full Regigigas script: units, let, _tmp, primitives, bevel, shell, CSG cut/union/intersect, on/align, mat
 - All 8 M1 export formats independently validated: PNG, SVG, OBJ, STL, PLY, GLB, 3MF (ZIP+CRC32+XML), VOX
 - CLI == MCP bit-identical Studio 4-view PNGs & inline base64 delivery
@@ -23,6 +23,92 @@ import zlib
 
 REGI = os.path.abspath(os.environ.get("REGI_BIN", "./regigigas"))
 WS = "/tmp/opencode/regigigas_e2e_ws"
+
+
+def check_asset_workflows(schemas: dict) -> None:
+    ws = os.path.join(WS, "assets")
+    os.makedirs(ws)
+    calls = []
+
+    def call(name, args=None):
+        params = {"name": name}
+        if args is not None:
+            params["arguments"] = args
+        idx = len(calls)
+        calls.append({"jsonrpc": "2.0", "id": idx, "method": "tools/call", "params": params})
+        return idx
+
+    valid = {"eval": {"src": "Leak=box(1,1,1)"}, "inspect": {}, "tx": {"action": "begin"},
+             "export": {"spec": "bad.glb"}}
+    errors = {}
+    for name, schema in schemas.items():
+        errors[call(name, [])] = "invalid argument type"
+        errors[call(name, {**valid[name], "extra": 0})] = "unknown argument"
+        if name != "inspect":
+            errors[call(name, {})] = "missing required argument"
+        for key, prop in schema["properties"].items():
+            wrong = {"boolean": 1, "string": False, "array": ["bad.glb", 1], "number": "1"}[prop["type"]]
+            errors[call(name, {**valid[name], key: wrong})] = "invalid argument type"
+    errors[call("inspect", {"id": "Base", "query": "loss stl"})] = "mutually exclusive selectors"
+    before = call("inspect")
+    create = call("eval", {"src": "Base=box(1,2,3)|mat(gold); Post=box(4,5,6)|move((10,0,0)); ?observe()",
+                           "out": ['save("one.stl", part:"Base")', "both.stl", "both.model"]})
+    loss = call("inspect", {"query": "loss stl"})
+    clean = call("inspect", {"query": "export_loss glb"})
+    single = call("export", {"spec": "one.glb", "part": "Base"})
+    both = call("export", {"spec": "selected.stl", "part": "Post, Base,Post"})
+    missing = call("export", {"spec": "absent.stl", "part": "Bas"})
+    after = call("inspect")
+    previews = {}
+    for mode in ("solid", "wireframe", "section", "ortho"):
+        previews[mode] = call("export", {"spec": mode + ".png", "view": "bottom", "mode": mode,
+                                         "size": 128.0, "section_z": -1.75, "inline": False})
+    recipe = call("export", {"spec": 'save("recipe.png", mode:"section", section_z:-1.75, size:128, view:"bottom")'})
+    call("export", {"spec": "zero.png", "mode": "section", "size": 128, "inline": False})
+    long_parts = ",".join([f"Missing{i}" for i in range(500)] + ["Base"])
+    call("eval", {"src": "?observe()", "out": [f'save("long.stl", part:"{long_parts}")']})
+    scaled = call("export", {"spec": "scaled.png", "view": "bottom", "size": 128, "scale_ref": True})
+    call("eval", {"src": "Third=box(1,1,1)"})
+    pinned = call("export", {"spec": "old.stl", "part": "Third", "rev": "r1"})
+    payload = "".join(json.dumps(c) + "\n" for c in calls)
+    run = subprocess.run([REGI, "mcp"], cwd=ws, input=payload, capture_output=True, text=True, check=True)
+    results = {r["id"]: r["result"] for r in map(json.loads, run.stdout.splitlines())}
+    assert len(results) == len(calls)
+    text = {idx: result["content"][0]["text"] for idx, result in results.items()}
+    for idx, message in errors.items():
+        assert results[idx].get("isError") and json.loads(text[idx]) == {
+            "error": "invalid_arguments", "message": message}, (calls[idx], results[idx])
+    assert "parts=0" in text[before] and "rev=r1 parts=2" in text[after], text[before]
+    assert "\nloss: materials\nloss: materials, hierarchy" in text[create], text[create]
+    assert text[loss] == "format=.stl lossless=false drops=[materials,hierarchy]"
+    assert text[clean] == "format=.glb lossless=true drops=[]"
+    assert text[single] == "exported: one.glb" and text[both].endswith("\nloss: materials, hierarchy")
+    for idx in (missing, pinned):
+        assert results[idx].get("isError") and json.loads(text[idx]) == {
+            "error": "part_not_found", "message": "part not found in scene"}
+    assert not {"absent.stl", "old.stl", "bad.glb"}.intersection(os.listdir(ws))
+
+    def read(name):
+        with open(os.path.join(ws, name), "rb") as f:
+            return f.read()
+
+    assert struct.unpack_from("<I", read("one.stl"), 80)[0] == 12
+    assert read("both.stl") == read("selected.stl") and struct.unpack_from("<I", read("both.stl"), 80)[0] == 24
+    images = {mode: read(mode + ".png") for mode in previews}
+    assert len(set(images.values())) == 4 and read("zero.png") != images["section"]
+    assert read("long.stl") == read("one.stl")
+    assert all(struct.unpack_from(">II", img, 16) == (128, 128) for img in images.values())
+    assert base64.b64decode(results[recipe]["content"][1]["data"]) == images["section"]
+    assert base64.b64decode(results[scaled]["content"][1]["data"]) != images["solid"]
+
+    def cli(*args):
+        return json.loads(subprocess.check_output([REGI, *args, "--json"], cwd=ws))
+
+    info = cli("inspect", "one.glb")
+    assert info["format"] == "glb" and info["faces"] == 12, info
+    report = cli("convert", "both.model", "converted.stl", "--loss-report")
+    assert not report["lossless"] and report["loss_summary"].startswith("format=.stl lossless=false")
+    assert report["bytes"] == len(read("converted.stl")) and cli("inspect", "converted.stl")["faces"] == 24
 
 
 def main() -> None:
@@ -190,12 +276,20 @@ def main() -> None:
     lines = proc.stdout.splitlines(keepends=True)
     assert len(lines) == 18, f"expected 18 responses, got {len(lines)}"
 
-    # Exact ID echo + silent notification + frozen 1,952-byte tools/list + version 1.0.0
+    # Exact ID echo + silent notification + frozen 2,113-byte tools/list + version 1.0.0
     init_resp = json.loads(lines[0])
     assert init_resp["id"] == "init-42"
     assert init_resp["result"]["serverInfo"]["version"] == "1.0.0", init_resp
-    assert len(lines[1]) == 1952, f"tools/list len={len(lines[1])}"
-    assert json.loads(lines[1])["id"] == 0
+    assert len(lines[1].encode()) == 2113, f"tools/list len={len(lines[1])}"
+    listing = json.loads(lines[1])
+    assert listing["id"] == 0
+    schemas = {t["name"]: t["inputSchema"] for t in listing["result"]["tools"]}
+    assert all(not schema["additionalProperties"] for schema in schemas.values())
+    assert {k: v["type"] for k, v in schemas["export"]["properties"].items()} == {
+        "spec": "string", "rev": "string", "inline": "boolean", "part": "string",
+        "mode": "string", "view": "string", "size": "number", "section_z": "number", "scale_ref": "boolean",
+    }
+    check_asset_workflows(schemas)
     assert json.loads(lines[2])["id"] == 1 and json.loads(lines[2])["result"] == {}
     root_doc = json.loads(json.loads(lines[3])["result"]["content"][0]["text"])
     assert root_doc["topic"] == "root" and len(root_doc["topics"]) == 18 and "fields" in root_doc["topics"]
@@ -719,7 +813,7 @@ def main() -> None:
     assert "NewCyl:" in obs_1a and "WT=ok NM=0 B=0" in obs_1a, obs_1a
     assert l6ba[6]["result"]["isError"] is True and "invalid_rev" in l6ba[6]["result"]["content"][0]["text"], l6ba[6]
     assert l6ba[7]["result"]["isError"] is True and "invalid_rev" in l6ba[7]["result"]["content"][0]["text"], l6ba[7]
-    assert l6ba[8]["result"]["isError"] is True and "unknown tx action" in l6ba[8]["result"]["content"][0]["text"], l6ba[8]
+    assert l6ba[8]["result"]["isError"] is True and "missing required argument" in l6ba[8]["result"]["content"][0]["text"], l6ba[8]
 
     # 8c. Repro #1b (non-tx eval isolation while tx1 open + tx commit CAS conflict rollback + tx commit macro/var transfer)
     reqs_6b_b = [

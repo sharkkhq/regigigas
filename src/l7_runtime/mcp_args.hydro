@@ -1,0 +1,290 @@
+// Typed MCP argument boundary and per-artifact save options.
+module_version 1, 0, 0
+
+import "std/json.hydro" as js
+import "std/parse.hydro" as prs
+import "std/mem.hydro" as mem
+import "std/ds/bytebuf.asm" as bb
+import "l0_abi/core.asm" as abi0
+import "l2_core/store.asm" as store
+import "l4_render/studio.asm" as studio
+
+export struct Call
+	doc: *const js.JsonDoc
+	args: u32
+	save: u32
+	text: *bb.ByteBuf
+	imgs: *bb.ByteBuf
+end
+
+export const AUTO: u32 = 0
+export const QUAD: u32 = 1
+export const BIFROST: u32 = 2
+export const SINGLE: u32 = 3
+
+export struct Options
+	path: *const u8
+	length: usize
+	part: *const u8
+	part_len: usize
+	view: u32
+	preset: u32
+	flags: u32
+	size: u32
+	section_z: u64
+end
+
+region text
+
+	function _reject(text: *bb.ByteBuf, message: *const u8): bool
+		local _a = bb.push_cstr(text, "{\"error\":\"invalid_arguments\",\"message\":\"")
+		local _b = bb.push_cstr(text, message)
+		local _c = bb.push_cstr(text, "\"}")
+		return false
+	end
+
+	export function validate(doc: *const js.JsonDoc, name: u32, args: i64, text: *bb.ByteBuf, call: *Call): bool
+		local eval = js.token_equals(doc, name, "eval")
+		local inspect = js.token_equals(doc, name, "inspect")
+		local tx = js.token_equals(doc, name, "tx")
+		local save = js.token_equals(doc, name, "export")
+		if not (eval or inspect or tx or save) then return true end // dispatch reports unknown tools
+		call.doc = doc
+		call.args = args as u32
+		call.save = save as u32
+		call.text = text
+		local toks = doc.tokens as *const js.JsonToken
+		if args < 0 then
+			if inspect then return true end
+			return _reject(text, "missing required argument")
+		end
+		if toks[args as usize].kind ~= js.JSON_OBJECT then return _reject(text, "invalid argument type") end
+		local required: bool = inspect
+		local selected: bool = false
+		local cur = js.first_child(doc, args as u32)
+		while cur >= 0 do
+			local k = cur as u32
+			local v = k + 1
+			local kind: u8 = js.JSON_STRING
+			if (eval and js.token_equals(doc, k, "src")) or (tx and js.token_equals(doc, k, "action")) or (save and js.token_equals(doc, k, "spec")) then
+				required = true
+			elseif inspect and (js.token_equals(doc, k, "topic") or js.token_equals(doc, k, "id") or js.token_equals(doc, k, "job") or js.token_equals(doc, k, "since") or js.token_equals(doc, k, "query")) then
+				if selected then return _reject(text, "mutually exclusive selectors") end
+				selected = true
+			elseif (eval or tx) and js.token_equals(doc, k, "out") then
+				kind = js.JSON_ARRAY
+				local item = js.first_child(doc, v)
+				while item >= 0 do
+					if toks[item as usize].kind ~= js.JSON_STRING then return _reject(text, "invalid argument type") end
+					item = js.next(doc, item as u32)
+				end
+			elseif (not inspect and js.token_equals(doc, k, "inline")) or (save and js.token_equals(doc, k, "scale_ref")) then
+				kind = js.JSON_BOOL
+			elseif save and (js.token_equals(doc, k, "section_z") or js.token_equals(doc, k, "size")) then
+				kind = js.JSON_NUMBER
+			else
+				local known = (not eval and js.token_equals(doc, k, "rev")) or (not save and js.token_equals(doc, k, "tx"))
+				if eval then
+					known = known or js.token_equals(doc, k, "base")
+				elseif inspect then
+					known = known or js.token_equals(doc, k, "page")
+				elseif tx then
+					known = known or js.token_equals(doc, k, "job")
+				else
+					known = known or js.token_equals(doc, k, "view") or js.token_equals(doc, k, "mode") or js.token_equals(doc, k, "part")
+				end
+				if not known then return _reject(text, "unknown argument") end
+			end
+			if toks[v as usize].kind ~= kind then return _reject(text, "invalid argument type") end
+			cur = js.next(doc, k)
+		end
+		if not required then return _reject(text, "missing required argument") end
+		return true
+	end
+
+	function _option(o: *Options, key: *const u8, stop: *const u8, p: *const u8, e: *const u8): bool
+		local n = (e as usize) - (p as usize)
+		if prs.tok_eq(key, stop, "part") then
+			o.part = p
+			o.part_len = n
+		elseif prs.tok_eq(key, stop, "view") then
+			o.view = SINGLE
+			o.preset = studio.VIEW_ISO
+			if prs.tok_eq(p, e, "iso") then return true
+			elseif prs.tok_eq(p, e, "front") then o.preset = studio.VIEW_FRONT
+			elseif prs.tok_eq(p, e, "right") then o.preset = studio.VIEW_RIGHT
+			elseif prs.tok_eq(p, e, "top") then o.preset = studio.VIEW_TOP
+			elseif prs.tok_eq(p, e, "back") then o.preset = studio.VIEW_BACK
+			elseif prs.tok_eq(p, e, "left") then o.preset = studio.VIEW_LEFT
+			elseif prs.tok_eq(p, e, "bottom") then o.preset = studio.VIEW_BOTTOM
+			elseif prs.tok_eq(p, e, "quad") or prs.tok_eq(p, e, "four_views") then o.view = QUAD
+			elseif prs.tok_eq(p, e, "bifrost") then o.view = BIFROST
+			else return false end
+		elseif prs.tok_eq(key, stop, "mode") then
+			o.flags = o.flags & studio.PREVIEW_FLAG_SCALE_REF
+			if prs.tok_eq(p, e, "wireframe") then o.flags = o.flags | studio.PREVIEW_MODE_WIREFRAME
+			elseif prs.tok_eq(p, e, "section") then o.flags = o.flags | studio.PREVIEW_MODE_SECTION
+			elseif prs.tok_eq(p, e, "ortho") then o.flags = o.flags | studio.PREVIEW_MODE_ORTHO
+			elseif not prs.tok_eq(p, e, "solid") then return false end
+		elseif prs.tok_eq(key, stop, "scale_ref") then
+			if prs.tok_eq(p, e, "true") then o.flags = o.flags | studio.PREVIEW_FLAG_SCALE_REF
+			elseif prs.tok_eq(p, e, "false") then o.flags = o.flags & (~(studio.PREVIEW_FLAG_SCALE_REF as u32))
+			else return false end
+		else
+			local bits, ok = prs.parse_f64_exact(p, n)
+			if not ok then return false end
+			if prs.tok_eq(key, stop, "section_z") then
+				o.section_z = bits
+			elseif prs.tok_eq(key, stop, "size") then
+				local size: f64 = 0.0
+				local _c = mem.copy((&size) as *u8, (&bits) as *const u8, 8)
+				if size < 64.0 then size = 64.0 elseif size > 2048.0 then size = 2048.0 end
+				o.size = size as u32
+			else
+				return false
+			end
+		end
+		return true
+	end
+
+	function _recipe(o: *Options, p: *const u8, n: usize): bool
+		local i: usize = 5
+		while i < n and p[i] <= 32 do i += 1 end
+		if i >= n or (p[i] ~= 34 and p[i] ~= 39) then return false end
+		local quote = p[i]
+		i += 1
+		local start = i
+		while i < n and p[i] ~= quote do i += 1 end
+		if i == n or i == start then return false end
+		o.path = &p[start]
+		o.length = i - start
+		i += 1
+		while i < n do
+			while i < n and p[i] <= 32 do i += 1 end
+			if i == n then return false end
+			if p[i] == 41 then return i + 1 == n end
+			if p[i] ~= 44 then return false end
+			i += 1
+			while i < n and p[i] <= 32 do i += 1 end
+			local key = i
+			while i < n and p[i] > 32 and p[i] ~= 58 do i += 1 end
+			local stop = i
+			while i < n and p[i] <= 32 do i += 1 end
+			if i == n or p[i] ~= 58 then return false end
+			i += 1
+			while i < n and p[i] <= 32 do i += 1 end
+			if i == n then return false end
+			quote = p[i]
+			if quote == 34 or quote == 39 then
+				i += 1
+				start = i
+				while i < n and p[i] ~= quote do i += 1 end
+			else
+				quote = 0
+				start = i
+				while i < n and p[i] > 32 and p[i] ~= 44 and p[i] ~= 41 do i += 1 end
+			end
+			if i == n or not _option(o, &p[key], &p[stop], &p[start], &p[i]) then return false end
+			if quote ~= 0 then i += 1 end
+		end
+		return false
+	end
+
+	// Recipe defaults are local to one artifact. Explicit tool arguments take precedence.
+	export function prepare(o: *Options, call: *const Call, path: *const u8, n: usize, scratch: *u8): bool
+		local _z = mem.zero(o as *u8, sizeof(Options))
+		o.path = path
+		o.length = n
+		if call == nil then return true end
+		if n >= 5 and mem.eq(path, "save(", 5) then
+			if not _recipe(o, path, n) then return false end
+		end
+		if call.save ~= 0 then
+			local doc = call.doc
+			local toks = doc.tokens as *const js.JsonToken
+			local cur = js.first_child(doc, call.args)
+			local used: usize = 0
+			while cur >= 0 do
+				local k = cur as u32
+				if not (js.token_equals(doc, k, "spec") or js.token_equals(doc, k, "rev") or js.token_equals(doc, k, "inline")) then
+					local key = &scratch[used]
+					local len = js.unescape(doc, k, key, (doc.len as usize) - used)
+					if len < 0 then return false end
+					used += len as usize
+					local stop = &scratch[used]
+					local v = &toks[(k + 1) as usize]
+					local p = (doc.src + (v.start as u64)) as *const u8
+					local e = (doc.src + (v.end_off as u64)) as *const u8
+					if v.kind == js.JSON_STRING then
+						local count = js.unescape(doc, k + 1, stop, (doc.len as usize) - used)
+						if count < 0 then return false end
+						used += count as usize
+						p = stop
+						e = &scratch[used]
+					end
+					if not _option(o, key, stop, p, e) then return false end
+				end
+				cur = js.next(doc, k)
+			end
+		end
+		if o.flags ~= 0 then o.view = SINGLE end
+		return true
+	end
+
+	function _matches(o: *const Options, name: *const u8, n: usize): bool
+		local i: usize = 0
+		while i < o.part_len do
+			while i < o.part_len and o.part[i] == 32 do i += 1 end
+			local start = i
+			while i < o.part_len and o.part[i] ~= 44 do i += 1 end
+			local stop = i
+			while stop > start and o.part[stop - 1] == 32 do stop -= 1 end
+			if stop - start == n and mem.eq(name, &o.part[start], n) then return true end
+			i += 1
+		end
+		return false
+	end
+
+	// Names belong to revision records, not EditMesh.name_off (which can hold MeshExtra).
+	export function collect_parts(o: *const Options, rev: *const abi0.Revision, meshes: *u64): usize
+		local root = rev.root_trie_ptr as *const store.TrieNode
+		if root == nil then return 0 end
+		local count: usize = 0
+		local i: usize = 0
+		while i < 64 do
+			local leaf = root.entries[i] as *const store.TrieNode
+			if leaf ~= nil then
+				local j: usize = 0
+				while j < 64 do
+					local chunk = leaf.entries[j] as *const store.RecordChunk
+					if chunk ~= nil and _matches(o, &chunk.name[0], chunk.name_len as usize) then
+						local rec = (&chunk.rec[0]) as *const abi0.Record
+						if rec.payload_ptr ~= 0 then
+							meshes[count] = rec.payload_ptr
+							count += 1
+						end
+					end
+					j += 1
+				end
+			end
+			i += 1
+		end
+		return count
+	end
+
+	export function extension(path: *const u8, n: usize): usize
+		if n >= 10 and mem.eq(&path[n - 10], ".model.txt", 10) then return 10 end
+		local i = n
+		while i > 0 do
+			i -= 1
+			if path[i] == 46 then return n - i end
+		end
+		return 0
+	end
+
+	export function loss_prefix(p: *const u8, n: usize): usize
+		if n > 5 and mem.eq(p, "loss ", 5) then return 5 end
+		if n > 12 and mem.eq(p, "export_loss ", 12) then return 12 end
+		return 0
+	end
+end

@@ -1,0 +1,2101 @@
+// src/l6_io/asset_inspect.hydro — Layer 6: Explicit Export Loss Reports, CLI `inspect` & CLI `convert`
+// Freestanding dual-arch (sysv_x64 & aapcs64) Hydro module: zero libc, zero artificial caps, zero leaks.
+
+module_version 1, 0, 0
+
+import "std/mem.hydro" as smem
+import "std/os/vm.asm" as vm
+import "std/os/linux_fs.asm" as lfs
+import "std/ds/bytebuf.asm" as bb
+import "std/compress/corphish.hydro" as corphish
+import "std/image/texture.hydro" as texture
+import "std/storage/pack.hydro" as pack
+import "std/scene/model.hydro" as model
+import "std/image/types.asm" as it
+import "std/image/png.hydro" as png
+import "std/image/jpeg.hydro" as jpeg
+import "std/image/webp.hydro" as webp
+import "std/image/bmp.hydro" as bmp
+import "std/image/tga.hydro" as tga
+import "std/image/qoi.hydro" as qoi
+import "l0_abi/core.asm" as abi0
+import "l2_core/edit_mesh.asm" as em
+import "l6_io/export.asm" as exp
+import "l6_io/import_mesh.asm" as imp
+import "l6_io/import_glb.asm" as iglb
+import "l6_io/codec_extra.asm" as cex
+import "l6_io/codec_model.hydro" as cmodel
+import "l6_io/codec_pack.hydro" as cpack
+import "l6_io/codec_texture.hydro" as ctex
+import "l6_io/codec_dds.hydro" as cdds
+import "l6_io/asset_cli.hydro" as acli
+
+// ============================================================================
+// Constants & Bitmasks
+// ============================================================================
+
+const DEFAULT_MAT_RGBA: u32 = 0xFFB8C0C8
+const DEFAULT_MAT_MR: u32 = 0x80000000
+const GLB_MAGIC: u32 = 0x46546C67 // "glTF" LE
+
+const LOSS_EXACT_MESH: u32 = 1
+const LOSS_UV: u32 = 2
+const LOSS_MATERIALS: u32 = 4
+const LOSS_TEXTURES: u32 = 8
+const LOSS_HIERARCHY: u32 = 16
+const LOSS_RIG: u32 = 32
+
+const FMT_UNKNOWN: u32 = 0
+const FMT_TEXTURE: u32 = 1
+const FMT_PACK: u32 = 2
+const FMT_CRPH: u32 = 3
+const FMT_MODEL_BIN: u32 = 4
+const FMT_MODEL_TXT: u32 = 5
+const FMT_OBJ: u32 = 6
+const FMT_STL: u32 = 7
+const FMT_PLY: u32 = 8
+const FMT_GLB: u32 = 9
+const FMT_OFF: u32 = 10
+const FMT_3MF: u32 = 11
+const FMT_PNG: u32 = 12
+const FMT_JPEG: u32 = 13
+const FMT_WEBP: u32 = 14
+const FMT_BMP: u32 = 15
+const FMT_TGA: u32 = 16
+const FMT_QOI: u32 = 17
+const FMT_DDS: u32 = 18
+
+region text
+
+	// ========================================================================
+	// Low-Level Pointer, Memory, String & I/O Helpers
+	// ========================================================================
+
+	function _ptr_const_add(p: *const u8, off: u64): *const u8
+		return ((p as u64) + off) as *const u8
+	end
+
+	function _ptr_mut_add(p: *u8, off: u64): *u8
+		return ((p as u64) + off) as *u8
+	end
+
+	function _cstr_len(s: *const u8): u64
+		if s == nil then
+			return 0
+		end
+		local n: u64 = 0
+		while _ptr_const_add(s, n).* ~= 0 do
+			n += 1
+		end
+		return n
+	end
+
+	function _cstr_eq(a: *const u8, b: *const u8): bool
+		if a == nil or b == nil then
+			return false
+		end
+		local i: u64 = 0
+		while true do
+			local ca: u8 = _ptr_const_add(a, i).*
+			local cb: u8 = _ptr_const_add(b, i).*
+			if ca ~= cb then
+				return false
+			end
+			if ca == 0 then
+				return true
+			end
+			i += 1
+		end
+		return false
+	end
+
+	function _argv_at(argv: *const u64, idx: u64): *const u8
+		local p: u64 = 0
+		local _cp = smem.copy((&p) as *u8, _ptr_const_add(argv as *const u8, idx * 8), 8)
+		return p as *const u8
+	end
+
+	function _ascii_lower(c: u8): u8
+		if c >= 65 and c <= 90 then
+			return c + 32
+		end
+		return c
+	end
+
+	function _slice_eq_ci_cstr(p: *const u8, len: usize, lit: *const u8): bool
+		if p == nil or lit == nil then
+			return false
+		end
+		local lit_len: u64 = _cstr_len(lit)
+		if (len as u64) ~= lit_len then
+			return false
+		end
+		local i: u64 = 0
+		while i < lit_len do
+			local ca: u8 = _ascii_lower(_ptr_const_add(p, i).*)
+			local cb: u8 = _ascii_lower(_ptr_const_add(lit, i).*)
+			if ca ~= cb then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function _read_u32_le(p: *const u8, off: u64): u32
+		local b0: u32 = _ptr_const_add(p, off).* as u32
+		local b1: u32 = _ptr_const_add(p, off + 1).* as u32
+		local b2: u32 = _ptr_const_add(p, off + 2).* as u32
+		local b3: u32 = _ptr_const_add(p, off + 3).* as u32
+		return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+	end
+
+	function _write_all_fd(fd: i64, ptr: *const u8, len: u64)
+		if ptr == nil or len == 0 then
+			return
+		end
+		local off: u64 = 0
+		while off < len do
+			local nw: isize = lfs.write(fd, _ptr_const_add(ptr, off), (len - off) as usize)
+			if nw <= 0 then
+				return
+			end
+			off += nw as u64
+		end
+	end
+
+	function _write_cstr_fd(fd: i64, s: *const u8)
+		_write_all_fd(fd, s, _cstr_len(s))
+	end
+
+	function _read_file_dynamic(
+		path: *const u8,
+		out_ptr: **u8,
+		out_len: *usize,
+		out_alloc: *usize
+	): i64
+		local sz: i64 = lfs.file_size(path)
+		if sz < 0 then
+			return abi0.REGI_ERR_IO
+		end
+		local flen: usize = sz as usize
+		local alloc_sz: usize = flen
+		if alloc_sz < 64 then
+			alloc_sz = 64
+		end
+		local buf: *u8 = vm.alloc_rw(alloc_sz)
+		if buf == nil then
+			return abi0.REGI_ERR_OOM
+		end
+		if flen > 0 then
+			local got: isize = lfs.read_file_buf(path, buf, flen)
+			if got < 0 or (got as usize) ~= flen then
+				local _f = vm.free(buf, alloc_sz)
+				return abi0.REGI_ERR_IO
+			end
+		end
+		out_ptr.* = buf
+		out_len.* = flen
+		out_alloc.* = alloc_sz
+		return abi0.REGI_OK
+	end
+
+	function _grow_vm_bb(obb: *bb.ByteBuf): bool
+		local cap: usize = bb.capacity(obb)
+		local new_cap: usize = cap * 2
+		if new_cap < cap then
+			return false
+		end
+		if new_cap < 65536 then
+			new_cap = 65536
+		end
+		local _d: bool = bb.destroy_vm(obb)
+		return bb.init_vm(obb, new_cap)
+	end
+
+	// ========================================================================
+	// Portable ASM Interop Wrappers (sysv_x64 & aapcs64)
+	// ========================================================================
+
+	function _call_em_init(mesh: *u8, vcap: u64, tcap: u64): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = mesh @ abi.arg0, a1 = vcap @ abi.arg1, a2 = tcap @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke em.init
+			end
+		]=]
+		return res
+	end
+
+	function _call_em_free(mesh: *u8)
+		asm portable (
+			in(a0 = mesh @ abi.arg0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke em.free
+			end
+		]=]
+	end
+
+	function _call_import_obj(buf: *const u8, len: usize, out_mesh: *u8): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = buf @ abi.arg0, a1 = len @ abi.arg1, a2 = out_mesh @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke imp.import_obj
+			end
+		]=]
+		return res
+	end
+
+	function _call_import_stl(buf: *const u8, len: usize, out_mesh: *u8): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = buf @ abi.arg0, a1 = len @ abi.arg1, a2 = out_mesh @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke imp.import_stl
+			end
+		]=]
+		return res
+	end
+
+	function _call_import_glb(buf: *const u8, len: usize, out_mesh: *u8): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = buf @ abi.arg0, a1 = len @ abi.arg1, a2 = out_mesh @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke iglb.import_mesh
+			end
+		]=]
+		return res
+	end
+
+	function _call_export_obj(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = meshes_ptr @ abi.arg0, a1 = mesh_count @ abi.arg1, a2 = out_bb @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke exp.obj
+			end
+		]=]
+		return res
+	end
+
+	function _call_export_stl(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = meshes_ptr @ abi.arg0, a1 = mesh_count @ abi.arg1, a2 = out_bb @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke exp.stl
+			end
+		]=]
+		return res
+	end
+
+	function _call_export_glb(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = meshes_ptr @ abi.arg0, a1 = mesh_count @ abi.arg1, a2 = out_bb @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke exp.glb
+			end
+		]=]
+		return res
+	end
+
+	function _call_export_ply(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = meshes_ptr @ abi.arg0, a1 = mesh_count @ abi.arg1, a2 = out_bb @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke cex.export_ply
+			end
+		]=]
+		return res
+	end
+
+	function _call_export_3mf(meshes_ptr: *const u8, mesh_count: u64, out_bb: *u8): i64
+		local res: i64 = 0
+		asm portable (
+			in(a0 = meshes_ptr @ abi.arg0, a1 = mesh_count @ abi.arg1, a2 = out_bb @ abi.arg2),
+			out(r = res @ abi.ret0),
+			clobber(abi.volatile, flags)
+		) [=[
+			frame save abi.lr, align 16
+				invoke cex.export_3mf
+			end
+		]=]
+		return res
+	end
+
+	// Free an EditMesh including any owned MeshExtra allocations (textures, anim, skin slab).
+	function _free_mesh_full(mp: *abi0.EditMesh)
+		if mp == nil then
+			return
+		end
+		if (mp.flags & abi0.MESH_FLAG_HAS_EXTRA) ~= 0 and (mp.flags & abi0.MESH_FLAG_BORROWED_EXTRA) == 0 and mp.name_off ~= 0 then
+			local ex: *abi0.MeshExtra = mp.name_off as *abi0.MeshExtra
+			if ex.tex_rgba ~= 0 and ex.tex_map_size ~= 0 then
+				local _f0 = vm.free(ex.tex_rgba as *u8, ex.tex_map_size as usize)
+			end
+			local slot: u64 = 0
+			while slot < 3 do
+				local base: u64 = (&ex.tex_extra[0] as u64) + slot * 24
+				local sp: u64 = 0
+				local ssz: u64 = 0
+				local _c0 = smem.copy((&sp) as *u8, base as *const u8, 8)
+				local _c1 = smem.copy((&ssz) as *u8, (base + 16) as *const u8, 8)
+				if sp ~= 0 and ssz ~= 0 then
+					local _fs = vm.free(sp as *u8, ssz as usize)
+				end
+				slot += 1
+			end
+			if ex.anim_buffer ~= 0 and ex.anim_map_sz ~= 0 then
+				local _fa = vm.free(ex.anim_buffer as *u8, ex.anim_map_sz as usize)
+			end
+			if ex.skin_map_p ~= 0 and ex.skin_map_size ~= 0 then
+				local _fk = vm.free(ex.skin_map_p as *u8, ex.skin_map_size as usize)
+			end
+		end
+		_call_em_free(mp as *u8)
+	end
+
+	// ========================================================================
+	// Output & Formatting Helpers
+	// ========================================================================
+
+	function _bits_to_f64(b: u64): f64
+		local x: f64 = 0.0
+		local _c = smem.copy((&x) as *u8, (&b) as *const u8, 8)
+		return x
+	end
+
+	function _f64_to_bits(x: f64): u64
+		local b: u64 = 0
+		local _c = smem.copy((&b) as *u8, (&x) as *const u8, 8)
+		return b
+	end
+
+	function _f64_is_finite(x: f64): bool
+		local b: u64 = _f64_to_bits(x)
+		return (b & 0x7FF0000000000000) ~= 0x7FF0000000000000
+	end
+
+	function _bb_push_f64(obb: *bb.ByteBuf, x: f64)
+		if not _f64_is_finite(x) then
+			local _o = bb.push_u8(obb, 48)
+			return
+		end
+		local v: f64 = x
+		if v == 0.0 then
+			local _o = bb.push_u8(obb, 48)
+			return
+		end
+		if v < 0.0 then
+			local _o = bb.push_u8(obb, 45)
+			v = -v
+		end
+		if v > 1000000000000.0 then
+			v = 1000000000000.0
+		end
+		local scaled: u64 = (v * 10000.0 + 0.5) as u64
+		local ipart: u64 = scaled / 10000
+		local fpart: u32 = (scaled % 10000) as u32
+		local _oi = bb.push_u64_dec(obb, ipart)
+		if fpart > 0 then
+			local _od = bb.push_u8(obb, 46)
+			local d: [4]u8
+			d[0] = (((fpart / 1000) % 10) + 48) as u8
+			d[1] = (((fpart / 100) % 10) + 48) as u8
+			d[2] = (((fpart / 10) % 10) + 48) as u8
+			d[3] = ((fpart % 10) + 48) as u8
+			local end_i: usize = 4
+			while end_i > 1 and d[end_i - 1] == 48 do
+				end_i -= 1
+			end
+			local _of = bb.push_bytes(obb, &d[0], end_i)
+		end
+	end
+
+	function _bb_push_json_str(obb: *bb.ByteBuf, p: *const u8, len: u64)
+		local _q0 = bb.push_u8(obb, 34)
+		local i: u64 = 0
+		while i < len do
+			local c: u8 = _ptr_const_add(p, i).*
+			if c == 34 then
+				local _e = bb.push_cstr(obb, "\\\"")
+			elseif c == 92 then
+				local _e = bb.push_cstr(obb, "\\\\")
+			elseif c == 10 then
+				local _e = bb.push_cstr(obb, "\\n")
+			elseif c == 13 then
+				local _e = bb.push_cstr(obb, "\\r")
+			elseif c == 9 then
+				local _e = bb.push_cstr(obb, "\\t")
+			elseif c < 32 then
+				local _e = bb.push_u8(obb, 32)
+			else
+				local _e = bb.push_u8(obb, c)
+			end
+			i += 1
+		end
+		local _q1 = bb.push_u8(obb, 34)
+	end
+
+	function _bb_push_json_cstr(obb: *bb.ByteBuf, s: *const u8)
+		_bb_push_json_str(obb, s, _cstr_len(s))
+	end
+
+	// ========================================================================
+	// Extension & Format Detection Helpers
+	// ========================================================================
+
+	function _extract_ext(path: *const u8, out_ext: **const u8, out_len: *usize)
+		if path == nil then
+			out_ext.* = nil
+			out_len.* = 0
+			return
+		end
+		local plen: u64 = _cstr_len(path)
+		if plen >= 10 then
+			local tail: *const u8 = _ptr_const_add(path, plen - 10)
+			if _slice_eq_ci_cstr(tail, 10, ".model.txt") then
+				out_ext.* = _ptr_const_add(path, plen - 9)
+				out_len.* = 9
+				return
+			end
+		end
+		local last_dot: i64 = -1
+		local last_sep: i64 = -1
+		local i: u64 = 0
+		while i < plen do
+			local c: u8 = _ptr_const_add(path, i).*
+			if c == 47 or c == 92 then
+				last_sep = i as i64
+			elseif c == 46 then
+				last_dot = i as i64
+			end
+			i += 1
+		end
+		if last_dot > last_sep and ((last_dot + 1) as u64) < plen then
+			out_ext.* = _ptr_const_add(path, (last_dot + 1) as u64)
+			out_len.* = (plen - ((last_dot + 1) as u64)) as usize
+		else
+			out_ext.* = nil
+			out_len.* = 0
+		end
+	end
+
+	function _ext_to_fmt(ext_p: *const u8, ext_len: usize): u32
+		if ext_p == nil or ext_len == 0 then
+			return FMT_UNKNOWN
+		end
+		local p: *const u8 = ext_p
+		local n: usize = ext_len
+		if p.* == 46 and n > 0 then
+			p = _ptr_const_add(p, 1)
+			n -= 1
+		end
+		if _slice_eq_ci_cstr(p, n, "texture") or _slice_eq_ci_cstr(p, n, "tex") then
+			return FMT_TEXTURE
+		elseif _slice_eq_ci_cstr(p, n, "pack") or _slice_eq_ci_cstr(p, n, "spk") then
+			return FMT_PACK
+		elseif _slice_eq_ci_cstr(p, n, "crph") then
+			return FMT_CRPH
+		elseif _slice_eq_ci_cstr(p, n, "model") or _slice_eq_ci_cstr(p, n, "mexb") then
+			return FMT_MODEL_BIN
+		elseif _slice_eq_ci_cstr(p, n, "model.txt") or _slice_eq_ci_cstr(p, n, "mex") then
+			return FMT_MODEL_TXT
+		elseif _slice_eq_ci_cstr(p, n, "obj") then
+			return FMT_OBJ
+		elseif _slice_eq_ci_cstr(p, n, "stl") then
+			return FMT_STL
+		elseif _slice_eq_ci_cstr(p, n, "ply") then
+			return FMT_PLY
+		elseif _slice_eq_ci_cstr(p, n, "glb") then
+			return FMT_GLB
+		elseif _slice_eq_ci_cstr(p, n, "off") then
+			return FMT_OFF
+		elseif _slice_eq_ci_cstr(p, n, "3mf") then
+			return FMT_3MF
+		elseif _slice_eq_ci_cstr(p, n, "png") then
+			return FMT_PNG
+		elseif _slice_eq_ci_cstr(p, n, "jpg") or _slice_eq_ci_cstr(p, n, "jpeg") then
+			return FMT_JPEG
+		elseif _slice_eq_ci_cstr(p, n, "webp") then
+			return FMT_WEBP
+		elseif _slice_eq_ci_cstr(p, n, "bmp") then
+			return FMT_BMP
+		elseif _slice_eq_ci_cstr(p, n, "tga") then
+			return FMT_TGA
+		elseif _slice_eq_ci_cstr(p, n, "qoi") then
+			return FMT_QOI
+		elseif _slice_eq_ci_cstr(p, n, "dds") then
+			return FMT_DDS
+		end
+		return FMT_UNKNOWN
+	end
+
+	function _is_image_fmt(f: u32): bool
+		return f >= FMT_PNG and f <= FMT_DDS
+	end
+
+	function _is_mesh_fmt(f: u32): bool
+		return f == FMT_PACK or (f >= FMT_MODEL_BIN and f <= FMT_3MF)
+	end
+
+	function _detect_format(buf: *const u8, len: usize, path: *const u8): u32
+		if buf ~= nil and len >= 4 then
+			local m0: u32 = _read_u32_le(buf, 0)
+			if m0 == texture.MAGIC then
+				return FMT_TEXTURE
+			elseif m0 == pack.MAGIC then
+				return FMT_PACK
+			elseif m0 == corphish.MAGIC then
+				return FMT_CRPH
+			elseif m0 == model.MAGIC then
+				return FMT_MODEL_BIN
+			elseif m0 == GLB_MAGIC then
+				return FMT_GLB
+			end
+			if cdds.dds_probe(buf, len) then
+				return FMT_DDS
+			elseif png.probe(buf, len) then
+				return FMT_PNG
+			elseif jpeg.probe(buf, len) then
+				return FMT_JPEG
+			elseif webp.probe(buf, len) then
+				return FMT_WEBP
+			elseif qoi.probe(buf, len) then
+				return FMT_QOI
+			elseif bmp.probe(buf, len) then
+				return FMT_BMP
+			end
+		end
+		local ext_p: *const u8 = nil
+		local ext_len: usize = 0
+		_extract_ext(path, &ext_p, &ext_len)
+		local ef: u32 = _ext_to_fmt(ext_p, ext_len)
+		if ef ~= FMT_UNKNOWN then
+			return ef
+		end
+		if buf ~= nil and len >= 18 and tga.probe(buf, len) then
+			return FMT_TGA
+		end
+		return FMT_UNKNOWN
+	end
+
+	// ========================================================================
+	// 1. Explicit Export Loss Reports
+	// ========================================================================
+
+	function _buf_put_bytes(out_buf: *u8, out_cap: usize, pos: *usize, src: *const u8, n: usize)
+		if out_buf == nil or out_cap == 0 or src == nil or n == 0 then
+			return
+		end
+		local cur: usize = pos.*
+		if cur >= out_cap then
+			return
+		end
+		local avail: usize = out_cap - cur
+		local to_copy: usize = n
+		if to_copy > avail then
+			to_copy = avail
+		end
+		local _c = smem.copy(_ptr_mut_add(out_buf, cur as u64), src, to_copy)
+		pos.* = cur + to_copy
+	end
+
+	function _buf_put_cstr(out_buf: *u8, out_cap: usize, pos: *usize, s: *const u8)
+		_buf_put_bytes(out_buf, out_cap, pos, s, _cstr_len(s) as usize)
+	end
+
+	function _buf_put_byte(out_buf: *u8, out_cap: usize, pos: *usize, b: u8)
+		if out_buf == nil or out_cap == 0 then
+			return
+		end
+		local cur: usize = pos.*
+		if cur < out_cap then
+			_ptr_mut_add(out_buf, cur as u64).* = b
+			pos.* = cur + 1
+		end
+	end
+
+	function _scan_scene_attrs(meshes_ptr: *const u8, mesh_count: u64): u32
+		if meshes_ptr == nil or mesh_count == 0 then
+			return 0
+		end
+		local attrs: u32 = 0
+		if mesh_count > 1 then
+			attrs |= LOSS_HIERARCHY
+		end
+		local mi: u64 = 0
+		while mi < mesh_count do
+			local mp_addr: u64 = 0
+			local _cp = smem.copy((&mp_addr) as *u8, _ptr_const_add(meshes_ptr, mi * 8), 8)
+			if mp_addr ~= 0 then
+				local mp: *const abi0.EditMesh = mp_addr as *const abi0.EditMesh
+				if mp.vert_count > 0 or mp.tri_count > 0 then
+					attrs |= LOSS_EXACT_MESH
+				end
+				if (mp.mat_rgba ~= 0 and mp.mat_rgba ~= DEFAULT_MAT_RGBA) or (mp.mat_mr ~= 0 and mp.mat_mr ~= DEFAULT_MAT_MR) then
+					attrs |= LOSS_MATERIALS
+				elseif mp.tri_tags ~= 0 and mp.tri_count > 0 then
+					local ttags: *const u16 = mp.tri_tags as *const u16
+					local ti: u32 = 0
+					while ti < mp.tri_count do
+						if ttags[ti] > 0 then
+							attrs |= LOSS_MATERIALS
+							break
+						end
+						ti += 1
+					end
+				end
+				if (mp.flags & abi0.MESH_FLAG_HAS_EXTRA) ~= 0 and mp.name_off ~= 0 then
+					local ex: *const abi0.MeshExtra = mp.name_off as *const abi0.MeshExtra
+					if ex.uv_u ~= 0 or ex.uv_v ~= 0 or ex.uv4_ptr ~= 0 then
+						attrs |= LOSS_UV
+					end
+					if ex.tex_rgba ~= 0 then
+						attrs |= LOSS_TEXTURES
+					else
+						local slot: u64 = 0
+						while slot < 3 do
+							local sp: u64 = 0
+							local sbase: u64 = (&ex.tex_extra[0] as u64) + slot * 24
+							local _cs = smem.copy((&sp) as *u8, sbase as *const u8, 8)
+							if sp ~= 0 then
+								attrs |= LOSS_TEXTURES
+								break
+							end
+							slot += 1
+						end
+					end
+					if ex.joints ~= 0 or ex.weights ~= 0 or ex.joint_count > 0 or ex.ibms ~= 0 or ex.bone_names ~= 0 then
+						attrs |= LOSS_RIG
+					end
+				end
+			end
+			mi += 1
+		end
+		return attrs
+	end
+
+	function _format_drop_mask(ext_ptr: *const u8, ext_len: usize): u32
+		if ext_ptr == nil or ext_len == 0 then
+			return 0
+		end
+		local p: *const u8 = ext_ptr
+		local n: usize = ext_len
+		if p.* == 46 and n > 0 then
+			p = _ptr_const_add(p, 1)
+			n -= 1
+		end
+		if _slice_eq_ci_cstr(p, n, "stl") or _slice_eq_ci_cstr(p, n, "off") then
+			return LOSS_UV | LOSS_MATERIALS | LOSS_TEXTURES | LOSS_HIERARCHY | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "ply") then
+			return LOSS_MATERIALS | LOSS_TEXTURES | LOSS_HIERARCHY | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "obj") then
+			return LOSS_TEXTURES | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "3mf") then
+			return LOSS_UV | LOSS_TEXTURES | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "vox") then
+			return LOSS_EXACT_MESH | LOSS_UV | LOSS_MATERIALS | LOSS_TEXTURES | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "step") or _slice_eq_ci_cstr(p, n, "stp") then
+			return LOSS_UV | LOSS_TEXTURES | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "model.txt") or _slice_eq_ci_cstr(p, n, "mex") then
+			return LOSS_TEXTURES | LOSS_RIG
+		elseif _slice_eq_ci_cstr(p, n, "glb") or _slice_eq_ci_cstr(p, n, "model") or _slice_eq_ci_cstr(p, n, "mexb") or _slice_eq_ci_cstr(p, n, "pack") or _slice_eq_ci_cstr(p, n, "spk") then
+			return 0
+		end
+		return 0
+	end
+
+	function _emit_loss_list(out_buf: *u8, out_cap: usize, pos: *usize, mask: u32, sep: *const u8)
+		local first: bool = true
+		if (mask & LOSS_EXACT_MESH) ~= 0 then
+			_buf_put_cstr(out_buf, out_cap, pos, "exact_mesh")
+			first = false
+		end
+		if (mask & LOSS_UV) ~= 0 then
+			if not first then
+				_buf_put_cstr(out_buf, out_cap, pos, sep)
+			end
+			_buf_put_cstr(out_buf, out_cap, pos, "uv")
+			first = false
+		end
+		if (mask & LOSS_MATERIALS) ~= 0 then
+			if not first then
+				_buf_put_cstr(out_buf, out_cap, pos, sep)
+			end
+			_buf_put_cstr(out_buf, out_cap, pos, "materials")
+			first = false
+		end
+		if (mask & LOSS_TEXTURES) ~= 0 then
+			if not first then
+				_buf_put_cstr(out_buf, out_cap, pos, sep)
+			end
+			_buf_put_cstr(out_buf, out_cap, pos, "textures")
+			first = false
+		end
+		if (mask & LOSS_HIERARCHY) ~= 0 then
+			if not first then
+				_buf_put_cstr(out_buf, out_cap, pos, sep)
+			end
+			_buf_put_cstr(out_buf, out_cap, pos, "hierarchy")
+			first = false
+		end
+		if (mask & LOSS_RIG) ~= 0 then
+			if not first then
+				_buf_put_cstr(out_buf, out_cap, pos, sep)
+			end
+			_buf_put_cstr(out_buf, out_cap, pos, "rig")
+		end
+	end
+
+	export function compute_export_loss(
+		meshes_ptr: *const u8,
+		mesh_count: u64,
+		ext_ptr: *const u8,
+		ext_len: usize,
+		out_buf: *u8,
+		out_cap: usize
+	): i64
+		local present: u32 = _scan_scene_attrs(meshes_ptr, mesh_count)
+		local fmt_drops: u32 = _format_drop_mask(ext_ptr, ext_len)
+		local dropped: u32 = present & fmt_drops
+		if dropped == 0 then
+			if out_buf ~= nil and out_cap > 0 then
+				out_buf.* = 0
+			end
+			return 0
+		end
+		if out_buf == nil or out_cap == 0 then
+			return 0
+		end
+		local pos: usize = 0
+		_buf_put_cstr(out_buf, out_cap, &pos, "loss: ")
+		_emit_loss_list(out_buf, out_cap, &pos, dropped, ", ")
+		if pos < out_cap then
+			_ptr_mut_add(out_buf, pos as u64).* = 0
+		end
+		return pos as i64
+	end
+
+	export function compute_format_loss_summary(
+		ext_ptr: *const u8,
+		ext_len: usize,
+		meshes_ptr: *const u8,
+		mesh_count: u64,
+		out_buf: *u8,
+		out_cap: usize
+	): i64
+		if out_buf == nil or out_cap == 0 then
+			return 0
+		end
+		local present: u32 = _scan_scene_attrs(meshes_ptr, mesh_count)
+		local fmt_drops: u32 = _format_drop_mask(ext_ptr, ext_len)
+		local dropped: u32 = present & fmt_drops
+		local pos: usize = 0
+		_buf_put_cstr(out_buf, out_cap, &pos, "format=")
+		if ext_ptr ~= nil and ext_len > 0 then
+			local p: *const u8 = ext_ptr
+			local n: usize = ext_len
+			if p.* ~= 46 then
+				_buf_put_byte(out_buf, out_cap, &pos, 46)
+			end
+			local i: usize = 0
+			while i < n do
+				_buf_put_byte(out_buf, out_cap, &pos, _ascii_lower(_ptr_const_add(p, i as u64).*))
+				i += 1
+			end
+		else
+			_buf_put_cstr(out_buf, out_cap, &pos, "unknown")
+		end
+		if dropped == 0 then
+			_buf_put_cstr(out_buf, out_cap, &pos, " lossless=true drops=[]")
+		else
+			_buf_put_cstr(out_buf, out_cap, &pos, " lossless=false drops=[")
+			_emit_loss_list(out_buf, out_cap, &pos, dropped, ",")
+			_buf_put_byte(out_buf, out_cap, &pos, 93)
+		end
+		if pos < out_cap then
+			_ptr_mut_add(out_buf, pos as u64).* = 0
+		end
+		return pos as i64
+	end
+
+	// ========================================================================
+	// Lightweight ASCII OFF / PLY Importers & OFF Exporter
+	// ========================================================================
+
+	function _is_ws(c: u8): bool
+		return c == 32 or c == 9 or c == 10 or c == 13
+	end
+
+	function _skip_ws_and_comments(buf: *const u8, len: u64, pos: *u64)
+		local p: u64 = pos.*
+		while p < len do
+			local c: u8 = _ptr_const_add(buf, p).*
+			if _is_ws(c) then
+				p += 1
+			elseif c == 35 then
+				while p < len and _ptr_const_add(buf, p).* ~= 10 do
+					p += 1
+				end
+			else
+				break
+			end
+		end
+		pos.* = p
+	end
+
+	function _parse_u64_tok(buf: *const u8, len: u64, pos: *u64, out_val: *u64): bool
+		_skip_ws_and_comments(buf, len, pos)
+		local p: u64 = pos.*
+		if p >= len then
+			return false
+		end
+		local c0: u8 = _ptr_const_add(buf, p).*
+		if c0 < 48 or c0 > 57 then
+			return false
+		end
+		local v: u64 = 0
+		while p < len do
+			local c: u8 = _ptr_const_add(buf, p).*
+			if c < 48 or c > 57 then
+				break
+			end
+			v = v * 10 + ((c - 48) as u64)
+			p += 1
+		end
+		pos.* = p
+		out_val.* = v
+		return true
+	end
+
+	function _parse_f64_tok(buf: *const u8, len: u64, pos: *u64, out_val: *f64): bool
+		_skip_ws_and_comments(buf, len, pos)
+		local p: u64 = pos.*
+		if p >= len then
+			return false
+		end
+		local neg: bool = false
+		local c: u8 = _ptr_const_add(buf, p).*
+		if c == 45 then
+			neg = true
+			p += 1
+		elseif c == 43 then
+			p += 1
+		end
+		local any_digit: bool = false
+		local acc: f64 = 0.0
+		while p < len do
+			c = _ptr_const_add(buf, p).*
+			if c >= 48 and c <= 57 then
+				acc = acc * 10.0 + ((c - 48) as f64)
+				any_digit = true
+				p += 1
+			else
+				break
+			end
+		end
+		if p < len and _ptr_const_add(buf, p).* == 46 then
+			p += 1
+			local scale: f64 = 0.1
+			while p < len do
+				c = _ptr_const_add(buf, p).*
+				if c >= 48 and c <= 57 then
+					acc += ((c - 48) as f64) * scale
+					scale *= 0.1
+					any_digit = true
+					p += 1
+				else
+					break
+				end
+			end
+		end
+		if not any_digit then
+			return false
+		end
+		if p < len and (_ptr_const_add(buf, p).* == 101 or _ptr_const_add(buf, p).* == 69) then
+			p += 1
+			local eneg: bool = false
+			if p < len and _ptr_const_add(buf, p).* == 45 then
+				eneg = true
+				p += 1
+			elseif p < len and _ptr_const_add(buf, p).* == 43 then
+				p += 1
+			end
+			local exp_v: u32 = 0
+			while p < len do
+				c = _ptr_const_add(buf, p).*
+				if c >= 48 and c <= 57 then
+					if exp_v < 308 then
+						exp_v = exp_v * 10 + ((c - 48) as u32)
+					end
+					p += 1
+				else
+					break
+				end
+			end
+			local ei: u32 = 0
+			while ei < exp_v do
+				if eneg then
+					acc *= 0.1
+				else
+					acc *= 10.0
+				end
+				ei += 1
+			end
+		end
+		if neg then
+			acc = -acc
+		end
+		pos.* = p
+		out_val.* = acc
+		return true
+	end
+
+	function _skip_line(buf: *const u8, len: u64, pos: *u64)
+		local p: u64 = pos.*
+		while p < len and _ptr_const_add(buf, p).* ~= 10 do
+			p += 1
+		end
+		if p < len then
+			p += 1
+		end
+		pos.* = p
+	end
+
+	function _import_off_ascii(buf: *const u8, len: usize, out_mesh: *abi0.EditMesh): i64
+		if buf == nil or len < 3 or out_mesh == nil then
+			return abi0.REGI_ERR_PARSE
+		end
+		local pos: u64 = 0
+		local ulen: u64 = len as u64
+		_skip_ws_and_comments(buf, ulen, &pos)
+		// Skip optional OFF / COFF / NOFF header token
+		local h0: u64 = pos
+		while pos < ulen and not _is_ws(_ptr_const_add(buf, pos).*) do
+			pos += 1
+		end
+		local hlen: usize = (pos - h0) as usize
+		if not (_slice_eq_ci_cstr(_ptr_const_add(buf, h0), hlen, "OFF") or _slice_eq_ci_cstr(_ptr_const_add(buf, h0), hlen, "COFF") or _slice_eq_ci_cstr(_ptr_const_add(buf, h0), hlen, "NOFF")) then
+			return abi0.REGI_ERR_PARSE
+		end
+		local v_cnt: u64 = 0
+		local f_cnt: u64 = 0
+		local e_cnt: u64 = 0
+		if not _parse_u64_tok(buf, ulen, &pos, &v_cnt) then
+			return abi0.REGI_ERR_PARSE
+		end
+		if not _parse_u64_tok(buf, ulen, &pos, &f_cnt) then
+			return abi0.REGI_ERR_PARSE
+		end
+		if not _parse_u64_tok(buf, ulen, &pos, &e_cnt) then
+			return abi0.REGI_ERR_PARSE
+		end
+		if v_cnt == 0 or v_cnt > 16777216 or f_cnt > 16777216 then
+			return abi0.REGI_ERR_PARSE
+		end
+		local t_cap: u64 = f_cnt * 2 + 16
+		if _call_em_init(out_mesh as *u8, v_cnt, t_cap) ~= abi0.REGI_OK then
+			return abi0.REGI_ERR_OOM
+		end
+		local vx_arr: *u64 = out_mesh.verts_x as *u64
+		local vy_arr: *u64 = out_mesh.verts_y as *u64
+		local vz_arr: *u64 = out_mesh.verts_z as *u64
+		local vi: u64 = 0
+		while vi < v_cnt do
+			local x: f64 = 0.0
+			local y: f64 = 0.0
+			local z: f64 = 0.0
+			if not _parse_f64_tok(buf, ulen, &pos, &x) or not _parse_f64_tok(buf, ulen, &pos, &y) or not _parse_f64_tok(buf, ulen, &pos, &z) then
+				_call_em_free(out_mesh as *u8)
+				return abi0.REGI_ERR_PARSE
+			end
+			_skip_line(buf, ulen, &pos)
+			vx_arr[vi] = _f64_to_bits(x)
+			vy_arr[vi] = _f64_to_bits(y)
+			vz_arr[vi] = _f64_to_bits(z)
+			vi += 1
+		end
+		out_mesh.vert_count = v_cnt as u32
+		local ti0_arr: *u32 = out_mesh.tris_i0 as *u32
+		local ti1_arr: *u32 = out_mesh.tris_i1 as *u32
+		local ti2_arr: *u32 = out_mesh.tris_i2 as *u32
+		local tc: u64 = 0
+		local fi: u64 = 0
+		while fi < f_cnt do
+			local k: u64 = 0
+			if not _parse_u64_tok(buf, ulen, &pos, &k) or k < 3 then
+				_call_em_free(out_mesh as *u8)
+				return abi0.REGI_ERR_PARSE
+			end
+			local i0: u64 = 0
+			local prev: u64 = 0
+			if not _parse_u64_tok(buf, ulen, &pos, &i0) or not _parse_u64_tok(buf, ulen, &pos, &prev) then
+				_call_em_free(out_mesh as *u8)
+				return abi0.REGI_ERR_PARSE
+			end
+			local j: u64 = 2
+			while j < k do
+				local cur: u64 = 0
+				if not _parse_u64_tok(buf, ulen, &pos, &cur) then
+					_call_em_free(out_mesh as *u8)
+					return abi0.REGI_ERR_PARSE
+				end
+				if tc < (out_mesh.tri_capacity as u64) and i0 < v_cnt and prev < v_cnt and cur < v_cnt then
+					ti0_arr[tc] = i0 as u32
+					ti1_arr[tc] = prev as u32
+					ti2_arr[tc] = cur as u32
+					tc += 1
+				end
+				prev = cur
+				j += 1
+			end
+			_skip_line(buf, ulen, &pos)
+			fi += 1
+		end
+		out_mesh.tri_count = tc as u32
+		return abi0.REGI_OK
+	end
+
+	function _import_ply_ascii(buf: *const u8, len: usize, out_mesh: *abi0.EditMesh): i64
+		if buf == nil or len < 16 or out_mesh == nil then
+			return abi0.REGI_ERR_PARSE
+		end
+		local ulen: u64 = len as u64
+		local pos: u64 = 0
+		local is_ascii: bool = false
+		local v_cnt: u64 = 0
+		local f_cnt: u64 = 0
+		local got_end: bool = false
+		while pos < ulen do
+			local lstart: u64 = pos
+			while pos < ulen and _ptr_const_add(buf, pos).* ~= 10 do
+				pos += 1
+			end
+			local lend: u64 = pos
+			if lend > lstart and _ptr_const_add(buf, lend - 1).* == 13 then
+				lend -= 1
+			end
+			if pos < ulen then
+				pos += 1
+			end
+			local llen: usize = (lend - lstart) as usize
+			local lp: *const u8 = _ptr_const_add(buf, lstart)
+			if _slice_eq_ci_cstr(lp, llen, "end_header") then
+				got_end = true
+				break
+			elseif llen >= 12 and _slice_eq_ci_cstr(lp, 12, "format ascii") then
+				is_ascii = true
+			elseif llen >= 15 and _slice_eq_ci_cstr(lp, 15, "element vertex ") then
+				local tp: u64 = lstart + 15
+				local _ok = _parse_u64_tok(buf, lend, &tp, &v_cnt)
+			elseif llen >= 13 and _slice_eq_ci_cstr(lp, 13, "element face ") then
+				local tp: u64 = lstart + 13
+				local _ok = _parse_u64_tok(buf, lend, &tp, &f_cnt)
+			end
+		end
+		if not got_end or not is_ascii or v_cnt == 0 or v_cnt > 16777216 or f_cnt > 16777216 then
+			return abi0.REGI_ERR_PARSE
+		end
+		local t_cap: u64 = f_cnt * 2 + 16
+		if _call_em_init(out_mesh as *u8, v_cnt, t_cap) ~= abi0.REGI_OK then
+			return abi0.REGI_ERR_OOM
+		end
+		local vx_arr: *u64 = out_mesh.verts_x as *u64
+		local vy_arr: *u64 = out_mesh.verts_y as *u64
+		local vz_arr: *u64 = out_mesh.verts_z as *u64
+		local vi: u64 = 0
+		while vi < v_cnt do
+			local x: f64 = 0.0
+			local y: f64 = 0.0
+			local z: f64 = 0.0
+			if not _parse_f64_tok(buf, ulen, &pos, &x) or not _parse_f64_tok(buf, ulen, &pos, &y) or not _parse_f64_tok(buf, ulen, &pos, &z) then
+				_call_em_free(out_mesh as *u8)
+				return abi0.REGI_ERR_PARSE
+			end
+			_skip_line(buf, ulen, &pos)
+			vx_arr[vi] = _f64_to_bits(x)
+			vy_arr[vi] = _f64_to_bits(y)
+			vz_arr[vi] = _f64_to_bits(z)
+			vi += 1
+		end
+		out_mesh.vert_count = v_cnt as u32
+		local ti0_arr: *u32 = out_mesh.tris_i0 as *u32
+		local ti1_arr: *u32 = out_mesh.tris_i1 as *u32
+		local ti2_arr: *u32 = out_mesh.tris_i2 as *u32
+		local tc: u64 = 0
+		local fi: u64 = 0
+		while fi < f_cnt do
+			local k: u64 = 0
+			if not _parse_u64_tok(buf, ulen, &pos, &k) or k < 3 then
+				_call_em_free(out_mesh as *u8)
+				return abi0.REGI_ERR_PARSE
+			end
+			local i0: u64 = 0
+			local prev: u64 = 0
+			if not _parse_u64_tok(buf, ulen, &pos, &i0) or not _parse_u64_tok(buf, ulen, &pos, &prev) then
+				_call_em_free(out_mesh as *u8)
+				return abi0.REGI_ERR_PARSE
+			end
+			local j: u64 = 2
+			while j < k do
+				local cur: u64 = 0
+				if not _parse_u64_tok(buf, ulen, &pos, &cur) then
+					_call_em_free(out_mesh as *u8)
+					return abi0.REGI_ERR_PARSE
+				end
+				if tc < (out_mesh.tri_capacity as u64) and i0 < v_cnt and prev < v_cnt and cur < v_cnt then
+					ti0_arr[tc] = i0 as u32
+					ti1_arr[tc] = prev as u32
+					ti2_arr[tc] = cur as u32
+					tc += 1
+				end
+				prev = cur
+				j += 1
+			end
+			_skip_line(buf, ulen, &pos)
+			fi += 1
+		end
+		out_mesh.tri_count = tc as u32
+		return abi0.REGI_OK
+	end
+
+	function _export_off_ascii(mp: *const abi0.EditMesh, obb: *bb.ByteBuf): i64
+		if mp == nil or obb == nil then
+			return abi0.REGI_ERR_INVAL
+		end
+		local _o0 = bb.push_cstr(obb, "OFF\n")
+		local _o1 = bb.push_u64_dec(obb, mp.vert_count as u64)
+		local _o2 = bb.push_u8(obb, 32)
+		local _o3 = bb.push_u64_dec(obb, mp.tri_count as u64)
+		local _o4 = bb.push_cstr(obb, " 0\n")
+		local vx_arr: *const u64 = mp.verts_x as *const u64
+		local vy_arr: *const u64 = mp.verts_y as *const u64
+		local vz_arr: *const u64 = mp.verts_z as *const u64
+		local vi: u32 = 0
+		while vi < mp.vert_count do
+			_bb_push_f64(obb, _bits_to_f64(vx_arr[vi]))
+			local _s0 = bb.push_u8(obb, 32)
+			_bb_push_f64(obb, _bits_to_f64(vy_arr[vi]))
+			local _s1 = bb.push_u8(obb, 32)
+			_bb_push_f64(obb, _bits_to_f64(vz_arr[vi]))
+			local _nl = bb.push_u8(obb, 10)
+			if (bb.error(obb) & (bb.ERR_OVERFLOW as u32)) ~= 0 then
+				return abi0.REGI_ERR_CAP
+			end
+			vi += 1
+		end
+		local ti0_arr: *const u32 = mp.tris_i0 as *const u32
+		local ti1_arr: *const u32 = mp.tris_i1 as *const u32
+		local ti2_arr: *const u32 = mp.tris_i2 as *const u32
+		local ti: u32 = 0
+		while ti < mp.tri_count do
+			local _p0 = bb.push_cstr(obb, "3 ")
+			local _p1 = bb.push_u64_dec(obb, ti0_arr[ti] as u64)
+			local _p2 = bb.push_u8(obb, 32)
+			local _p3 = bb.push_u64_dec(obb, ti1_arr[ti] as u64)
+			local _p4 = bb.push_u8(obb, 32)
+			local _p5 = bb.push_u64_dec(obb, ti2_arr[ti] as u64)
+			local _nl = bb.push_u8(obb, 10)
+			if (bb.error(obb) & (bb.ERR_OVERFLOW as u32)) ~= 0 then
+				return abi0.REGI_ERR_CAP
+			end
+			ti += 1
+		end
+		if (bb.error(obb) & (bb.ERR_OVERFLOW as u32)) ~= 0 then
+			return abi0.REGI_ERR_CAP
+		end
+		return abi0.REGI_OK
+	end
+
+	function _import_any_mesh(fmt: u32, buf: *const u8, len: usize, out_mesh: *abi0.EditMesh): i64
+		local _z = smem.zero(out_mesh as *u8, sizeof(abi0.EditMesh))
+		if fmt == FMT_MODEL_BIN or fmt == FMT_MODEL_TXT then
+			return cmodel.import_model(buf, len, out_mesh as *u8)
+		elseif fmt == FMT_PACK then
+			local max_b: usize = len * 16 + 16777216
+			return cpack.import_pack_model(buf, len, out_mesh as *u8, max_b)
+		elseif fmt == FMT_GLB then
+			return _call_import_glb(buf, len, out_mesh as *u8)
+		elseif fmt == FMT_OBJ then
+			return _call_import_obj(buf, len, out_mesh as *u8)
+		elseif fmt == FMT_STL then
+			return _call_import_stl(buf, len, out_mesh as *u8)
+		elseif fmt == FMT_OFF then
+			return _import_off_ascii(buf, len, out_mesh)
+		elseif fmt == FMT_PLY then
+			return _import_ply_ascii(buf, len, out_mesh)
+		end
+		return abi0.REGI_ERR_UNSUP
+	end
+
+	// ========================================================================
+	// 2. CLI `inspect` Helpers & Entrypoint
+	// ========================================================================
+
+	function _tex_fmt_name(pf: u16): *const u8
+		if pf == texture.FMT_BC1 then
+			return "bc1"
+		elseif pf == texture.FMT_BC2 then
+			return "bc2"
+		elseif pf == texture.FMT_BC3 then
+			return "bc3"
+		elseif pf == texture.FMT_BC4 then
+			return "bc4"
+		elseif pf == texture.FMT_BC5 then
+			return "bc5"
+		elseif pf == texture.FMT_BC6H_UF16 then
+			return "bc6h_uf16"
+		elseif pf == texture.FMT_BC7 then
+			return "bc7"
+		elseif pf == texture.FMT_ASTC_4X4 then
+			return "astc_4x4"
+		elseif pf == texture.FMT_RGBA8 then
+			return "rgba8"
+		elseif pf == texture.FMT_RGBA16F then
+			return "rgba16f"
+		elseif pf == texture.FMT_RGBA8_SNORM then
+			return "rgba8_snorm"
+		end
+		return "unknown"
+	end
+
+	function _tex_cs_name(cs: u8): *const u8
+		if cs == texture.CS_SRGB then
+			return "srgb"
+		elseif cs == texture.CS_LINEAR then
+			return "linear"
+		end
+		return "unknown"
+	end
+
+	function _tex_comp_name(comp: u8): *const u8
+		if comp == texture.COMP_NONE then
+			return "none"
+		elseif comp == texture.COMP_LZ4 then
+			return "lz4"
+		elseif comp == texture.COMP_ZSTD then
+			return "zstd"
+		elseif comp == texture.COMP_CORPHISH then
+			return "corphish"
+		end
+		return "unknown"
+	end
+
+	function _mesh_fmt_name(fmt: u32): *const u8
+		if fmt == FMT_MODEL_BIN then
+			return "model"
+		elseif fmt == FMT_MODEL_TXT then
+			return "model.txt"
+		elseif fmt == FMT_OBJ then
+			return "obj"
+		elseif fmt == FMT_STL then
+			return "stl"
+		elseif fmt == FMT_PLY then
+			return "ply"
+		elseif fmt == FMT_GLB then
+			return "glb"
+		elseif fmt == FMT_OFF then
+			return "off"
+		elseif fmt == FMT_3MF then
+			return "3mf"
+		end
+		return "mesh"
+	end
+
+	function _img_fmt_name(fmt: u32): *const u8
+		if fmt == FMT_PNG then
+			return "png"
+		elseif fmt == FMT_JPEG then
+			return "jpeg"
+		elseif fmt == FMT_WEBP then
+			return "webp"
+		elseif fmt == FMT_BMP then
+			return "bmp"
+		elseif fmt == FMT_TGA then
+			return "tga"
+		elseif fmt == FMT_QOI then
+			return "qoi"
+		elseif fmt == FMT_DDS then
+			return "dds"
+		end
+		return "image"
+	end
+
+	function _inspect_texture(buf: *const u8, len: usize, as_json: bool, obb: *bb.ByteBuf): i64
+		local hdr: texture.Header
+		if texture.open_header(buf, len, &hdr) ~= texture.OK then
+			return abi0.REGI_ERR_PARSE
+		end
+		local comp: u8 = texture.COMP_NONE
+		if hdr.mip_count > 0 then
+			local m0: texture.MipDesc
+			if texture.get_mip_desc(buf, len, &hdr, 0, &m0) == texture.OK then
+				comp = m0.compression
+			end
+		end
+		local pfn: *const u8 = _tex_fmt_name(hdr.pixel_format)
+		local csn: *const u8 = _tex_cs_name(hdr.color_space)
+		local cmpn: *const u8 = _tex_comp_name(comp)
+		if as_json then
+			local _a = bb.push_cstr(obb, "{\"format\":\"texture\",\"width\":")
+			local _b = bb.push_u64_dec(obb, hdr.width as u64)
+			local _c = bb.push_cstr(obb, ",\"height\":")
+			local _d = bb.push_u64_dec(obb, hdr.height as u64)
+			local _e = bb.push_cstr(obb, ",\"mip_count\":")
+			local _f = bb.push_u64_dec(obb, hdr.mip_count as u64)
+			local _g = bb.push_cstr(obb, ",\"pixel_format\":")
+			_bb_push_json_cstr(obb, pfn)
+			local _h = bb.push_cstr(obb, ",\"color_space\":")
+			_bb_push_json_cstr(obb, csn)
+			local _i = bb.push_cstr(obb, ",\"compression\":")
+			_bb_push_json_cstr(obb, cmpn)
+			local _j = bb.push_cstr(obb, ",\"file_size\":")
+			local _k = bb.push_u64_dec(obb, len as u64)
+			local _l = bb.push_cstr(obb, "}\n")
+		else
+			local _a = bb.push_cstr(obb, "format=texture\nwidth=")
+			local _b = bb.push_u64_dec(obb, hdr.width as u64)
+			local _c = bb.push_cstr(obb, "\nheight=")
+			local _d = bb.push_u64_dec(obb, hdr.height as u64)
+			local _e = bb.push_cstr(obb, "\nmip_count=")
+			local _f = bb.push_u64_dec(obb, hdr.mip_count as u64)
+			local _g = bb.push_cstr(obb, "\npixel_format=")
+			local _h = bb.push_cstr(obb, pfn)
+			local _i = bb.push_cstr(obb, "\ncolor_space=")
+			local _j = bb.push_cstr(obb, csn)
+			local _k = bb.push_cstr(obb, "\ncompression=")
+			local _l = bb.push_cstr(obb, cmpn)
+			local _m = bb.push_cstr(obb, "\nfile_size=")
+			local _n = bb.push_u64_dec(obb, len as u64)
+			local _o = bb.push_u8(obb, 10)
+		end
+		return abi0.REGI_OK
+	end
+
+	function _inspect_pack(buf: *const u8, len: usize, as_json: bool, obb: *bb.ByteBuf): i64
+		local scratch: *u8 = vm.alloc_rw(pack.BLAKE3_CTX_BYTES)
+		if scratch == nil then
+			return abi0.REGI_ERR_OOM
+		end
+		local arch: pack.Reader
+		local st: i32 = pack.validate(buf, len, &arch, scratch, pack.BLAKE3_CTX_BYTES)
+		local _fs = vm.free(scratch, pack.BLAKE3_CTX_BYTES)
+		if st ~= pack.OK then
+			return abi0.REGI_ERR_PARSE
+		end
+		local page_sz: u64 = (1 as u64) << (arch.hdr.page_shift as u64)
+		local ecount: u32 = arch.hdr.dir_count
+		local lim: u32 = ecount
+		if lim > 64 then
+			lim = 64
+		end
+		if as_json then
+			local _a = bb.push_cstr(obb, "{\"format\":\"pack\",\"entry_count\":")
+			local _b = bb.push_u64_dec(obb, ecount as u64)
+			local _c = bb.push_cstr(obb, ",\"page_size\":")
+			local _d = bb.push_u64_dec(obb, page_sz)
+			local _e = bb.push_cstr(obb, ",\"file_size\":")
+			local _f = bb.push_u64_dec(obb, len as u64)
+			local _g = bb.push_cstr(obb, ",\"entries\":[")
+			local ei: u32 = 0
+			while ei < lim do
+				local ent: pack.Entry
+				if pack.get_dir(&arch, ei, &ent) == pack.OK then
+					if ei > 0 then
+						local _cm = bb.push_u8(obb, 44)
+					end
+					local sz: u64 = 0
+					if ent.blob_index ~= pack.TOMBSTONE_BLOB_INDEX then
+						local bl: pack.BlobEntry
+						if pack.get_blob(&arch, ent.blob_index, &bl) == pack.OK then
+							sz = bl.logical_bytes
+						end
+					end
+					local _p0 = bb.push_cstr(obb, "{\"path\":")
+					local poff: u64 = arch.meta.strings_off + (ent.path_str_off as u64)
+					local plen: u64 = ent.path_str_len as u64
+					if poff + plen <= (len as u64) then
+						_bb_push_json_str(obb, _ptr_const_add(buf, poff), plen)
+					else
+						local _em = bb.push_cstr(obb, "\"\"")
+					end
+					local _p1 = bb.push_cstr(obb, ",\"size\":")
+					local _p2 = bb.push_u64_dec(obb, sz)
+					local _p3 = bb.push_u8(obb, 125)
+				end
+				ei += 1
+			end
+			local _z = bb.push_cstr(obb, "]}\n")
+		else
+			local _a = bb.push_cstr(obb, "format=pack\nentry_count=")
+			local _b = bb.push_u64_dec(obb, ecount as u64)
+			local _c = bb.push_cstr(obb, "\npage_size=")
+			local _d = bb.push_u64_dec(obb, page_sz)
+			local _e = bb.push_cstr(obb, "\nfile_size=")
+			local _f = bb.push_u64_dec(obb, len as u64)
+			local _g = bb.push_u8(obb, 10)
+			local ei: u32 = 0
+			while ei < lim do
+				local ent: pack.Entry
+				if pack.get_dir(&arch, ei, &ent) == pack.OK then
+					local sz: u64 = 0
+					if ent.blob_index ~= pack.TOMBSTONE_BLOB_INDEX then
+						local bl: pack.BlobEntry
+						if pack.get_blob(&arch, ent.blob_index, &bl) == pack.OK then
+							sz = bl.logical_bytes
+						end
+					end
+					local _p0 = bb.push_cstr(obb, "entry[")
+					local _p1 = bb.push_u64_dec(obb, ei as u64)
+					local _p2 = bb.push_cstr(obb, "]=")
+					local poff: u64 = arch.meta.strings_off + (ent.path_str_off as u64)
+					local plen: u64 = ent.path_str_len as u64
+					if poff + plen <= (len as u64) then
+						local _pb = bb.push_bytes(obb, _ptr_const_add(buf, poff), plen as usize)
+					end
+					local _p3 = bb.push_cstr(obb, " (")
+					local _p4 = bb.push_u64_dec(obb, sz)
+					local _p5 = bb.push_cstr(obb, " B)\n")
+				end
+				ei += 1
+			end
+		end
+		return abi0.REGI_OK
+	end
+
+	function _inspect_crph(buf: *const u8, len: usize, as_json: bool, obb: *bb.ByteBuf): i64
+		local fhdr: corphish.FrameHeader
+		local _z = smem.zero((&fhdr) as *u8, sizeof(corphish.FrameHeader))
+		if not corphish.frame_info(buf, len, &fhdr) then
+			return abi0.REGI_ERR_PARSE
+		end
+		if as_json then
+			local _a = bb.push_cstr(obb, "{\"format\":\"crph\",\"compressed_size\":")
+			local _b = bb.push_u64_dec(obb, len as u64)
+			local _c = bb.push_cstr(obb, ",\"uncompressed_size\":")
+			local _d = bb.push_u64_dec(obb, fhdr.uncompressed_size)
+			local _e = bb.push_cstr(obb, ",\"version\":")
+			local _f = bb.push_u64_dec(obb, fhdr.version as u64)
+			local _g = bb.push_cstr(obb, ",\"quantum_log\":")
+			local _h = bb.push_u64_dec(obb, fhdr.quantum_log as u64)
+			local _i = bb.push_cstr(obb, ",\"file_size\":")
+			local _j = bb.push_u64_dec(obb, len as u64)
+			local _k = bb.push_cstr(obb, "}\n")
+		else
+			local _a = bb.push_cstr(obb, "format=crph\ncompressed_size=")
+			local _b = bb.push_u64_dec(obb, len as u64)
+			local _c = bb.push_cstr(obb, "\nuncompressed_size=")
+			local _d = bb.push_u64_dec(obb, fhdr.uncompressed_size)
+			local _e = bb.push_cstr(obb, "\nversion=")
+			local _f = bb.push_u64_dec(obb, fhdr.version as u64)
+			local _g = bb.push_cstr(obb, "\nquantum_log=")
+			local _h = bb.push_u64_dec(obb, fhdr.quantum_log as u64)
+			local _i = bb.push_cstr(obb, "\nfile_size=")
+			local _j = bb.push_u64_dec(obb, len as u64)
+			local _k = bb.push_u8(obb, 10)
+		end
+		return abi0.REGI_OK
+	end
+
+	function _inspect_image(fmt: u32, buf: *const u8, len: usize, as_json: bool, obb: *bb.ByteBuf): i64
+		local w: u32 = 0
+		local h: u32 = 0
+		if fmt == FMT_DDS then
+			local dinfo: cdds.DdsInfo
+			if cdds.dds_parse_header(buf, len, &dinfo) ~= abi0.REGI_OK then
+				return abi0.REGI_ERR_PARSE
+			end
+			w = dinfo.width
+			h = dinfo.height
+		else
+			local info: it.ImageInfo
+			local _z = smem.zero((&info) as *u8, sizeof(it.ImageInfo))
+			local hrc: i32 = it.ERR_UNSUPPORTED
+			if fmt == FMT_PNG then
+				hrc = png.decode_header(buf, len, &info)
+			elseif fmt == FMT_JPEG then
+				hrc = jpeg.decode_header(buf, len, &info)
+			elseif fmt == FMT_WEBP then
+				hrc = webp.decode_header(buf, len, &info)
+			elseif fmt == FMT_QOI then
+				hrc = qoi.decode_header(buf, len, &info)
+			elseif fmt == FMT_BMP then
+				hrc = bmp.decode_header(buf, len, &info)
+			elseif fmt == FMT_TGA then
+				hrc = tga.decode_header(buf, len, &info)
+			end
+			if hrc ~= it.OK then
+				return abi0.REGI_ERR_PARSE
+			end
+			w = info.width
+			h = info.height
+		end
+		local fnm: *const u8 = _img_fmt_name(fmt)
+		if as_json then
+			local _a = bb.push_cstr(obb, "{\"format\":")
+			_bb_push_json_cstr(obb, fnm)
+			local _b = bb.push_cstr(obb, ",\"width\":")
+			local _c = bb.push_u64_dec(obb, w as u64)
+			local _d = bb.push_cstr(obb, ",\"height\":")
+			local _e = bb.push_u64_dec(obb, h as u64)
+			local _f = bb.push_cstr(obb, ",\"file_size\":")
+			local _g = bb.push_u64_dec(obb, len as u64)
+			local _h = bb.push_cstr(obb, "}\n")
+		else
+			local _a = bb.push_cstr(obb, "format=")
+			local _b = bb.push_cstr(obb, fnm)
+			local _c = bb.push_cstr(obb, "\nwidth=")
+			local _d = bb.push_u64_dec(obb, w as u64)
+			local _e = bb.push_cstr(obb, "\nheight=")
+			local _f = bb.push_u64_dec(obb, h as u64)
+			local _g = bb.push_cstr(obb, "\nfile_size=")
+			local _h = bb.push_u64_dec(obb, len as u64)
+			local _i = bb.push_u8(obb, 10)
+		end
+		return abi0.REGI_OK
+	end
+
+	function _inspect_mesh(fmt: u32, buf: *const u8, len: usize, as_json: bool, obb: *bb.ByteBuf): i64
+		local mesh: abi0.EditMesh
+		local irc: i64 = _import_any_mesh(fmt, buf, len, &mesh)
+		if irc ~= abi0.REGI_OK then
+			return irc
+		end
+		local inv: abi0.MeshInvariants
+		local _zi = smem.zero((&inv) as *u8, sizeof(abi0.MeshInvariants))
+		local crc: i64 = em.compute_invariants((&mesh) as *const u8, (&inv) as *u8)
+		_free_mesh_full(&mesh)
+		if crc ~= abi0.REGI_OK then
+			return crc
+		end
+		local minx: f64 = _bits_to_f64(inv.bbox_min_x)
+		local miny: f64 = _bits_to_f64(inv.bbox_min_y)
+		local minz: f64 = _bits_to_f64(inv.bbox_min_z)
+		local maxx: f64 = _bits_to_f64(inv.bbox_max_x)
+		local maxy: f64 = _bits_to_f64(inv.bbox_max_y)
+		local maxz: f64 = _bits_to_f64(inv.bbox_max_z)
+		local sx: f64 = maxx - minx
+		local sy: f64 = maxy - miny
+		local sz: f64 = maxz - minz
+		local fnm: *const u8 = _mesh_fmt_name(fmt)
+		if as_json then
+			local _a = bb.push_cstr(obb, "{\"format\":")
+			_bb_push_json_cstr(obb, fnm)
+			local _b = bb.push_cstr(obb, ",\"vertices\":")
+			local _c = bb.push_u64_dec(obb, inv.v_count as u64)
+			local _d = bb.push_cstr(obb, ",\"faces\":")
+			local _e = bb.push_u64_dec(obb, inv.f_count as u64)
+			local _f = bb.push_cstr(obb, ",\"aabb_min\":[")
+			_bb_push_f64(obb, minx); local _c0 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, miny); local _c1 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, minz)
+			local _g = bb.push_cstr(obb, "],\"aabb_max\":[")
+			_bb_push_f64(obb, maxx); local _c2 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, maxy); local _c3 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, maxz)
+			local _h = bb.push_cstr(obb, "],\"aabb_size\":[")
+			_bb_push_f64(obb, sx); local _c4 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, sy); local _c5 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, sz)
+			local _i = bb.push_cstr(obb, "],\"watertight\":")
+			if inv.watertight ~= 0 then
+				local _w = bb.push_cstr(obb, "true")
+			else
+				local _w = bb.push_cstr(obb, "false")
+			end
+			local _j = bb.push_cstr(obb, ",\"boundary_edges\":")
+			local _k = bb.push_u64_dec(obb, inv.b_edges as u64)
+			local _l = bb.push_cstr(obb, ",\"non_manifold_edges\":")
+			local _m = bb.push_u64_dec(obb, inv.nm_edges as u64)
+			local _n = bb.push_cstr(obb, ",\"file_size\":")
+			local _o = bb.push_u64_dec(obb, len as u64)
+			local _p = bb.push_cstr(obb, "}\n")
+		else
+			local _a = bb.push_cstr(obb, "format=")
+			local _b = bb.push_cstr(obb, fnm)
+			local _c = bb.push_cstr(obb, "\nvertices=")
+			local _d = bb.push_u64_dec(obb, inv.v_count as u64)
+			local _e = bb.push_cstr(obb, "\nfaces=")
+			local _f = bb.push_u64_dec(obb, inv.f_count as u64)
+			local _g = bb.push_cstr(obb, "\naabb_min=[")
+			_bb_push_f64(obb, minx); local _c0 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, miny); local _c1 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, minz)
+			local _h = bb.push_cstr(obb, "]\naabb_max=[")
+			_bb_push_f64(obb, maxx); local _c2 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, maxy); local _c3 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, maxz)
+			local _i = bb.push_cstr(obb, "]\naabb_size=[")
+			_bb_push_f64(obb, sx); local _c4 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, sy); local _c5 = bb.push_u8(obb, 44)
+			_bb_push_f64(obb, sz)
+			local _j = bb.push_cstr(obb, "]\nwatertight=")
+			if inv.watertight ~= 0 then
+				local _w = bb.push_cstr(obb, "true")
+			else
+				local _w = bb.push_cstr(obb, "false")
+			end
+			local _k = bb.push_cstr(obb, "\nboundary_edges=")
+			local _l = bb.push_u64_dec(obb, inv.b_edges as u64)
+			local _m = bb.push_cstr(obb, "\nnon_manifold_edges=")
+			local _n = bb.push_u64_dec(obb, inv.nm_edges as u64)
+			local _o = bb.push_cstr(obb, "\nfile_size=")
+			local _p = bb.push_u64_dec(obb, len as u64)
+			local _q = bb.push_u8(obb, 10)
+		end
+		return abi0.REGI_OK
+	end
+
+	export function cli_run_inspect(argc: u64, argv: *const u64): i64
+		if argc < 3 or argv == nil then
+			_write_cstr_fd(2, "usage: regigigas inspect <path> [--json]\n")
+			return 1
+		end
+		local path: *const u8 = nil
+		local as_json: bool = false
+		local i: u64 = 2
+		while i < argc do
+			local arg: *const u8 = _argv_at(argv, i)
+			if _cstr_eq(arg, "--json") then
+				as_json = true
+			elseif path == nil and arg ~= nil and arg.* ~= 45 then
+				path = arg
+			else
+				_write_cstr_fd(2, "usage: regigigas inspect <path> [--json]\n")
+				return 1
+			end
+			i += 1
+		end
+		if path == nil then
+			_write_cstr_fd(2, "usage: regigigas inspect <path> [--json]\n")
+			return 1
+		end
+
+		local buf: *u8 = nil
+		local len: usize = 0
+		local alloc_sz: usize = 0
+		local rrc: i64 = _read_file_dynamic(path, &buf, &len, &alloc_sz)
+		if rrc ~= abi0.REGI_OK then
+			_write_cstr_fd(2, "error: failed to read file\n")
+			return 1
+		end
+
+		local obb: bb.ByteBuf
+		if not bb.init_vm(&obb, 65536) then
+			local _f = vm.free(buf, alloc_sz)
+			return 1
+		end
+
+		local fmt: u32 = _detect_format(buf as *const u8, len, path)
+		local rc: i64 = abi0.REGI_ERR_UNSUP
+		if fmt == FMT_TEXTURE then
+			rc = _inspect_texture(buf as *const u8, len, as_json, &obb)
+		elseif fmt == FMT_PACK then
+			rc = _inspect_pack(buf as *const u8, len, as_json, &obb)
+		elseif fmt == FMT_CRPH then
+			rc = _inspect_crph(buf as *const u8, len, as_json, &obb)
+		elseif _is_image_fmt(fmt) then
+			rc = _inspect_image(fmt, buf as *const u8, len, as_json, &obb)
+		elseif _is_mesh_fmt(fmt) then
+			rc = _inspect_mesh(fmt, buf as *const u8, len, as_json, &obb)
+		end
+
+		local _f = vm.free(buf, alloc_sz)
+		if rc ~= abi0.REGI_OK then
+			local _d = bb.destroy_vm(&obb)
+			_write_cstr_fd(2, "error: unsupported or corrupt asset\n")
+			return 1
+		end
+		_write_all_fd(1, bb.data(&obb), bb.len(&obb) as u64)
+		local _d = bb.destroy_vm(&obb)
+		return 0
+	end
+
+	// ========================================================================
+	// 3. CLI `convert` Helpers & Entrypoint
+	// ========================================================================
+
+	function _convert_texture_to_png(in_path: *const u8, out_path: *const u8, out_bytes: *u64): i64
+		local in_buf: *u8 = nil
+		local in_len: usize = 0
+		local in_alloc: usize = 0
+		local rrc: i64 = _read_file_dynamic(in_path, &in_buf, &in_len, &in_alloc)
+		if rrc ~= abi0.REGI_OK then
+			return rrc
+		end
+		local hdr: texture.Header
+		if texture.open_header(in_buf as *const u8, in_len, &hdr) ~= texture.OK then
+			local _f0 = vm.free(in_buf, in_alloc)
+			return abi0.REGI_ERR_PARSE
+		end
+		if hdr.width == 0 or hdr.height == 0 or hdr.width > 16384 or hdr.height > 16384 then
+			local _f0 = vm.free(in_buf, in_alloc)
+			return abi0.REGI_ERR_CAP
+		end
+		local rgba_sz: usize = ((hdr.width as u64) * (hdr.height as u64) * 4) as usize
+		local rgba: *u8 = vm.alloc_rw(rgba_sz)
+		if rgba == nil then
+			local _f0 = vm.free(in_buf, in_alloc)
+			return abi0.REGI_ERR_OOM
+		end
+		local out_w: u32 = 0
+		local out_h: u32 = 0
+		local irc: i64 = ctex.import_texture_rgba8(in_buf as *const u8, in_len, rgba, rgba_sz, &out_w, &out_h)
+		local _f0 = vm.free(in_buf, in_alloc)
+		if irc ~= abi0.REGI_OK then
+			local _f1 = vm.free(rgba, rgba_sz)
+			return irc
+		end
+		local scratch_sz: usize = png.encode_scratch_size(out_w, out_h, it.FMT_RGBA8)
+		if scratch_sz < 64 then
+			scratch_sz = 64
+		end
+		local bound: usize = png.encode_bound(out_w, out_h, 0)
+		if bound < 64 then
+			bound = 64
+		end
+		local scratch: *u8 = vm.alloc_rw(scratch_sz)
+		local dst: *u8 = vm.alloc_rw(bound)
+		if scratch == nil or dst == nil then
+			if scratch ~= nil then
+				local _fs = vm.free(scratch, scratch_sz)
+			end
+			if dst ~= nil then
+				local _fd = vm.free(dst, bound)
+			end
+			local _f1 = vm.free(rgba, rgba_sz)
+			return abi0.REGI_ERR_OOM
+		end
+		local png_len: usize = 0
+		local edesc: it.EncodeDesc
+		local _ze = smem.zero((&edesc) as *u8, sizeof(it.EncodeDesc))
+		edesc.src = rgba as *const u8
+		edesc.dst = dst
+		edesc.dst_capacity = bound
+		edesc.scratch_ptr = scratch
+		edesc.scratch_len = scratch_sz
+		edesc.out_bytes = &png_len
+		edesc.width = out_w
+		edesc.height = out_h
+		edesc.stride_bytes = out_w * 4
+		edesc.src_format = it.FMT_RGBA8
+		edesc.flags = 0
+		local erc: i32 = png.encode(&edesc)
+		local _fs = vm.free(scratch, scratch_sz)
+		local _f1 = vm.free(rgba, rgba_sz)
+		if erc ~= it.OK then
+			local _fd = vm.free(dst, bound)
+			return abi0.REGI_ERR_PARSE
+		end
+		local wrc: i64 = lfs.write_file_all(out_path, dst as *const u8, png_len)
+		local _fd = vm.free(dst, bound)
+		if wrc ~= 0 then
+			return abi0.REGI_ERR_IO
+		end
+		out_bytes.* = png_len as u64
+		return abi0.REGI_OK
+	end
+
+	function _export_mesh_once(out_fmt: u32, meshes_arr: *const u8, mesh_ptr: *const abi0.EditMesh, obb: *bb.ByteBuf): i64
+		if out_fmt == FMT_MODEL_BIN then
+			return cmodel.export_model(meshes_arr, 1, obb as *u8)
+		elseif out_fmt == FMT_MODEL_TXT then
+			return cmodel.export_model_text(meshes_arr, 1, obb as *u8)
+		elseif out_fmt == FMT_OBJ then
+			return _call_export_obj(meshes_arr, 1, obb as *u8)
+		elseif out_fmt == FMT_STL then
+			return _call_export_stl(meshes_arr, 1, obb as *u8)
+		elseif out_fmt == FMT_GLB then
+			return _call_export_glb(meshes_arr, 1, obb as *u8)
+		elseif out_fmt == FMT_PLY then
+			return _call_export_ply(meshes_arr, 1, obb as *u8)
+		elseif out_fmt == FMT_3MF then
+			return _call_export_3mf(meshes_arr, 1, obb as *u8)
+		elseif out_fmt == FMT_OFF then
+			return _export_off_ascii(mesh_ptr, obb)
+		elseif out_fmt == FMT_PACK then
+			local mbb: bb.ByteBuf
+			if not bb.init_vm(&mbb, 65536) then
+				return abi0.REGI_ERR_OOM
+			end
+			local mrc: i64 = cmodel.export_model(meshes_arr, 1, (&mbb) as *u8)
+			while mrc == abi0.REGI_ERR_CAP or (bb.error(&mbb) & (bb.ERR_OVERFLOW as u32)) ~= 0 do
+				if not _grow_vm_bb(&mbb) then
+					local _dm = bb.destroy_vm(&mbb)
+					return abi0.REGI_ERR_OOM
+				end
+				mrc = cmodel.export_model(meshes_arr, 1, (&mbb) as *u8)
+			end
+			if mrc ~= abi0.REGI_OK then
+				local _dm = bb.destroy_vm(&mbb)
+				return mrc
+			end
+			local prc: i64 = cpack.export_pack_bundle(bb.data(&mbb), bb.len(&mbb), meshes_arr, 1, obb as *u8)
+			local _dm = bb.destroy_vm(&mbb)
+			return prc
+		end
+		return abi0.REGI_ERR_UNSUP
+	end
+
+	function _convert_mesh_to_mesh(
+		in_path: *const u8,
+		out_path: *const u8,
+		out_fmt: u32,
+		out_ext: *const u8,
+		out_ext_len: usize,
+		loss_buf: *u8,
+		loss_cap: usize,
+		out_loss_len: *i64,
+		summary_buf: *u8,
+		summary_cap: usize,
+		out_summary_len: *i64,
+		out_bytes: *u64
+	): i64
+		local in_buf: *u8 = nil
+		local in_len: usize = 0
+		local in_alloc: usize = 0
+		local rrc: i64 = _read_file_dynamic(in_path, &in_buf, &in_len, &in_alloc)
+		if rrc ~= abi0.REGI_OK then
+			return rrc
+		end
+		local in_fmt: u32 = _detect_format(in_buf as *const u8, in_len, in_path)
+		local mesh: abi0.EditMesh
+		local irc: i64 = _import_any_mesh(in_fmt, in_buf as *const u8, in_len, &mesh)
+		local _fi = vm.free(in_buf, in_alloc)
+		if irc ~= abi0.REGI_OK then
+			return irc
+		end
+
+		local meshes_arr: [1]u64
+		meshes_arr[0] = (&mesh) as u64
+		out_loss_len.* = compute_export_loss((&meshes_arr[0]) as *const u8, 1, out_ext, out_ext_len, loss_buf, loss_cap)
+		out_summary_len.* = compute_format_loss_summary(out_ext, out_ext_len, (&meshes_arr[0]) as *const u8, 1, summary_buf, summary_cap)
+
+		local obb: bb.ByteBuf
+		if not bb.init_vm(&obb, 65536) then
+			_free_mesh_full(&mesh)
+			return abi0.REGI_ERR_OOM
+		end
+		local erc: i64 = _export_mesh_once(out_fmt, (&meshes_arr[0]) as *const u8, &mesh, &obb)
+		while erc == abi0.REGI_ERR_CAP or (bb.error(&obb) & (bb.ERR_OVERFLOW as u32)) ~= 0 do
+			if not _grow_vm_bb(&obb) then
+				local _do = bb.destroy_vm(&obb)
+				_free_mesh_full(&mesh)
+				return abi0.REGI_ERR_OOM
+			end
+			erc = _export_mesh_once(out_fmt, (&meshes_arr[0]) as *const u8, &mesh, &obb)
+		end
+		_free_mesh_full(&mesh)
+		if erc ~= abi0.REGI_OK then
+			local _do = bb.destroy_vm(&obb)
+			return erc
+		end
+		local nbytes: usize = bb.len(&obb)
+		local wrc: i64 = lfs.write_file_all(out_path, bb.data(&obb), nbytes)
+		local _do = bb.destroy_vm(&obb)
+		if wrc ~= 0 then
+			return abi0.REGI_ERR_IO
+		end
+		out_bytes.* = nbytes as u64
+		return abi0.REGI_OK
+	end
+
+	function _emit_convert_result(
+		in_path: *const u8,
+		out_path: *const u8,
+		written_bytes: u64,
+		loss_buf: *const u8,
+		loss_len: i64,
+		summary_buf: *const u8,
+		summary_len: i64,
+		want_loss_report: bool,
+		as_json: bool
+	)
+		local obb: bb.ByteBuf
+		if not bb.init_vm(&obb, 8192) then
+			return
+		end
+		if as_json then
+			local _a = bb.push_cstr(&obb, "{\"input\":")
+			_bb_push_json_cstr(&obb, in_path)
+			local _b = bb.push_cstr(&obb, ",\"output\":")
+			_bb_push_json_cstr(&obb, out_path)
+			local _c = bb.push_cstr(&obb, ",\"bytes\":")
+			local _d = bb.push_u64_dec(&obb, written_bytes)
+			local _e = bb.push_cstr(&obb, ",\"lossless\":")
+			if loss_len == 0 then
+				local _f = bb.push_cstr(&obb, "true")
+			else
+				local _f = bb.push_cstr(&obb, "false")
+			end
+			if loss_len > 0 then
+				local _g = bb.push_cstr(&obb, ",\"loss\":")
+				_bb_push_json_str(&obb, loss_buf, loss_len as u64)
+			end
+			if want_loss_report and summary_len > 0 then
+				local _h = bb.push_cstr(&obb, ",\"loss_summary\":")
+				_bb_push_json_str(&obb, summary_buf, summary_len as u64)
+			end
+			local _z = bb.push_cstr(&obb, "}\n")
+		else
+			local _a = bb.push_cstr(&obb, "converted: ")
+			local _b = bb.push_cstr(&obb, in_path)
+			local _c = bb.push_cstr(&obb, " -> ")
+			local _d = bb.push_cstr(&obb, out_path)
+			local _e = bb.push_cstr(&obb, " (")
+			local _f = bb.push_u64_dec(&obb, written_bytes)
+			local _g = bb.push_cstr(&obb, " B)\n")
+			if loss_len > 0 then
+				local _h = bb.push_bytes(&obb, loss_buf, loss_len as usize)
+				local _nl = bb.push_u8(&obb, 10)
+			end
+			if want_loss_report and summary_len > 0 then
+				local _i = bb.push_bytes(&obb, summary_buf, summary_len as usize)
+				local _nl = bb.push_u8(&obb, 10)
+			end
+		end
+		_write_all_fd(1, bb.data(&obb), bb.len(&obb) as u64)
+		local _d = bb.destroy_vm(&obb)
+	end
+
+	export function cli_run_convert(argc: u64, argv: *const u64): i64
+		if argc < 4 or argv == nil then
+			_write_cstr_fd(2, "usage: regigigas convert <input> <output> [--loss-report] [--json]\n")
+			return 1
+		end
+		local in_path: *const u8 = nil
+		local out_path: *const u8 = nil
+		local want_loss_report: bool = false
+		local as_json: bool = false
+		local i: u64 = 2
+		while i < argc do
+			local arg: *const u8 = _argv_at(argv, i)
+			if _cstr_eq(arg, "--loss-report") then
+				want_loss_report = true
+			elseif _cstr_eq(arg, "--json") then
+				as_json = true
+			elseif in_path == nil and arg ~= nil and arg.* ~= 45 then
+				in_path = arg
+			elseif out_path == nil and arg ~= nil and arg.* ~= 45 then
+				out_path = arg
+			else
+				_write_cstr_fd(2, "usage: regigigas convert <input> <output> [--loss-report] [--json]\n")
+				return 1
+			end
+			i += 1
+		end
+		if in_path == nil or out_path == nil then
+			_write_cstr_fd(2, "usage: regigigas convert <input> <output> [--loss-report] [--json]\n")
+			return 1
+		end
+
+		local in_ext: *const u8 = nil
+		local in_ext_len: usize = 0
+		local out_ext: *const u8 = nil
+		local out_ext_len: usize = 0
+		_extract_ext(in_path, &in_ext, &in_ext_len)
+		_extract_ext(out_path, &out_ext, &out_ext_len)
+		local in_fmt: u32 = _ext_to_fmt(in_ext, in_ext_len)
+		local out_fmt: u32 = _ext_to_fmt(out_ext, out_ext_len)
+
+		local loss_buf: [256]u8
+		local summary_buf: [256]u8
+		local loss_len: i64 = 0
+		local summary_len: i64 = 0
+		local written_bytes: u64 = 0
+		local rc: i64 = abi0.REGI_ERR_UNSUP
+
+		if out_fmt == FMT_CRPH then
+			rc = acli.corphish_compress_file(in_path, out_path, 4, 255)
+			if rc == abi0.REGI_OK then
+				local fsz: i64 = lfs.file_size(out_path)
+				if fsz > 0 then
+					written_bytes = fsz as u64
+				end
+			end
+		elseif in_fmt == FMT_CRPH then
+			rc = acli.corphish_decompress_file(in_path, out_path)
+			if rc == abi0.REGI_OK then
+				local fsz: i64 = lfs.file_size(out_path)
+				if fsz > 0 then
+					written_bytes = fsz as u64
+				end
+			end
+		elseif _is_image_fmt(in_fmt) and out_fmt == FMT_TEXTURE then
+			rc = acli.convert_image_to_texture(in_path, out_path, 0, 255, 255, 0)
+			if rc == abi0.REGI_OK then
+				local fsz: i64 = lfs.file_size(out_path)
+				if fsz > 0 then
+					written_bytes = fsz as u64
+				end
+			end
+		elseif in_fmt == FMT_TEXTURE and out_fmt == FMT_PNG then
+			rc = _convert_texture_to_png(in_path, out_path, &written_bytes)
+		elseif _is_mesh_fmt(in_fmt) and _is_mesh_fmt(out_fmt) then
+			rc = _convert_mesh_to_mesh(
+				in_path,
+				out_path,
+				out_fmt,
+				out_ext,
+				out_ext_len,
+				&loss_buf[0],
+				256,
+				&loss_len,
+				&summary_buf[0],
+				256,
+				&summary_len,
+				&written_bytes
+			)
+		end
+
+		if rc ~= abi0.REGI_OK then
+			_write_cstr_fd(2, "error: conversion failed\n")
+			return 1
+		end
+		_emit_convert_result(
+			in_path,
+			out_path,
+			written_bytes,
+			&loss_buf[0],
+			loss_len,
+			&summary_buf[0],
+			summary_len,
+			want_loss_report,
+			as_json
+		)
+		return 0
+	end
+
+end

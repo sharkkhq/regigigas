@@ -132,6 +132,8 @@ import "l6_io/codec_texture.hydro" as ctex
 import "l6_io/codec_dds.hydro" as cdds
 import "l6_io/codec_pack.hydro" as cpack
 import "l6_io/asset_cli.hydro" as acli
+import "l6_io/asset_inspect.hydro" as ainsp
+import "l7_runtime/mcp_args.hydro" as margs
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/anim_glb.asm" as aglb
 import "l7_runtime/wal_intent.asm" as wiw
@@ -1133,12 +1135,30 @@ run_main:
 																	r0 = 1
 																end
 															else
-																a0 = 2
-																addr @a1, s_usage
-																addr @a2, s_usage_end
-																a2 -= a1
-																invoke linux.write_all
-																r0 = 1
+																a0 = mem64[argv + 8]
+																addr @a1, s_cmd_inspect
+																invoke strings.eq
+																if r0 ~= 0 then
+																	a0 = argc
+																	a1 = argv
+																	invoke ainsp.cli_run_inspect
+																else
+																	a0 = mem64[argv + 8]
+																	addr @a1, s_cmd_convert
+																	invoke strings.eq
+																	if r0 ~= 0 then
+																		a0 = argc
+																		a1 = argv
+																		invoke ainsp.cli_run_convert
+																	else
+																		a0 = 2
+																		addr @a1, s_usage
+																		addr @a2, s_usage_end
+																		a2 -= a1
+																		invoke linux.write_all
+																		r0 = 1
+																	end
+																end
 															end
 														end
 													end
@@ -1285,6 +1305,8 @@ emit ctex.text
 emit cdds.text
 emit cpack.text
 emit acli.text
+emit ainsp.text
+emit margs.text
 emit iglb.text
 emit aglb.text
 emit wiw.text
@@ -1317,6 +1339,8 @@ s_flag_preset:       byte "--preset", 0
 s_dash:              byte "-", 0
 s_end_opts:          byte "--", 0
 s_cmd_spec:          byte "spec", 0
+s_cmd_inspect:       byte "inspect", 0
+s_cmd_convert:       byte "convert", 0
 s_cmd_mcp:           byte "mcp", 0
 s_cmd_eval:          byte "eval", 0
 s_cmd_lint:          byte "lint", 0
@@ -1336,7 +1360,7 @@ s_version:
 s_version_end:
 
 s_usage:
-	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | texture <img.{dds,png,jpg,webp,qoi,bmp,tga}> --out <out.texture> [--fmt auto|rgba8|bc1|bc3|bc4|bc5|bc7|astc4x4] [--cs auto|srgb|linear] [--mip auto|albedo|linear|normal|alpha] [--comp none|lz4|zstd|corphish] | texture-batch <jobs.tsv> | pack <manifest.toml> --out <out.pack> [--comp none|lz4|zstd|corphish] [--shared-pack <shared.pack>]... [--portable] | compress <in> --out <out.crph> [--tier aquajet|watergun|vicegrip|crabhammer|endeavor] [--facade auto|none|shuffle4|bcn8|bcn16] | decompress <in.crph> --out <out> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
+	byte "Usage: regigigas [--help | -h | --version | spec [--gbnf | --topic <t> [--page <p>]] | eval <script|file|-> [--out path]... [--preview] [--preview-http <port>] [--keep-open] | lint <script|file|-> | inspect <path> [--json] | convert <in> <out> [--loss-report] [--json] | texture <img.{dds,png,jpg,webp,qoi,bmp,tga}> --out <out.texture> [--fmt auto|rgba8|bc1|bc3|bc4|bc5|bc7|astc4x4] [--cs auto|srgb|linear] [--mip auto|albedo|linear|normal|alpha] [--comp none|lz4|zstd|corphish] | texture-batch <jobs.tsv> | pack <manifest.toml> --out <out.pack> [--comp none|lz4|zstd|corphish] [--shared-pack <shared.pack>]... [--portable] | compress <in> --out <out.crph> [--tier aquajet|watergun|vicegrip|crabhammer|endeavor] [--facade auto|none|shuffle4|bcn8|bcn16] | decompress <in.crph> --out <out> | mcp [--log <path>] [--preview] [--keep-open] [--preview-http <port>] [--preview-token <tok>]]\n"
 s_usage_end:
 
 s_err_init:
@@ -1428,6 +1452,8 @@ emit glbs.rodata
 emit model_text.rodata
 emit cmod.rodata
 emit acli.rodata
+emit ainsp.rodata
+emit margs.rodata
 emit iglb.rodata
 emit aglb.rodata
 emit wiw.rodata

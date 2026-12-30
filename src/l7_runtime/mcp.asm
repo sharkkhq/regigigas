@@ -33,6 +33,8 @@ import "std/image/texture_mip.hydro" as tex_mip
 import "l6_io/codec_model.hydro" as cmod
 import "l6_io/codec_texture.hydro" as ctex
 import "l6_io/codec_pack.hydro" as cpack
+import "l6_io/asset_inspect.hydro" as ainsp
+import "l7_runtime/mcp_args.hydro" as margs
 import "l7_runtime/wal_intent.asm" as wiw
 import "l7_runtime/preview/events.asm" as pev
 import "l7_runtime/project.hydro" as proj
@@ -88,22 +90,7 @@ F64_TWO         = 0x4000000000000000
 F64_255         = 0x406FE00000000000
 F64_NEG4        = 0xC010000000000000
 F64_FT24        = 0x3FA5555555555555
-F64_PI          = 0x400921FB54442D18
-F64_NEG_HALF_PI = 0xBFF921FB54442D18
 F64_NEG_ONE     = 0xBFF0000000000000
-
-// ---- Optional PNG View Selection ----
-enum ReqView
-	AUTO = 0
-	QUAD
-	ISO
-	FRONT
-	BACK
-	RIGHT
-	LEFT
-	TOP
-	BIFROST
-end
 
 // ---- MCP Server State (1408 bytes) ----
 struct McpServer, layout=c
@@ -118,7 +105,7 @@ struct McpServer, layout=c
 	last_render_rev: u64                // +784 last PNG render revision ID (0 = never rendered)
 	last_export_rev: u64                // +792 last non-PNG export revision ID (0 = never exported)
 	log_fd:          i32                // +800 opt-in JSONL telemetry log fd (-1 = disabled)
-	req_view:        u32                // +804 per-call ReqView override (0 = AUTO)
+	_pad_view:       u32                // +804
 	req_size:        u32                // +808 per-call PNG size override (0 = 512)
 	_pad_srv:        u32                // +812
 	_reserved:       u8[16]             // +816..831
@@ -132,7 +119,6 @@ assert McpServer.iw == 704
 assert McpServer.last_render_rev == 784
 assert McpServer.last_export_rev == 792
 assert McpServer.log_fd == 800
-assert McpServer.req_view == 804
 assert McpServer.req_size == 808
 assert McpServer.bus == 832
 
@@ -325,14 +311,6 @@ contract _mcp_ensure_fb
 	stack_net 0
 end
 
-contract _mcp_parse_view_size
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.volatile, flags
-	stack_max 512
-	stack_net 0
-end
-
 contract _mcp_render_angle_png
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
@@ -416,8 +394,6 @@ s_k_since:        byte "since", 0
 s_k_rev:          byte "rev", 0
 s_k_action:       byte "action", 0
 s_k_spec:         byte "spec", 0
-s_k_view:         byte "view", 0
-s_k_size:         byte "size", 0
 
 s_m_init:         byte "initialize", 0
 s_m_discover:     byte "server/discover", 0
@@ -438,14 +414,6 @@ s_t_tx:           byte "tx", 0
 s_t_export:       byte "export", 0
 s_tx1:            byte "tx1", 0
 
-s_v_quad:         byte "quad", 0
-s_v_iso:          byte "iso", 0
-s_v_front:        byte "front", 0
-s_v_back:         byte "back", 0
-s_v_right:        byte "right", 0
-s_v_left:         byte "left", 0
-s_v_top:          byte "top", 0
-s_v_bifrost:      byte "bifrost", 0
 
 s_act_begin:      byte "begin", 0
 s_act_commit:     byte "commit", 0
@@ -542,9 +510,9 @@ s_res_ping_tail:
 	byte ",\"result\":{}}\n"
 s_res_ping_tail_end:
 
-	// Frozen CI-gated cold tools/list payload tail (with id:0 prefix = exact 1,952 bytes)
+	// Frozen CI-gated cold tools/list payload tail (with id:0 prefix = exact 2,113 bytes)
 s_res_tools_tail:
-	byte ",\"result\":{\"tools\":[{\"name\":\"eval\",\"description\":\"Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities. out[] accepts save() recipes or workspace-relative keys; PNG previews are inline unless inline:false.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"src\":{\"type\":\"string\"},\"tx\":{\"type\":\"string\"},\"base\":{\"type\":\"string\"},\"out\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"src\"],\"additionalProperties\":false}},{\"name\":\"inspect\",\"description\":\"Scene summary by default; or topic, ID, job, delta or query.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"},\"id\":{\"type\":\"string\"},\"job\":{\"type\":\"string\"},\"since\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"page\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"tx\":{\"type\":\"string\"}},\"oneOf\":[{\"required\":[\"topic\"]},{\"required\":[\"id\"]},{\"required\":[\"job\"]},{\"required\":[\"since\"]},{\"required\":[\"query\"]},{\"maxProperties\":0}],\"additionalProperties\":false}},{\"name\":\"tx\",\"description\":\"Begin, commit, abort, restore revision, or cancel job.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"begin\",\"commit\",\"abort\",\"restore\",\"cancel\"]},\"tx\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"job\":{\"type\":\"string\"},\"out\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"action\"],\"additionalProperties\":false}},{\"name\":\"export\",\"description\":\"Save an artifact from head or a pinned revision.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"spec\"],\"additionalProperties\":false}}]}}\n"
+	byte ",\"result\":{\"tools\":[{\"name\":\"eval\",\"description\":\"Regigigas script: units mm; let w=20mm; _tmp=box(w,10mm,5mm); Pad=_tmp|move((0mm,0mm,2mm)); ?observe(); Named args use key:value. let persists; _ names are local. Primitives: box,cyl,cone,sphere,plane; place: move,rot,scale,on,align; finish: mat,mesh_intent. Queries: ?observe(),?lint(),?clearance(a,b). Inspect topic root for syntax and capabilities. out[] accepts save() recipes or workspace-relative keys; PNG previews are inline unless inline:false.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"src\":{\"type\":\"string\"},\"tx\":{\"type\":\"string\"},\"base\":{\"type\":\"string\"},\"out\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"src\"],\"additionalProperties\":false}},{\"name\":\"inspect\",\"description\":\"Scene summary by default; or topic, ID, job, delta or query.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"},\"id\":{\"type\":\"string\"},\"job\":{\"type\":\"string\"},\"since\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"page\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"tx\":{\"type\":\"string\"}},\"oneOf\":[{\"required\":[\"topic\"]},{\"required\":[\"id\"]},{\"required\":[\"job\"]},{\"required\":[\"since\"]},{\"required\":[\"query\"]},{\"maxProperties\":0}],\"additionalProperties\":false}},{\"name\":\"tx\",\"description\":\"Begin, commit, abort, restore revision, or cancel job.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"begin\",\"commit\",\"abort\",\"restore\",\"cancel\"]},\"tx\":{\"type\":\"string\"},\"rev\":{\"type\":\"string\"},\"job\":{\"type\":\"string\"},\"out\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"action\"],\"additionalProperties\":false}},{\"name\":\"export\",\"description\":\"Save an artifact from head or a pinned revision.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"view\":{\"type\":\"string\"},\"size\":{\"type\":\"number\"},\"mode\":{\"type\":\"string\"},\"part\":{\"type\":\"string\"},\"section_z\":{\"type\":\"number\"},\"scale_ref\":{\"type\":\"boolean\"},\"rev\":{\"type\":\"string\"},\"inline\":{\"type\":\"boolean\"}},\"required\":[\"spec\"],\"additionalProperties\":false}}]}}\n"
 s_res_tools_tail_end:
 
 s_res_tool_open:   byte ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":"
@@ -570,6 +538,8 @@ s_err_io:          byte "{\"error\":\"io_error\",\"message\":\"path rejected by 
 s_err_io_end:
 s_err_exp_inval:   byte "{\"error\":\"invalid_export\",\"message\":\"empty scene or invalid export\"}"
 s_err_exp_inval_end:
+s_err_part:        byte "{\"error\":\"part_not_found\",\"message\":\"part not found in scene\"}"
+s_err_part_end:
 s_err_oom:         byte "{\"error\":\"oom\",\"message\":\"out of memory\"}"
 s_err_oom_end:
 s_err_cancel:      byte "{\"error\":\"unavailable\",\"message\":\"background jobs/cancel unavailable in M1\"}"
@@ -1395,129 +1365,7 @@ _mcp_check_lint_emit:
 		ret
 	end
 
-// ---- Helper: Parse optional "view" & "size" arguments into McpServer ----
-// _mcp_parse_view_size(arg0=*McpServer, arg1=*JsonDoc, arg2=args_tok)
-align 4
-_mcp_parse_view_size:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			let srv @ abi.s0, docp @ abi.s1, args_tok @ abi.s2, vtok @ abi.s3
-			srv = a0
-			docp = a1
-			args_tok = a2
-
-			t0 = ReqView.AUTO
-			mem32[srv + McpServer.req_view] = t0:32
-			t0 = 0
-			mem32[srv + McpServer.req_size] = t0:32
-
-			if args_tok >=s 0 then
-				a0 = docp
-				a1 = args_tok
-				addr @a2, s_k_view
-				invoke js.object_get
-				if r0 >=s 0 then
-					vtok = r0
-					a0 = docp
-					a1 = vtok
-					addr @a2, s_v_quad
-					invoke js.token_equals
-					if r0 ~= 0 then
-						t0 = ReqView.QUAD
-						mem32[srv + McpServer.req_view] = t0:32
-					else
-						a0 = docp
-						a1 = vtok
-						addr @a2, s_v_iso
-						invoke js.token_equals
-						if r0 ~= 0 then
-							t0 = ReqView.ISO
-							mem32[srv + McpServer.req_view] = t0:32
-						else
-							a0 = docp
-							a1 = vtok
-							addr @a2, s_v_front
-							invoke js.token_equals
-							if r0 ~= 0 then
-								t0 = ReqView.FRONT
-								mem32[srv + McpServer.req_view] = t0:32
-							else
-								a0 = docp
-								a1 = vtok
-								addr @a2, s_v_back
-								invoke js.token_equals
-								if r0 ~= 0 then
-									t0 = ReqView.BACK
-									mem32[srv + McpServer.req_view] = t0:32
-								else
-									a0 = docp
-									a1 = vtok
-									addr @a2, s_v_right
-									invoke js.token_equals
-									if r0 ~= 0 then
-										t0 = ReqView.RIGHT
-										mem32[srv + McpServer.req_view] = t0:32
-									else
-										a0 = docp
-										a1 = vtok
-										addr @a2, s_v_left
-										invoke js.token_equals
-										if r0 ~= 0 then
-											t0 = ReqView.LEFT
-											mem32[srv + McpServer.req_view] = t0:32
-										else
-											a0 = docp
-											a1 = vtok
-											addr @a2, s_v_top
-											invoke js.token_equals
-											if r0 ~= 0 then
-												t0 = ReqView.TOP
-												mem32[srv + McpServer.req_view] = t0:32
-											else
-												a0 = docp
-												a1 = vtok
-												addr @a2, s_v_bifrost
-												invoke js.token_equals
-												if r0 ~= 0 then
-													t0 = ReqView.BIFROST
-													mem32[srv + McpServer.req_view] = t0:32
-												end
-											end
-										end
-									end
-								end
-							end
-						end
-					end
-				end
-
-				a0 = docp
-				a1 = args_tok
-				addr @a2, s_k_size
-				invoke js.object_get
-				if r0 >=s 0 then
-					a1 = r0
-					a0 = docp
-					invoke js.as_u32
-					if r0 ~= 0 then
-						if r1 <u 64 then
-							r1 = 64
-						elseif r1 >u 2048 then
-							r1 = 2048
-						end
-						mem32[srv + McpServer.req_size] = r1:32
-					end
-				end
-			end
-		end
-		ret
-	end
-
-// ---- Helper: Render single orthographic camera at arbitrary yaw (for back / left views) ----
+// ---- Helper: Render single orthographic camera at arbitrary yaw for animation ----
 // _mcp_render_angle_png(arg0=*studio.Framebuffer, arg1=**EditMesh, arg2=mcnt, arg3=yaw_f64) -> (ret0=png_len, ret1=status)
 align 4
 _mcp_render_angle_png:
@@ -2749,7 +2597,7 @@ write_jailed:
 
 // ---- Shared Artifact Exporter (.png / .obj / .stl / .glb / .vox / .ply / .3mf / .svg / .otio / M9) ----
 
-// mcp_export_artifact(arg0=*McpServer, arg1=*Revision, arg2=spec_ptr, arg3=spec_len, arg4=inline_flag, arg5=*ByteBuf imgs_bb_or_0)
+// mcp_export_artifact(arg0=*McpServer, arg1=*Revision, arg2=spec_ptr, arg3=spec_len, arg4=inline_flag, arg5=*margs.Call or 0 for CLI)
 //   -> ret0=REGI_OK / error
 align 4
 export_artifact:
@@ -2758,14 +2606,20 @@ export_artifact:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(exp_bb: u8[32], stl: u8[48], strips: u8[192], tmp_fb: u8[96], bcfg: bstudio.BifrostStudioCfg, bout: bstudio.BifrostStudioOut, meshes_p: u64, mcnt: u64, inl: u64, imgs_bb: u64, png_len: u64, fbp: u64, use_tmp_fb: u64, is_bifrost: u64, rev_id: u64, meta_ptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(exp_bb: u8[32], stl: u8[48], strips: u8[192], tmp_fb: u8[96], bcfg: bstudio.BifrostStudioCfg, bout: bstudio.BifrostStudioOut, meshes_p: u64, mcnt: u64, inl: u64, call: u64, opts: margs.Options, loss: u8[256], loss_len: u64, imgs_bb: u64, png_len: u64, fbp: u64, use_tmp_fb: u64, is_bifrost: u64, rev_id: u64, meta_ptr: u64), align 16
 			let srv @ abi.s0, rev @ abi.s1, sp_ptr @ abi.s2, sp_len @ abi.s3, ext_ptr @ abi.s4
 			srv = a0
 			rev = a1
 			sp_ptr = a2
 			sp_len = a3
 			mem64[stack + frame.inl] = a4
+			mem64[stack + frame.call] = a5
+			if a5 ~= 0 then
+				a5 = mem64[a5 + margs.Call.imgs]
+			end
 			mem64[stack + frame.imgs_bb] = a5
+			t0 = 0
+			mem64[stack + frame.loss_len] = t0
 			t0 = mem64[rev + abi0.Revision.revision_id]
 			mem64[stack + frame.rev_id] = t0
 			t0 = 0
@@ -2786,14 +2640,42 @@ export_artifact:
 			if r0 == 0 then
 				r0 = abi0.REGI_ERR_OOM
 			else
-				// Collect meshes from pinned revision (uncapped up to 4096)
-				a0 = rev
-				a1 = mem64[stack + frame.meshes_p]
-				movi @a2, 4096
-				invoke ev.collect_meshes
+				addr_stack @a0, frame.opts
+				a1 = mem64[stack + frame.call]
+				a2 = sp_ptr
+				a3 = sp_len
+				a4 = mem64[srv + McpServer.work_base]
+				movi @t0, McpScratch.exp
+				a4 += t0
+				invoke margs.prepare
+				if r0 == 0 then
+					r0 = abi0.REGI_ERR_INVAL
+				else
+					sp_ptr = mem64[stack + frame.opts + margs.Options.path]
+					sp_len = mem64[stack + frame.opts + margs.Options.length]
+					t0 = mem32[stack + frame.opts + margs.Options.size]
+					mem32[srv + McpServer.req_size] = t0:32
+					t0 = mem64[stack + frame.opts + margs.Options.part]
+					if t0 ~= 0 then
+						addr_stack @a0, frame.opts
+						a1 = rev
+						a2 = mem64[stack + frame.meshes_p]
+						invoke margs.collect_parts
+						if r0 == 0 then
+							r0 = abi0.REGI_ERR_NOTFOUND
+						end
+					else
+						a0 = rev
+						a1 = mem64[stack + frame.meshes_p]
+						movi @a2, 4096
+						invoke ev.collect_meshes
+					end
+				end
 				mem64[stack + frame.mcnt] = r0
 
-				if sp_len <u 4 then
+				if r0 <s 0 then
+					r0 = mem64[stack + frame.mcnt]
+				elseif sp_len <u 4 then
 					r0 = abi0.REGI_ERR_IO
 				else
 					ext_ptr = sp_ptr
@@ -2809,11 +2691,11 @@ export_artifact:
 						// Check Bifrost 3D CAD Studio Renderer (view:"bifrost" or AUTO with "bifrost" in filename)
 						t0 = 0
 						mem64[stack + frame.is_bifrost] = t0
-						t0 = mem32[srv + McpServer.req_view]
-						if t0 == ReqView.BIFROST then
+						t0 = mem32[stack + frame.opts + margs.Options.view]
+						if t0 == margs.BIFROST then
 							t1 = 1
 							mem64[stack + frame.is_bifrost] = t1
-						elseif t0 == ReqView.AUTO then
+						elseif t0 == margs.AUTO then
 							a0 = sp_ptr
 							a1 = sp_len
 							addr @a2, s_bifrost_sub
@@ -2926,7 +2808,16 @@ export_artifact:
 									a3 = 10
 									invoke strings.find_substr
 								end
-								if r1 ~= 0 then
+								t0 = mem32[stack + frame.opts + margs.Options.view]
+								if t0 == margs.SINGLE then
+									a0 = mem64[stack + frame.fbp]
+									a1 = mem64[stack + frame.meshes_p]
+									a2 = mem64[stack + frame.mcnt]
+									a3 = mem32[stack + frame.opts + margs.Options.preset]
+									a4 = mem32[stack + frame.opts + margs.Options.flags]
+									a5 = mem64[stack + frame.opts + margs.Options.section_z]
+									invoke studio.render_single_mode_png
+								elseif r1 ~= 0 then
 									t0 = mem64[stack + frame.fbp]
 									a0 = mem64[stack + frame.meshes_p]
 									a1 = mem64[stack + frame.mcnt]
@@ -2966,63 +2857,25 @@ export_artifact:
 											a5 = mem64[t0 + studio.Framebuffer.png_cap]
 											invoke pt.render_meshes_png_ex
 										else
-											// Dispatch requested view ("quad"|"iso"|"front"|"back"|"right"|"left"|"top") or auto from filename
-											t0 = mem32[srv + McpServer.req_view]
-											if t0 == ReqView.AUTO then
+											// Preserve filename-based ISO previews when no view was requested.
+											t0 = mem32[stack + frame.opts + margs.Options.view]
+											r1 = 0
+											if t0 == margs.AUTO then
 												a0 = sp_ptr
 												a1 = sp_len
 												addr @a2, s_iso_sub
 												a3 = 3
 												invoke strings.find_substr
-												if r1 ~= 0 then
-													t0 = ReqView.ISO
-												else
-													t0 = ReqView.QUAD
-												end
 											end
-
-											match t0
-												when ReqView.ISO then
-													a0 = mem64[stack + frame.fbp]
-													a1 = mem64[stack + frame.meshes_p]
-													a2 = mem64[stack + frame.mcnt]
-													a3 = studio.ViewPreset.ISO
-													invoke studio.render_single_png
-												when ReqView.FRONT then
-													a0 = mem64[stack + frame.fbp]
-													a1 = mem64[stack + frame.meshes_p]
-													a2 = mem64[stack + frame.mcnt]
-													a3 = studio.ViewPreset.FRONT
-													invoke studio.render_single_png
-												when ReqView.BACK then
-													a0 = mem64[stack + frame.fbp]
-													a1 = mem64[stack + frame.meshes_p]
-													a2 = mem64[stack + frame.mcnt]
-													movi @a3, F64_PI
-													invoke _mcp_render_angle_png
-												when ReqView.RIGHT then
-													a0 = mem64[stack + frame.fbp]
-													a1 = mem64[stack + frame.meshes_p]
-													a2 = mem64[stack + frame.mcnt]
-													a3 = studio.ViewPreset.RIGHT
-													invoke studio.render_single_png
-												when ReqView.LEFT then
-													a0 = mem64[stack + frame.fbp]
-													a1 = mem64[stack + frame.meshes_p]
-													a2 = mem64[stack + frame.mcnt]
-													movi @a3, F64_NEG_HALF_PI
-													invoke _mcp_render_angle_png
-												when ReqView.TOP then
-													a0 = mem64[stack + frame.fbp]
-													a1 = mem64[stack + frame.meshes_p]
-													a2 = mem64[stack + frame.mcnt]
-													a3 = studio.ViewPreset.TOP
-													invoke studio.render_single_png
-												else
-													a0 = mem64[stack + frame.fbp]
-													a1 = mem64[stack + frame.meshes_p]
-													a2 = mem64[stack + frame.mcnt]
-													invoke studio.render_quad_png
+											t0 = r1
+											a0 = mem64[stack + frame.fbp]
+											a1 = mem64[stack + frame.meshes_p]
+											a2 = mem64[stack + frame.mcnt]
+											if t0 ~= 0 then
+												a3 = studio.VIEW_ISO
+												invoke studio.render_single_png
+											else
+												invoke studio.render_quad_png
 											end
 										end
 									end
@@ -3304,6 +3157,22 @@ export_artifact:
 									if t0 >u t1 then
 										mem64[srv + McpServer.last_export_rev] = t0
 									end
+									t0 = mem64[stack + frame.call]
+									if t0 ~= 0 then
+										a0 = sp_ptr
+										a1 = sp_len
+										invoke margs.extension
+										a3 = r0
+										a2 = sp_ptr
+										a2 += sp_len
+										a2 -= a3
+										a0 = mem64[stack + frame.meshes_p]
+										a1 = mem64[stack + frame.mcnt]
+										addr_stack @a4, frame.loss
+										a5 = 256
+										invoke ainsp.compute_export_loss
+										mem64[stack + frame.loss_len] = r0
+									end
 									r0 = abi0.REGI_OK
 								end
 							end
@@ -3318,6 +3187,35 @@ export_artifact:
 							r0 = mem64[stack + frame.png_len]
 						end
 					end
+				end
+			end
+			if r0 == 0 then
+				t0 = mem64[stack + frame.call]
+				if t0 ~= 0 then
+					rev = mem64[t0 + margs.Call.text]
+					t1 = mem32[t0 + margs.Call.save]
+					if t1 ~= 0 then
+						a0 = rev
+						addr @a1, s_exp_saved
+						addr @a2, s_exp_saved_end
+						a2 -= a1
+						invoke bb.push_bytes
+						a0 = rev
+						a1 = sp_ptr
+						a2 = sp_len
+						invoke bb.push_bytes
+					end
+					t0 = mem64[stack + frame.loss_len]
+					if t0 >s 0 then
+						a0 = rev
+						a1 = 10
+						invoke bb.push_u8
+						a0 = rev
+						addr_stack @a1, frame.loss
+						a2 = mem64[stack + frame.loss_len]
+						invoke bb.push_bytes
+					end
+					r0 = abi0.REGI_OK
 				end
 			end
 			t0 = mem64[stack + frame.meshes_p]
@@ -4393,7 +4291,7 @@ handle_line:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(doc: u8[32], jw: u8[32], text_bb: u8[32], imgs_bb: u8[32], auto_tx: u8[64], inv_l: u8[96], line_p: u64, line_l: u64, id_tok: i64, m_tok: i64, p_tok: i64, name_tok: i64, args_tok: i64, inl_flag: u64, is_err: u64, out_arr_tok: i64, out_idx: u64, out_cnt: u64, rev_ptr: u64, acq_rev: u64, old_rev: u64, use_open_tx: u64, was_dirty: u64, src_len: u64, base_id: u64, tmp_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(doc: u8[32], jw: u8[32], text_bb: u8[32], imgs_bb: u8[32], call: margs.Call, auto_tx: u8[64], inv_l: u8[96], line_p: u64, line_l: u64, id_tok: i64, m_tok: i64, p_tok: i64, name_tok: i64, args_tok: i64, inl_flag: u64, is_err: u64, out_arr_tok: i64, out_idx: u64, out_cnt: u64, rev_ptr: u64, acq_rev: u64, old_rev: u64, use_open_tx: u64, was_dirty: u64, src_len: u64, base_id: u64, tmp_len: u64), align 16
 			let srv @ abi.s0, resp_buf @ abi.s1, docp @ abi.s2, jwp @ abi.s3, tbb @ abi.s4
 			srv = a0
 			mem64[stack + frame.line_p] = a1
@@ -4632,8 +4530,6 @@ handle_line:
 
 										t0 = 0
 										mem64[stack + frame.is_err] = t0
-										mem32[srv + McpServer.req_view] = t0:32
-										mem32[srv + McpServer.req_size] = t0:32
 										t0 = -1
 										mem64[stack + frame.name_tok] = t0
 										mem64[stack + frame.args_tok] = t0
@@ -4678,8 +4574,19 @@ handle_line:
 											end
 
 											// ---- Dispatch Tool Verb: eval | inspect | tx | export (reject unknown!) ----
+											addr_stack @t0, frame.imgs_bb
+											mem64[stack + frame.call + margs.Call.imgs] = t0
+											a0 = docp
+											a1 = mem64[stack + frame.name_tok]
+											a2 = mem64[stack + frame.args_tok]
+											a3 = tbb
+											addr_stack @a4, frame.call
+											invoke margs.validate
 											t0 = mem64[stack + frame.name_tok]
-											if t0 <s 0 then
+											if r0 == 0 then
+												t0 = 1
+												mem64[stack + frame.is_err] = t0
+											elseif t0 <s 0 then
 												t0 = 1
 												mem64[stack + frame.is_err] = t0
 												a0 = tbb
@@ -4694,11 +4601,6 @@ handle_line:
 												invoke js.token_equals
 												if r0 ~= 0 then
 													// ==== VERB 1: eval ====
-													a0 = srv
-													a1 = docp
-													a2 = mem64[stack + frame.args_tok]
-													invoke _mcp_parse_view_size
-
 													a0 = docp
 													a1 = mem64[stack + frame.args_tok]
 													addr @a2, s_k_src
@@ -4971,7 +4873,7 @@ handle_line:
 																								a2 = mem64[srv + McpServer.work_base]
 																								movi @t1, McpScratch.src
 																								a2 += t1
-																								movi @a3, 4095
+																								movi @a3, SRC_CAP
 																								invoke js.unescape
 																								if r0 >s 0 then
 																									mem64[stack + frame.tmp_len] = r0
@@ -4982,13 +4884,19 @@ handle_line:
 																									movi @t1, McpScratch.src
 																									a2 += t1
 																									a4 = mem64[stack + frame.inl_flag]
-																									addr_stack @a5, frame.imgs_bb
+																									addr_stack @a5, frame.call
 																									invoke export_artifact
 																									if r0 ~= 0 then
 																										t0 = 1
 																										mem64[stack + frame.is_err] = t0
-																										t0 = abi0.REGI_ERR_INVAL
+																										t0 = abi0.REGI_ERR_NOTFOUND
+																										t1 = abi0.REGI_ERR_INVAL
 																										if r0 == t0 then
+																											t0 = 0
+																											mem64[tbb + bb.ByteBuf.len] = t0
+																											addr @a1, s_err_part
+																											addr @a2, s_err_part_end
+																										elseif r0 == t1 then
 																											addr @a1, s_err_exp_inval
 																											addr @a2, s_err_exp_inval_end
 																										else
@@ -5164,16 +5072,49 @@ handle_line:
 																	a2 = mem64[srv + McpServer.work_base]
 																	movi @t0, McpScratch.src
 																	a2 += t0
-																	a3 = 250
+																	movi @a3, SRC_CAP
 																	invoke js.unescape
 																	a2 = r0
-																	a0 = mem64[stack + frame.rev_ptr]
 																	a1 = mem64[srv + McpServer.work_base]
 																	movi @t0, McpScratch.src
 																	a1 += t0
-																	a3 = tbb
 																	mem64[stack + frame.tmp_len] = a2
-																	invoke _mcp_inspect_project
+																	a0 = a1
+																	a1 = a2
+																	invoke margs.loss_prefix
+																	if r0 ~= 0 then
+																		mem64[stack + frame.src_len] = r0
+																		a0 = mem64[stack + frame.rev_ptr]
+																		a1 = mem64[srv + McpServer.work_base]
+																		movi @t0, McpScratch.exp
+																		a1 += t0
+																		movi @a2, 4096
+																		invoke ev.collect_meshes
+																		a3 = r0
+																		a2 = mem64[srv + McpServer.work_base]
+																		movi @t0, McpScratch.exp
+																		a2 += t0
+																		a0 = mem64[srv + McpServer.work_base]
+																		movi @t0, McpScratch.src
+																		a0 += t0
+																		t0 = mem64[stack + frame.src_len]
+																		a0 += t0
+																		a1 = mem64[stack + frame.tmp_len]
+																		a1 -= t0
+																		a4 = mem64[tbb + bb.ByteBuf.data]
+																		a5 = mem64[tbb + bb.ByteBuf.cap]
+																		invoke ainsp.compute_format_loss_summary
+																		mem64[tbb + bb.ByteBuf.len] = r0
+																		r0 = 1
+																	else
+																		a0 = mem64[stack + frame.rev_ptr]
+																		a1 = mem64[srv + McpServer.work_base]
+																		movi @t0, McpScratch.src
+																		a1 += t0
+																		a2 = mem64[stack + frame.tmp_len]
+																		a3 = tbb
+																		invoke _mcp_inspect_project
+																	end
 																	if r0 == 2 then
 																		t0 = 1
 																		mem64[stack + frame.is_err] = t0
@@ -5951,11 +5892,6 @@ handle_line:
 																a4 = 6
 																invoke pev.bus_emit
 
-																a0 = srv
-																a1 = docp
-																a2 = mem64[stack + frame.args_tok]
-																invoke _mcp_parse_view_size
-
 																a0 = docp
 																a1 = mem64[stack + frame.args_tok]
 																addr @a2, s_k_spec
@@ -5969,7 +5905,7 @@ handle_line:
 																	a2 = mem64[srv + McpServer.work_base]
 																	movi @t0, McpScratch.src
 																	a2 += t0
-																	movi @a3, 4095
+																	movi @a3, SRC_CAP
 																	invoke js.unescape
 																	if r0 <=s 0 then
 																		t0 = 1
@@ -6041,13 +5977,19 @@ handle_line:
 																			a2 += t0
 																			a3 = mem64[stack + frame.tmp_len]
 																			a4 = mem64[stack + frame.inl_flag]
-																			addr_stack @a5, frame.imgs_bb
+																			addr_stack @a5, frame.call
 																			invoke export_artifact
 																			if r0 ~= 0 then
 																				t0 = 1
 																				mem64[stack + frame.is_err] = t0
-																				t0 = abi0.REGI_ERR_INVAL
+																				t0 = abi0.REGI_ERR_NOTFOUND
+																				t1 = abi0.REGI_ERR_INVAL
 																				if r0 == t0 then
+																					t0 = 0
+																					mem64[tbb + bb.ByteBuf.len] = t0
+																					addr @a1, s_err_part
+																					addr @a2, s_err_part_end
+																				elseif r0 == t1 then
 																					addr @a1, s_err_exp_inval
 																					addr @a2, s_err_exp_inval_end
 																				else
@@ -6056,18 +5998,6 @@ handle_line:
 																				end
 																				a0 = tbb
 																				a2 -= a1
-																				invoke bb.push_bytes
-																			else
-																				a0 = tbb
-																				addr @a1, s_exp_saved
-																				addr @a2, s_exp_saved_end
-																				a2 -= a1
-																				invoke bb.push_bytes
-																				a0 = tbb
-																				a1 = mem64[srv + McpServer.work_base]
-																				movi @t0, McpScratch.src
-																				a1 += t0
-																				a2 = mem64[stack + frame.tmp_len]
 																				invoke bb.push_bytes
 																			end
 																		end
