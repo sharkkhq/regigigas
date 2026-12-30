@@ -2463,6 +2463,7 @@ s_pass_end:
 emit corphish.rodata
 emit mex_text.rodata
 emit cmex.rodata
+emit cspk.rodata
 
 align 0x1000
 ro_end:

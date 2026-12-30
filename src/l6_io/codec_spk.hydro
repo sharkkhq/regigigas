@@ -1,4 +1,4 @@
-// src/l6_io/codec_spk.hydro — Layer 6: Native Dual-Arch SPK1 Asset Bundle Exporter
+// src/l6_io/codec_spk.hydro — Layer 6: Native Dual-Arch SPK1 Asset Bundle Codec
 // Wires std/storage/spk.asm + l6_io/codec_tex.asm into Regigigas Layer-6 I/O.
 // Zero artificial archive/texture caps, pin-safe (zero abi.s5/r15/x28), zero leaks.
 
@@ -12,8 +12,123 @@ import "l0_abi/core.asm" as abi0
 import "std/image/tex.hydro" as tex
 import "std/storage/spk.hydro" as spk
 import "l6_io/codec_tex.hydro" as ctex
+import "l6_io/codec_mex.hydro" as cmex
+
+region decode, exec
+    asm [=[ emit_once spk.decode ]=]
+
+    export function import_spk_model(data: *const u8, len: usize, out_mesh: *u8, max_bytes: usize): i64
+        local arch: spk.SpkArchive
+        local scratch: *u8 = vm.alloc_rw(spk.SPK_BLAKE3_CTX_BYTES)
+        if scratch == nil then return abi0.REGI_ERR_OOM end
+        local status = spk.spk_validate(data, len, &arch, scratch, spk.SPK_BLAKE3_CTX_BYTES)
+        local _free = vm.free(scratch, spk.SPK_BLAKE3_CTX_BYTES)
+        if status ~= spk.SPK_OK then return abi0.REGI_ERR_PARSE end
+
+        local path: [32]u8
+        local n = _write_model_path(&path[0])
+        local idx: u32 = 0
+        local entry: spk.SpkDirEntry
+        local blob: spk.SpkBlobEntry
+        if spk.spk_find(&arch, &path[0], n, &idx) ~= spk.SPK_OK then return abi0.REGI_ERR_UNSUP end
+        if spk.spk_get_dir(&arch, idx, &entry) ~= spk.SPK_OK then return abi0.REGI_ERR_PARSE end
+        if spk.spk_get_blob(&arch, entry.blob_index, &blob) ~= spk.SPK_OK then return abi0.REGI_ERR_PARSE end
+        if (blob.flags & spk.SPK_BLOB_F_EXTERNAL) ~= 0 then return abi0.REGI_ERR_UNSUP end
+        if blob.logical_bytes == 0 or blob.logical_bytes > (max_bytes as u64) then return abi0.REGI_ERR_CAP end
+
+        local req: spk.SpkReadRange
+        local _z = smem.zero((&req) as *u8, sizeof(spk.SpkReadRange))
+        req.dir_idx = idx
+        req.len = blob.logical_bytes as usize
+        req.scratch_cap = spk.spk_read_scratch_bytes(blob.codec as u32, arch.hdr.chunk_bytes)
+        req.scratch = vm.alloc_rw(req.scratch_cap)
+        if req.scratch == nil then return abi0.REGI_ERR_OOM end
+        req.dst = vm.alloc_rw(req.len)
+        local rc: i64 = abi0.REGI_ERR_OOM
+        if req.dst ~= nil then
+            rc = abi0.REGI_ERR_PARSE
+            if spk.spk_read_range(&arch, &req) == spk.SPK_OK then
+                rc = _import_bundle(&arch, req.dst, req.len, out_mesh)
+            end
+            _free = vm.free(req.dst, req.len)
+        end
+        _free = vm.free(req.scratch, req.scratch_cap)
+        return rc
+    end
+
+    function _write_extra_slot_path(dst: *u8, slot_idx: u64): usize
+        if slot_idx == 0 then
+            local _layer = smem.copy(dst, "assets/blend_layer1.tex", 23)
+            return 23
+        elseif slot_idx == 1 then
+            local _mask = smem.copy(dst, "assets/blend_mask.tex", 21)
+            return 21
+        end
+        local _detail = smem.copy(dst, "assets/detail_overlay.tex", 25)
+        return 25
+    end
+
+    // Stage the four canonical raw TEX entries before publishing the merged mesh.
+    function _import_bundle(arch: *const spk.SpkArchive, model: *const u8, len: usize, out_mesh: *u8): i64
+        local slots: [4]ctex.TextureSlot
+        local _p = smem.zero((&slots[0]) as *u8, 4 * sizeof(ctex.TextureSlot))
+        local rc: i64 = abi0.REGI_OK
+        local i: u64 = 0
+        while i < 4 do
+            local path: [32]u8
+            local n: usize = 19
+            if i == 0 then
+                _p = smem.copy(&path[0], "assets/albedo_0.tex", n)
+            else
+                n = _write_extra_slot_path(&path[0], i - 1)
+            end
+            local idx: u32 = 0
+            local found = spk.spk_find(arch, &path[0], n, &idx)
+            if found == spk.SPK_OK then
+                local src: *const u8 = nil
+                local bytes: usize = 0
+                if spk.spk_slice_raw(arch, idx, &src, &bytes) ~= spk.SPK_OK then
+                    rc = abi0.REGI_ERR_UNSUP
+                    break
+                end
+                rc = ctex.decode_slot(src, bytes, &slots[i])
+                if rc ~= abi0.REGI_OK then break end
+            elseif found ~= spk.SPK_ERR_NOT_FOUND then
+                rc = abi0.REGI_ERR_PARSE
+                break
+            end
+            i += 1
+        end
+        if rc == abi0.REGI_OK then
+            rc = cmex.import_mexb(model, len, out_mesh)
+            if rc == abi0.REGI_OK then
+                local mesh: *abi0.EditMesh = out_mesh as *abi0.EditMesh
+                if (mesh.flags & abi0.MESH_FLAG_HAS_EXTRA) ~= 0 then
+                    local ex: *abi0.MeshExtra = mesh.name_off as *abi0.MeshExtra
+                    _p = smem.copy((&ex.tex_rgba) as *u8, (&slots[0]) as *const u8, sizeof(ctex.TextureSlot))
+                    _p = smem.copy(&ex.tex_extra[0], (&slots[1]) as *const u8, 3 * sizeof(ctex.TextureSlot))
+                    return abi0.REGI_OK
+                end
+            end
+        end
+        i = 0
+        while i < 4 do
+            if slots[i].rgba ~= nil then
+                local _drop = vm.free(slots[i].rgba, slots[i].size)
+            end
+            i += 1
+        end
+        return rc
+    end
+
+    function _write_model_path(dst: *u8): usize
+        local _p = smem.copy(dst, "assets/model.mexb", 17)
+        return 17
+    end
+end
 
 region text
+    asm [=[ emit_once decode ]=]
 
     function _ptr_const_add(p: *const u8, off: u64): *const u8
         return ((p as u64) + off) as *const u8
@@ -72,28 +187,6 @@ region text
         return page_bytes + table_bytes + payload_bound + 64
     end
 
-    // Write "assets/model.mexb" (17 bytes) into dst.
-    function _write_model_path(dst: *u8): usize
-        dst[0]  = 97  // 'a'
-        dst[1]  = 115 // 's'
-        dst[2]  = 115 // 's'
-        dst[3]  = 101 // 'e'
-        dst[4]  = 116 // 't'
-        dst[5]  = 115 // 's'
-        dst[6]  = 47  // '/'
-        dst[7]  = 109 // 'm'
-        dst[8]  = 111 // 'o'
-        dst[9]  = 100 // 'd'
-        dst[10] = 101 // 'e'
-        dst[11] = 108 // 'l'
-        dst[12] = 46  // '.'
-        dst[13] = 109 // 'm'
-        dst[14] = 101 // 'e'
-        dst[15] = 120 // 'x'
-        dst[16] = 98  // 'b'
-        return 17
-    end
-
     // Format "assets/albedo_<idx>.tex" into dst (>= 48 B) and return byte length.
     function _format_albedo_path(dst: *u8, idx: u32): usize
         dst[0]  = 97  // 'a'
@@ -138,75 +231,6 @@ region text
         dst[pos + 2] = 101 // 'e'
         dst[pos + 3] = 120 // 'x'
         return pos + 4
-    end
-
-    // Write "assets/blend_layer1.tex" (23 B), "assets/blend_mask.tex" (21 B), or "assets/detail_overlay.tex" (25 B)
-    function _write_extra_slot_path(dst: *u8, slot_idx: u64): usize
-        dst[0] = 97  // 'a'
-        dst[1] = 115 // 's'
-        dst[2] = 115 // 's'
-        dst[3] = 101 // 'e'
-        dst[4] = 116 // 't'
-        dst[5] = 115 // 's'
-        dst[6] = 47  // '/'
-        if slot_idx == 0 then
-            // "blend_layer1.tex"
-            dst[7]  = 98  // 'b'
-            dst[8]  = 108 // 'l'
-            dst[9]  = 101 // 'e'
-            dst[10] = 110 // 'n'
-            dst[11] = 100 // 'd'
-            dst[12] = 95  // '_'
-            dst[13] = 108 // 'l'
-            dst[14] = 97  // 'a'
-            dst[15] = 121 // 'y'
-            dst[16] = 101 // 'e'
-            dst[17] = 114 // 'r'
-            dst[18] = 49  // '1'
-            dst[19] = 46  // '.'
-            dst[20] = 116 // 't'
-            dst[21] = 101 // 'e'
-            dst[22] = 120 // 'x'
-            return 23
-        elseif slot_idx == 1 then
-            // "blend_mask.tex"
-            dst[7]  = 98  // 'b'
-            dst[8]  = 108 // 'l'
-            dst[9]  = 101 // 'e'
-            dst[10] = 110 // 'n'
-            dst[11] = 100 // 'd'
-            dst[12] = 95  // '_'
-            dst[13] = 109 // 'm'
-            dst[14] = 97  // 'a'
-            dst[15] = 115 // 's'
-            dst[16] = 107 // 'k'
-            dst[17] = 46  // '.'
-            dst[18] = 116 // 't'
-            dst[19] = 101 // 'e'
-            dst[20] = 120 // 'x'
-            return 21
-        else
-            // "detail_overlay.tex"
-            dst[7]  = 100 // 'd'
-            dst[8]  = 101 // 'e'
-            dst[9]  = 116 // 't'
-            dst[10] = 97  // 'a'
-            dst[11] = 105 // 'i'
-            dst[12] = 108 // 'l'
-            dst[13] = 95  // '_'
-            dst[14] = 111 // 'o'
-            dst[15] = 118 // 'v'
-            dst[16] = 101 // 'e'
-            dst[17] = 114 // 'r'
-            dst[18] = 108 // 'l'
-            dst[19] = 97  // 'a'
-            dst[20] = 121 // 'y'
-            dst[21] = 46  // '.'
-            dst[22] = 116 // 't'
-            dst[23] = 101 // 'e'
-            dst[24] = 120 // 'x'
-            return 25
-        end
     end
 
     // Encode a single RGBA8 texture into reusable tbb buffer and add to SpkBuilder.

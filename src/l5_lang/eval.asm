@@ -46,6 +46,9 @@ import "l6_io/io_util.asm" as iou
 import "l6_io/import_glb.asm" as iglb
 import "l6_io/import_mesh.asm" as imesh
 import "l6_io/codec_mex.hydro" as cmex
+import "l6_io/codec_spk.hydro" as cspk
+
+MESH_INPUT_BYTES = 67108864
 import "l6_io/anim_glb.asm" as aglb
 import "l3_domain/modifiers.asm" as mods
 import "std/abi/linux.asm" as sys
@@ -876,6 +879,7 @@ contract _eval_find_mesh
 end
 
 region rodata
+	emit_once cspk.rodata
 s_kw_units:      byte "units"
 s_kw_let:        byte "let"
 s_kw_def:        byte "def"
@@ -1169,6 +1173,7 @@ s_feat_fob:      byte " oblique="
 end
 
 region text
+	emit_once cspk.decode
 
 // ---- Small Formatting Helpers ----
 
@@ -6353,7 +6358,7 @@ _eval_try_m5_op:
 										matched = r0
 									end
 								else
-									// 6. Real PNG Texture binding: | tex("file.png")
+									// 6. PNG or TEX1 texture binding: | tex("file.tex")
 									a0 = mem64[stack + frame.kw_p]
 									a1 = mem64[stack + frame.kw_l]
 									addr @a2, s_kw_tex
@@ -11076,6 +11081,12 @@ _eval_prim_or_ident:
 															if a0 == 'l' then
 																t0 = 2
 															end
+														elseif a0 == 'p' then
+															a0 = mem8[t1 + 3]
+															a0 |= 0x20
+															if a0 == 'k' then
+																t0 = 5
+															end
 														end
 													elseif a0 == 'm' then
 														a0 = mem8[t1 + 2]
@@ -11108,7 +11119,7 @@ _eval_prim_or_ident:
 										else
 											mem64[stack + frame.arg_v0] = t0
 											movi @a0, sys.AT_FDCWD
-											movi @a3, 67108864
+											movi @a3, MESH_INPUT_BYTES
 											addr_stack @a4, frame.io_len
 											addr_stack @a5, frame.io_msz
 											invoke iou.read_file_jailed
@@ -11129,8 +11140,11 @@ _eval_prim_or_ident:
 													invoke imesh.import_stl
 												elseif t0 == 3 then
 													invoke cmex.import_mexb
-												else
+												elseif t0 == 4 then
 													invoke cmex.import_mex_text
+												else
+													movi @a3, MESH_INPUT_BYTES
+													invoke cspk.import_spk_model
 												end
 												mem64[stack + frame.arg_v1] = r0
 												a0 = mem64[stack + frame.io_p]

@@ -397,7 +397,7 @@ emit mex_mat.text
 emit mex_text.text
 emit mex_filter.text
 emit tex_core.text
-emit corphish.text
+emit_once corphish.text
 emit tex_mip.text
 emit tex_codec.text
 emit spk_core.text

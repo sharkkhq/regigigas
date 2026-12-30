@@ -14,6 +14,11 @@ import "std/json.hydro" as js
 import "std/math/math3d_f64.hydro" as m3d
 import "std/image/types.asm" as it
 import "std/image/png.hydro" as png
+import "std/image/tex.hydro" as tex
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as corphish
+import "l6_io/codec_tex.hydro" as ctex
 import "std/os/vm.asm" as vm
 import "l6_io/io_util.asm" as iou
 
@@ -289,6 +294,7 @@ contract load_png_texture_slot_jailed
 end
 
 region rodata
+	emit_once corphish.rodata
 
 s_k_meshes:        byte "meshes", 0
 s_k_primitives:    byte "primitives", 0
@@ -342,6 +348,10 @@ s_v_blend:         byte "BLEND", 0
 end
 
 region text
+	emit_once lz4.text
+	emit_once zstd.text
+	emit_once corphish.text
+	emit_once ctex.decode
 
 // ---- 0. Internal Helpers: Linear -> sRGB, PBR Material & Scene Node Hierarchy ----
 
@@ -3576,7 +3586,7 @@ load_file_jailed:
 		ret
 	end
 
-// ---- 3. Jailed Read-Only Multi-Material PNG Texture Loader (Slots 0..3) via std/gfx/png.asm! ----
+// ---- 3. Jailed PNG / TEX1 texture loader (slots 0..3) ----
 align 4
 load_png_texture_jailed:
 	do
@@ -3607,55 +3617,63 @@ load_png_texture_slot_jailed:
 			t0 &= abi0.MESH_FLAG_HAS_EXTRA
 			if t0 ~= 0 then
 				a0 = rfd
-				movi @a3, 8388608       // 8 MiB PNG cap
+				movi @a3, 8388608       // Encoded texture budget
 				addr_stack @a4, frame.nread
 				addr_stack @a5, frame.m_sz
 				invoke iou.read_file_jailed
 				if r0 ~= 0 then
 					mem64[stack + frame.m_p] = r0
 					a0 = mem64[stack + frame.nread]
-					if a0 >=u 32 then
-
-						// Compute exact page-aligned RGBA buffer size from PNG IHDR (w, h at +16..23), capped at 16 MiB
+					t0 = mem64[stack + frame.m_p]
+					t1 = 0
+					if a0 >=u 4 then
+						t1 = mem32[t0]
+					end
+					movi @a1, tex.TEX1_MAGIC
+					if t1 == a1 then
+						a1 = a0
+						a0 = t0
+						a2 = mem64[mp + abi0.EditMesh.name_off]
+						a3 = mem64[stack + frame.slot]
+						invoke ctex.bind_tex_slot
+						res = r0
+					elseif a0 >=u 32 then
 						t0 = 0
 						mem64[stack + frame.tex_sz] = t0
-						a0 = mem64[stack + frame.nread]
-						if a0 >=u 24 then
-							a1 = mem64[stack + frame.m_p]
-							t0 = mem8[a1 + 16]
-							t0 <<= 24
-							a2 = mem8[a1 + 17]
-							a2 <<= 16
-							t0 |= a2
-							a2 = mem8[a1 + 18]
-							a2 <<= 8
-							t0 |= a2
-							a2 = mem8[a1 + 19]
-							t0 |= a2                    // w
-							t1 = mem8[a1 + 20]
-							t1 <<= 24
-							a2 = mem8[a1 + 21]
-							a2 <<= 16
-							t1 |= a2
-							a2 = mem8[a1 + 22]
-							a2 <<= 8
-							t1 |= a2
-							a2 = mem8[a1 + 23]
-							t1 |= a2                    // h
-							if t0 >u 0 then
-								if t1 >u 0 then
-									movi @a2, 4096
-									if t0 <=u a2 then
-										if t1 <=u a2 then
-											t0 *= t1
-											t0 <<= 2
-											movi @a2, 16777216
-											if t0 <=u a2 then
-												t0 += 4095
-												movi @a2, 0xFFFFFFFFFFFFF000
-												t0 &= a2
-												mem64[stack + frame.tex_sz] = t0
-											end
+						a1 = mem64[stack + frame.m_p]
+						t0 = mem8[a1 + 16]
+						t0 <<= 24
+						a2 = mem8[a1 + 17]
+						a2 <<= 16
+						t0 |= a2
+						a2 = mem8[a1 + 18]
+						a2 <<= 8
+						t0 |= a2
+						a2 = mem8[a1 + 19]
+						t0 |= a2                    // w
+						t1 = mem8[a1 + 20]
+						t1 <<= 24
+						a2 = mem8[a1 + 21]
+						a2 <<= 16
+						t1 |= a2
+						a2 = mem8[a1 + 22]
+						a2 <<= 8
+						t1 |= a2
+						a2 = mem8[a1 + 23]
+						t1 |= a2                    // h
+						if t0 >u 0 then
+							if t1 >u 0 then
+								movi @a2, 4096
+								if t0 <=u a2 then
+									if t1 <=u a2 then
+										t0 *= t1
+										t0 <<= 2
+										movi @a2, 16777216
+										if t0 <=u a2 then
+											t0 += 4095
+											movi @a2, 0xFFFFFFFFFFFFF000
+											t0 &= a2
+											mem64[stack + frame.tex_sz] = t0
 										end
 									end
 								end

@@ -1419,6 +1419,37 @@ def main() -> None:
     )
     assert open(f"{ws_m8}/zone_bundle.roundtrip.spk", "rb").read() == spk_bytes
 
+    # Reload each native mesh export, including text faces and the packed model.
+    subprocess.run(
+        [REGI, "eval", "Part=box(1,2,3)", "--out", "part.mex", "--out", "part.mexb", "--out", "part.spk"],
+        cwd=ws_m8, check=True, capture_output=True,
+    )
+    for ext in ("mex", "mexb", "spk"):
+        result = subprocess.run(
+            [REGI, "eval", f'Part=load("part.{ext}"); ?observe()'],
+            cwd=ws_m8, check=True, capture_output=True, text=True,
+        )
+        assert "V=8 F=12 WT=ok NM=0 B=0 g=0 vol=6 size=(1,2,3)" in result.stdout, result
+
+    # A real bound texture, not the default 512-square render, must survive packing.
+    subprocess.run(
+        [REGI, "eval", 'Part=load("part.mexb")|tex("baked_rgba8.tex")|tex("baked_bc7.tex",1)',
+         "--out", "bound_rgba8.tex", "--out", "bound.spk"], cwd=ws_m8, check=True, capture_output=True,
+    )
+    subprocess.run(
+        [REGI, "eval", 'Part=load("bound.spk")', "--out", "restored_rgba8.tex", "--out", "restored.spk"],
+        cwd=ws_m8, check=True, capture_output=True,
+    )
+    for name in ("bound_rgba8.tex", "restored_rgba8.tex"):
+        with open(f"{ws_m8}/{name}", "rb") as f:
+            assert struct.unpack_from("<II", f.read(20), 12) == (256, 256)
+    with open(f"{ws_m8}/restored.spk", "rb") as f:
+        assert b"assets/blend_layer1.tex" in f.read()
+
+    for src in ('Bad=load("zone_bundle.spk")', 'Bad=load("part.mexb")|tex("part.mexb")'):
+        failed = subprocess.run([REGI, "eval", src, "--out", "bad.mexb"], cwd=ws_m8, capture_output=True)
+        assert failed.returncode > 0 and not os.path.exists(f"{ws_m8}/bad.mexb"), failed
+
     # 13. Regigigas #5: Native multi-UV TEXCOORD_0..3 -> MEX_SEC_VEXTRA + >64-mesh uncapped CLI/MCP export
     ws_uv4 = f"{WS}/uv4_uncapped"
     os.makedirs(ws_uv4, exist_ok=True)

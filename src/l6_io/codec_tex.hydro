@@ -42,18 +42,49 @@ export struct TexPrecompCfg
 end
 const assert(sizeof(TexPrecompCfg) == 32)
 
-region text
+export struct TextureSlot
+    rgba: *u8
+    w: u32
+    h: u32
+    size: usize
+end
+const assert(sizeof(TextureSlot) == 24)
 
-    function _ptr_const_add(p: *const u8, off: u64): *const u8
-        return ((p as u64) + off) as *const u8
+region decode, exec
+    asm [=[ emit_once tex.decode
+    emit_once tcod.decode ]=]
+
+    export function bind_tex_slot(data: *const u8, len: usize, ex: *abi0.MeshExtra, slot: u64): i64
+        if ex == nil or slot > 3 then return abi0.REGI_ERR_INVAL end
+        local dst: *TextureSlot = (&ex.tex_rgba) as *TextureSlot
+        if slot > 0 then dst = (&ex.tex_extra[(slot - 1) * 24]) as *TextureSlot end
+        return decode_slot(data, len, dst)
     end
 
-    function _ptr_mut_add(p: *u8, off: u64): *u8
-        return ((p as u64) + off) as *u8
-    end
-
-    function _align_up_64(v: u64): u64
-        return (v + 63) & 0xFFFFFFFFFFFFFFC0
+    export function decode_slot(data: *const u8, len: usize, dst: *TextureSlot): i64
+        local hdr: tex.TexHeader
+        if tex.open_header(data, len, &hdr) ~= tex.OK then return abi0.REGI_ERR_PARSE end
+        // Apply the same per-texture decoded budget as the jailed PNG loader.
+        local pixels: u64 = (hdr.width as u64) * (hdr.height as u64)
+        if hdr.width > 4096 or hdr.height > 4096 or pixels > 4194304 then return abi0.REGI_ERR_CAP end
+        local size: usize = (pixels * 4) as usize
+        local rgba = vm.alloc_rw(size)
+        if rgba == nil then return abi0.REGI_ERR_OOM end
+        local w: u32 = 0
+        local h: u32 = 0
+        local rc = import_tex_rgba8(data, len, rgba, size, &w, &h)
+        if rc ~= abi0.REGI_OK then
+            local _drop = vm.free(rgba, size)
+            return rc
+        end
+        if dst.rgba ~= nil and dst.size ~= 0 then
+            local _old = vm.free(dst.rgba, dst.size)
+        end
+        dst.rgba = rgba
+        dst.w = w
+        dst.h = h
+        dst.size = size
+        return abi0.REGI_OK
     end
 
     function _is_supported_fmt(fmt: u16): bool
@@ -65,6 +96,145 @@ region text
         if fmt == tex.TEX_FMT_BC7 then return true end
         if fmt == tex.TEX_FMT_ASTC_4X4 then return true end
         return false
+    end
+
+    function decode_base(data: *const u8, len: usize, desc: *const tex.TexMipDesc, dst: *u8, cap: usize): i64
+        local req: tex.TexDecodeMipReq
+        req.buf = data
+        req.len = len
+        req.desc = desc
+        req.dst = dst
+        req.dst_cap = cap
+        req.scratch = nil
+        req.scratch_cap = 0
+        if desc.compression == tex.TEX_COMP_ZSTD then
+            req.scratch_cap = tex.TEX_ZSTD_DEC_SCRATCH_BYTES
+        elseif desc.compression == tex.TEX_COMP_CORPHISH then
+            req.scratch_cap = tex.tex_corphish_dec_scratch(data, len, desc)
+            if req.scratch_cap == 0 then return abi0.REGI_ERR_PARSE end
+        end
+        if req.scratch_cap > 0 then
+            req.scratch = vm.alloc_rw(req.scratch_cap)
+            if req.scratch == nil then return abi0.REGI_ERR_OOM end
+        end
+        local rc = tex.decode_mip_ex(&req)
+        if req.scratch ~= nil then
+            local _f = vm.free(req.scratch, req.scratch_cap)
+        end
+        if rc ~= tex.OK then return abi0.REGI_ERR_PARSE end
+        return abi0.REGI_OK
+    end
+
+    export function import_tex_rgba8(
+        data: *const u8,
+        len: usize,
+        out_rgba: *u8,
+        max_bytes: usize,
+        out_w: *u32,
+        out_h: *u32
+    ): i64
+        if data == nil or len == 0 or out_rgba == nil or out_w == nil or out_h == nil then
+            return abi0.REGI_ERR_INVAL
+        end
+
+        local b3_scratch: *u8 = vm.alloc_rw(tex.TEX_BLAKE3_SCRATCH_BYTES)
+        if b3_scratch == nil then
+            return abi0.REGI_ERR_OOM
+        end
+
+        local vrc: i64 = tex.validate(data, len, b3_scratch)
+        local _fb = vm.free(b3_scratch, tex.TEX_BLAKE3_SCRATCH_BYTES)
+        if vrc ~= tex.OK then
+            return abi0.REGI_ERR_PARSE
+        end
+
+        local hdr: tex.TexHeader
+        local hrc: i64 = tex.open_header(data, len, &hdr)
+        if hrc ~= tex.OK then
+            return abi0.REGI_ERR_PARSE
+        end
+        if hdr.dimension ~= tex.TEX_DIM_2D or not _is_supported_fmt(hdr.pixel_format) then
+            return abi0.REGI_ERR_UNSUP
+        end
+
+        local desc: tex.TexMipDesc
+        local mrc: i64 = tex.get_mip_desc(data, len, &hdr, 0, &desc)
+        if mrc ~= tex.OK then
+            return abi0.REGI_ERR_PARSE
+        end
+
+        local n_px: u64 = (hdr.width as u64) * (hdr.height as u64)
+        if n_px == 0 or n_px > 0x3FFFFFFF then
+            return abi0.REGI_ERR_CAP
+        end
+        local rgba_bytes: u64 = n_px << 2
+        if (rgba_bytes as usize) > max_bytes then
+            return abi0.REGI_ERR_CAP
+        end
+
+        local drc: i64 = tex.OK
+        if hdr.pixel_format == tex.TEX_FMT_RGBA8 then
+            if (desc.uncompressed_bytes as usize) > max_bytes then
+                return abi0.REGI_ERR_CAP
+            end
+            local rc = decode_base(data, len, &desc, out_rgba, max_bytes)
+            if rc ~= abi0.REGI_OK then return rc end
+        else
+            local blk_len: usize = desc.uncompressed_bytes as usize
+            if blk_len == 0 then
+                return abi0.REGI_ERR_PARSE
+            end
+            local blk_buf: *u8 = vm.alloc_rw(blk_len)
+            if blk_buf == nil then
+                return abi0.REGI_ERR_OOM
+            end
+
+            local rc = decode_base(data, len, &desc, blk_buf, blk_len)
+            if rc ~= abi0.REGI_OK then
+                local _fb0 = vm.free(blk_buf, blk_len)
+                return rc
+            end
+
+            local dreq: tcod.TexBlockDecodeReq
+            local _zd = smem.zero((&dreq) as *u8, sizeof(tcod.TexBlockDecodeReq))
+            dreq.blocks = blk_buf as *const u8
+            dreq.blocks_len = blk_len
+            dreq.dst_rgba = out_rgba
+            dreq.dst_cap = max_bytes
+            dreq.width = hdr.width
+            dreq.height = hdr.height
+            dreq.fmt = hdr.pixel_format
+            drc = tcod.decode_blocks(&dreq)
+            local _fb1 = vm.free(blk_buf, blk_len)
+        end
+
+        if drc ~= tex.OK then
+            if drc == tex.ERR_NOSPC then
+                return abi0.REGI_ERR_CAP
+            end
+            return abi0.REGI_ERR_PARSE
+        end
+
+        out_w.* = hdr.width
+        out_h.* = hdr.height
+        return abi0.REGI_OK
+    end
+
+end
+
+region text
+    asm [=[ emit_once decode ]=]
+
+    function _ptr_const_add(p: *const u8, off: u64): *const u8
+        return ((p as u64) + off) as *const u8
+    end
+
+    function _ptr_mut_add(p: *u8, off: u64): *u8
+        return ((p as u64) + off) as *u8
+    end
+
+    function _align_up_64(v: u64): u64
+        return (v + 63) & 0xFFFFFFFFFFFFFFC0
     end
 
     // True alpha-test cutout requires BOTH pixels below threshold (<128) AND above (>=128).
@@ -872,118 +1042,6 @@ region text
         out_bb: *u8
     ): i64
         return export_tex_from_meshes_fmt(meshes_ptr, mesh_count, 0, 0xFF, out_bb)
-    end
-
-    export function import_tex_rgba8(
-        data: *const u8,
-        len: usize,
-        out_rgba: *u8,
-        max_bytes: usize,
-        out_w: *u32,
-        out_h: *u32
-    ): i64
-        if data == nil or len == 0 or out_rgba == nil or out_w == nil or out_h == nil then
-            return abi0.REGI_ERR_INVAL
-        end
-
-        local b3_scratch: *u8 = vm.alloc_rw(tex.TEX_BLAKE3_SCRATCH_BYTES)
-        if b3_scratch == nil then
-            return abi0.REGI_ERR_OOM
-        end
-
-        local vrc: i64 = tex.validate(data, len, b3_scratch)
-        local _fb = vm.free(b3_scratch, tex.TEX_BLAKE3_SCRATCH_BYTES)
-        if vrc ~= tex.OK then
-            return abi0.REGI_ERR_PARSE
-        end
-
-        local hdr: tex.TexHeader
-        local hrc: i64 = tex.open_header(data, len, &hdr)
-        if hrc ~= tex.OK then
-            return abi0.REGI_ERR_PARSE
-        end
-        if hdr.dimension ~= tex.TEX_DIM_2D or not _is_supported_fmt(hdr.pixel_format) then
-            return abi0.REGI_ERR_UNSUP
-        end
-
-        local desc: tex.TexMipDesc
-        local mrc: i64 = tex.get_mip_desc(data, len, &hdr, 0, &desc)
-        if mrc ~= tex.OK then
-            return abi0.REGI_ERR_PARSE
-        end
-
-        local n_px: u64 = (hdr.width as u64) * (hdr.height as u64)
-        if n_px == 0 or n_px > 0x3FFFFFFF then
-            return abi0.REGI_ERR_CAP
-        end
-        local rgba_bytes: u64 = n_px << 2
-        if (rgba_bytes as usize) > max_bytes then
-            return abi0.REGI_ERR_CAP
-        end
-
-        local drc: i64 = tex.OK
-        if hdr.pixel_format == tex.TEX_FMT_RGBA8 then
-            if (desc.uncompressed_bytes as usize) > max_bytes then
-                return abi0.REGI_ERR_CAP
-            end
-            if desc.compression == tex.TEX_COMP_ZSTD then
-                local z_scratch: *u8 = vm.alloc_rw(tex.TEX_ZSTD_DEC_SCRATCH_BYTES)
-                if z_scratch == nil then
-                    return abi0.REGI_ERR_OOM
-                end
-                drc = tex.decode_mip(data, len, &desc, out_rgba, max_bytes, z_scratch)
-                local _fz = vm.free(z_scratch, tex.TEX_ZSTD_DEC_SCRATCH_BYTES)
-            else
-                drc = tex.decode_mip(data, len, &desc, out_rgba, max_bytes, nil)
-            end
-        else
-            local blk_len: usize = desc.uncompressed_bytes as usize
-            if blk_len == 0 then
-                return abi0.REGI_ERR_PARSE
-            end
-            local blk_buf: *u8 = vm.alloc_rw(blk_len)
-            if blk_buf == nil then
-                return abi0.REGI_ERR_OOM
-            end
-
-            if desc.compression == tex.TEX_COMP_ZSTD then
-                local z_scratch: *u8 = vm.alloc_rw(tex.TEX_ZSTD_DEC_SCRATCH_BYTES)
-                if z_scratch == nil then
-                    local _fb0 = vm.free(blk_buf, blk_len)
-                    return abi0.REGI_ERR_OOM
-                end
-                drc = tex.decode_mip(data, len, &desc, blk_buf, blk_len, z_scratch)
-                local _fz2 = vm.free(z_scratch, tex.TEX_ZSTD_DEC_SCRATCH_BYTES)
-            else
-                drc = tex.decode_mip(data, len, &desc, blk_buf, blk_len, nil)
-            end
-
-            if drc == tex.OK then
-                local dreq: tcod.TexBlockDecodeReq
-                local _zd = smem.zero((&dreq) as *u8, sizeof(tcod.TexBlockDecodeReq))
-                dreq.blocks = blk_buf as *const u8
-                dreq.blocks_len = blk_len
-                dreq.dst_rgba = out_rgba
-                dreq.dst_cap = max_bytes
-                dreq.width = hdr.width
-                dreq.height = hdr.height
-                dreq.fmt = hdr.pixel_format
-                drc = tcod.decode_blocks(&dreq)
-            end
-
-            local _fb1 = vm.free(blk_buf, blk_len)
-        end
-
-        if drc ~= tex.OK then
-            if drc == tex.ERR_NOSPC then
-                return abi0.REGI_ERR_CAP
-            end
-            return abi0.REGI_ERR_PARSE
-        end
-
-        out_w.* = hdr.width
-        out_h.* = hdr.height
-        return abi0.REGI_OK
     end
 
 end
